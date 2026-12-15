@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.25)
+project(mlpackrkt LANGUAGES CXX)
+
+set(MLPACKRKT_BLAS "openblas" CACHE STRING
+    "What to link for LP64 BLAS and LAPACK, e.g. openblas or \"-framework Accelerate\"")
+set(MLPACKRKT_SANITIZE "" CACHE STRING "Value for -fsanitize, e.g. address,undefined")
+option(BUILD_TESTING "Build the tests" ON)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+# -O3 adds compile time and memory to mlpack's templates for no measured gain.
+set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+
+add_library(mlpackrkt_options INTERFACE)
+target_include_directories(mlpackrkt_options INTERFACE include common)
+target_compile_definitions(mlpackrkt_options
+  INTERFACE ARMA_DONT_USE_WRAPPER ARMA_DONT_PRINT_ERRORS)
+target_compile_options(mlpackrkt_options INTERFACE -fopenmp -Wall -Wextra -Werror)
+target_link_options(mlpackrkt_options INTERFACE -fopenmp)
+target_link_libraries(mlpackrkt_options INTERFACE ${MLPACKRKT_BLAS})
+if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
+  target_compile_options(mlpackrkt_options INTERFACE -march=x86-64-v2)
+endif()
+if(MLPACKRKT_SANITIZE)
+  target_compile_options(mlpackrkt_options
+    INTERFACE -fsanitize=${MLPACKRKT_SANITIZE} -fno-sanitize-recover=all -fno-omit-frame-pointer)
+  target_link_options(mlpackrkt_options INTERFACE -fsanitize=${MLPACKRKT_SANITIZE})
+endif()
+
+add_library(mlpackrkt SHARED src/core.cpp)
+target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
+set_target_properties(mlpackrkt PROPERTIES
+  CXX_VISIBILITY_PRESET hidden
+  VISIBILITY_INLINES_HIDDEN ON)
+install(TARGETS mlpackrkt LIBRARY DESTINATION lib)
+install(FILES include/mlpackrkt.h DESTINATION include)
+
+if(BUILD_TESTING)
+  enable_testing()
+  find_package(GTest REQUIRED)
+  include(GoogleTest)
+  add_executable(mlpackrkt_tests tests/core_test.cpp)
+  target_link_libraries(mlpackrkt_tests
+    PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
+  add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)
+endif()
