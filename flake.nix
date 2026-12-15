@@ -34,21 +34,16 @@
           blases = {
             openblas = {
               inputs = [ pkgs.openblasCompat ];
-              link = "openblas";
               flags = "-lopenblas";
             };
           }
           // lib.optionalAttrs isDarwin {
             accelerate = {
               inputs = [ ];
-              link = "-framework Accelerate";
               flags = "-framework Accelerate";
             };
           };
-          shim = pkgs.callPackage ./nix/shim.nix {
-            inherit mlpack;
-            blas = blases.accelerate or blases.openblas;
-          };
+          shim = pkgs.callPackage ./nix/shim.nix { inherit mlpack; };
           openmp = lib.optional isDarwin pkgs.llvmPackages.openmp;
           compileFlags = lib.concatStringsSep " " (
             [
@@ -157,9 +152,6 @@
             line-count = lineCount;
             racket = racketPackages;
             inherit review shim;
-          }
-          // lib.optionalAttrs isDarwin {
-            two-openmps = pkgs.callPackage ./nix/two-openmps.nix { };
           }
           // lib.optionalAttrs (!isDarwin) {
             shim-sanitizers = shim.override { sanitize = "address,undefined"; };

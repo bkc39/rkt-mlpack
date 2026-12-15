@@ -1,8 +1,12 @@
 cmake_minimum_required(VERSION 3.25)
 project(mlpackrkt LANGUAGES CXX)
 
-set(MLPACKRKT_BLAS "openblas" CACHE STRING
-    "What to link for LP64 BLAS and LAPACK, e.g. openblas or \"-framework Accelerate\"")
+if(APPLE)
+  set(default_blas "-framework Accelerate")
+else()
+  set(default_blas openblas)
+endif()
+set(MLPACKRKT_BLAS "${default_blas}" CACHE STRING "What to link for LP64 BLAS and LAPACK")
 set(MLPACKRKT_SANITIZE "" CACHE STRING "Value for -fsanitize, e.g. address,undefined")
 option(BUILD_TESTING "Build the tests" ON)
 

@@ -128,7 +128,7 @@ libraries assign differently. The twin therefore uses data without ties.
 | | Linux x86-64 | macOS arm64 |
 |---|---|---|
 | BLAS | OpenBLAS, linked statically with hidden symbols | Accelerate, part of macOS |
-| OpenMP | libgomp, shipped beside the library | libomp, shipped beside the library |
+| OpenMP | libgomp, shipped beside the library | open, see below |
 | Built in | a manylinux container, for an old glibc | Nix |
 
 On Linux, a test linked k-means, PCA and a random forest this way. The result is
@@ -144,9 +144,12 @@ glmnet's do.
 The first CI run already compiled mlpack on macOS arm64 and passed the
 toolchain checks with both OpenBLAS and Accelerate.
 
-**Main risk:** libomp on macOS can stop the process when a second copy is
-loaded, and xgboost ships its own. S1 tests the two together on macOS, so the
-answer arrives before S4 depends on it.
+**libomp on macOS:** two copies in one process abort it (`OMP: Error #15`), and
+with `KMP_DUPLICATE_LIB_OK=TRUE` they crash it. Tested on 2026-12-15 on macOS
+arm64, with two libraries that each brought their own copy of LLVM 21's. So S4
+cannot ship libomp beside the library and expect another library that ships its
+own to work in the same process. The fallback is a macOS build without OpenMP,
+which is safe but runs each fit on one core. S4 decides.
 
 ## Settled on the proposal (2026-12-15)
 

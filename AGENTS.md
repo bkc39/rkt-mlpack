@@ -19,7 +19,6 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `nix/mlpack.nix`, `nix/ensmallen.nix` | the two header-only libraries nixpkgs lacks |
 | `nix/toolchain.cpp` | the program behind the `toolchain-*` checks |
 | `nix/shim.nix`, `nix/racket.nix` | the two builds that run the tests |
-| `nix/two-openmps.nix` | whether macOS runs two copies of libomp in a process |
 | `nix/racket-tools.nix`, `nix/treefmt.nix` | raco fmt, raco review and the formatters |
 | `plans/` | the design |
 
