@@ -1,0 +1,9 @@
+result
+result-*
+**/compiled/
+**/doc/
+**/native-libs/
+__pycache__/
+shim/build/
+.claude/worktrees/
+.scratch/

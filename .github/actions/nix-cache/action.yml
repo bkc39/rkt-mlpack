@@ -1,0 +1,9 @@
+name: Nix with the GitHub Actions cache
+description: Install Nix with the GitHub Actions cache as a substituter.
+
+runs:
+  using: composite
+  steps:
+    - uses: DeterminateSystems/nix-installer-action@v23
+
+    - uses: DeterminateSystems/magic-nix-cache-action@v15

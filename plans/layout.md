@@ -1,0 +1,100 @@
+# Layout and design
+
+rkt-mlpack binds the classical algorithms of mlpack 4.8.0 for the CPU. The
+numbers below come from a survey on 2026-12-15 that built 39 algorithms and
+compared them with scikit-learn, SciPy or a known answer.
+
+## Owner decisions (2026-12-15)
+
+- **Bindings first.** Plain procedures only. A scikit-learn-style wrapper over
+  mlpack, cuML, glmnet and xgboost is a later, separate package.
+- **One library package**, `mlpack-lib`, with a module per family, and one
+  native library. All 39 algorithms strip to about 5 MB and share the same
+  dependencies, so a package per family would save little.
+- **Procedure names match rkt-cuml** where the algorithm is the same, and
+  scikit-learn otherwise. A program that loads both uses `prefix-in`.
+- **Defaults and scaling follow scikit-learn** wherever mlpack differs.
+- **Linear models are ported, but late**, since glmnet covers most of them.
+
+## Families
+
+| Module | Algorithms | Racket on the CPU today |
+|---|---|---|
+| `mlpack/cluster` | k-means, DBSCAN, mean shift, single linkage | none |
+| `mlpack/decomposition` | PCA, kernel PCA, Nystroem, NMF, ICA; later sparse coding | none |
+| `mlpack/preprocessing` | standard, min-max, max-abs and mean scaling, PCA and ZCA whitening | none |
+| `mlpack/naive-bayes` | Gaussian, with incremental updates | none |
+| `mlpack/mixture` | Gaussian mixtures (full, diagonal), hidden Markov models | none |
+| `mlpack/metric-learning` | NCA, LMNN | none |
+| `mlpack/recommend` | collaborative filtering, matrix completion | none |
+| `mlpack/neighbors` | nearest, furthest and range search, LSH; later kernel search | `rml-knn`, a small classifier |
+| `mlpack/density` | KDE; later density trees | `plot/utils`, one dimension |
+| `mlpack/tree` | decision trees, random forest, extra trees, AdaBoost, Hoeffding trees | xgboost; `rml-decisiontrees`, a small classifier |
+| `mlpack/linear-model` | least squares, ridge, lasso, elastic net, Bayesian ridge, logistic, softmax, linear SVM, perceptron | glmnet for most |
+
+Not ported: neural networks, reinforcement learning, image, audio and text
+processing, file loading, the approximate searches (RANN, approximate furthest
+neighbours) and QUIC-SVD. Cross-validation, scores, imputation, one-hot
+encoding and data splits belong to the wrapper, in Racket.
+
+## API
+
+- Each algorithm has `<name>-params`, `<name>-fit` and `<name>-result`, then
+  `-predict`, `-predict-proba`, `-decision-function`, `-transform`,
+  `-inverse-transform` or `-partial-fit` as it applies.
+- Bare names such as `kmeans` are reserved for the wrapper.
+- Fits are functional: nothing mutates a result.
+- A family module depends on `mlpack/core` and never on another family.
+
+## Core
+
+- **Data:** `host-matrix` and `host-vector`, row-major and named after raft's
+  device arrays. Memory comes from `(malloc 'atomic-interior)`: collected,
+  never moved, and read by mlpack without a copy or transpose.
+- **Element types:** `double` for data and `int64` for labels. Eleven
+  algorithms do not compile for `float`.
+- **Long calls:** a `#:blocking? #t` foreign call in a parallel thread
+  (`thread #:pool 'own`). On Racket 9.3 a one-second forest fit paused the main
+  thread for at most 8 ms. A running fit cannot be interrupted.
+- **Seeds:** `#:random-state` seeds every OpenMP thread. 24 forest fits, four
+  at a time, each matched their sequential result without a lock. Other
+  algorithms are untested. Results can depend on the number of threads.
+- **Labels:** integers, strings or symbols, encoded to 0 … k−1.
+- **Models:** plain structs of arrays where the model is small; a native handle
+  with a finalizer for trees, forests and search trees.
+- **Save and load:** mlpack's own serializer, behind a header naming the
+  algorithm and mlpack version.
+- **Errors:** every failure is `exn:fail:mlpack`, named after the procedure.
+
+## Upstream problems
+
+Each is a rule for the shim, with a test.
+
+| mlpack 4.8.0 | Rule |
+|---|---|
+| k-means aborts the process on NaN; kNN and DBSCAN accept it | Refuse non-finite input |
+| A wrong column count at prediction returns garbage | Check the shape against the model |
+| More clusters than rows returns silently | Refuse it |
+| Softmax accepts labels out of range | Encode labels in Racket |
+| Hamerly k-means has a data race | Offer naive, Elkan and Pelleg-Moore only |
+| RADICAL runs one sweep per row by default | Pass the sweep count, columns − 1 |
+| LMNN's default optimizer can make the metric worse | Use L-BFGS |
+| Ridge penalizes the intercept | Centre the data first |
+| The lasso penalty is not divided by the row count | Pass rows × alpha |
+| KDE allows 5% relative error by default | Default to exact |
+| DBSCAN marks noise with `SIZE_MAX` | Return −1 |
+| Linear SVM "probabilities" are raw scores | Expose a decision function only |
+| `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
+
+## Order of work
+
+1. Scaffold and core, with k-means end to end.
+2. Clustering: DBSCAN, mean shift, single linkage.
+3. Decomposition and scaling.
+4. Neighbours and density.
+5. Naive Bayes, mixtures and hidden Markov models.
+6. Trees, with save and load. Release 0.1.
+7. Linear models.
+8. Metric learning, recommenders, sparse coding, kernel search, density trees.
+
+Legs 2 to 8 depend only on the first.
