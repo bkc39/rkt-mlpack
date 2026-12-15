@@ -5,8 +5,10 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "checks.hpp"
@@ -32,8 +34,8 @@ std::string refusal(Body&& body) {
 
 std::string refusal_of(std::vector<double> values, size_t rows, size_t cols) {
   return refusal([&] {
-    mlpackrkt::require_finite(mlpackrkt::borrow_rows(values.data(), rows, cols),
-                              "X");
+    mlpackrkt::require_finite(
+        mlpackrkt::borrow_rows(values.data(), rows, cols).points, "X");
   });
 }
 
@@ -76,10 +78,18 @@ TEST(Guarded, RunsTheBodyOnTheCallsThreadsAndRestoresTheCount) {
 
 TEST(BorrowRows, ReadsRacketsRowsAsColumnsWithoutACopy) {
   const std::vector<double> values = {1, 2, 3, 4, 5, 6};
-  const arma::mat points = mlpackrkt::borrow_rows(values.data(), 2, 3);
+  const arma::mat& points = mlpackrkt::borrow_rows(values.data(), 2, 3).points;
   EXPECT_EQ(points.memptr(), values.data());
   EXPECT_EQ(points.n_cols, 2u);
   EXPECT_EQ(points(0, 1), 4);
+}
+
+TEST(BorrowRows, CopiesForAMatrixThatCanBeWritten) {
+  const std::vector<double> values = {1, 2, 3, 4};
+  static_assert(std::is_const_v<decltype(mlpackrkt::borrowed_rows::points)>);
+  arma::mat points = mlpackrkt::borrow_rows(values.data(), 2, 2).points;
+  points.fill(0);
+  EXPECT_EQ(values, (std::vector<double>{1, 2, 3, 4}));
 }
 
 TEST(RequireFinite, NamesTheFirstBadEntry) {
@@ -92,7 +102,7 @@ TEST(RequireFinite, NamesTheFirstBadEntry) {
             "X: expected finite values, got -inf.0 at row 0, column 0");
   const std::vector<double> finite = {0, -1, 1e308, 5e-324};
   EXPECT_NO_THROW(mlpackrkt::require_finite(
-      mlpackrkt::borrow_rows(finite.data(), 2, 2), "X"));
+      mlpackrkt::borrow_rows(finite.data(), 2, 2).points, "X"));
 }
 
 using Draws = std::vector<double>;
@@ -128,20 +138,22 @@ TEST(SeedEveryThread, DoesNotDependOnTheThreadsEarlierPosition) {
     EXPECT_EQ(one, seen.front());
 }
 
-TEST(SeedEveryThread, GivesEachThreadOfATeamItsOwnStream) {
+TEST(SeedEveryThread, GivesEachSeedAndThreadItsOwnStream) {
   constexpr int kThreads = 4;
-  const auto team_draws = [] {
-    std::vector<double> seen(kThreads);
+  const auto team_draws = [](size_t seed) {
+    std::vector<Draws> seen(kThreads);
     omp_set_num_threads(kThreads);
-    mlpackrkt::seed_every_thread(7);
+    mlpackrkt::seed_every_thread(seed);
 #pragma omp parallel
-    seen[omp_get_thread_num()] = mlpack::Random();
+    seen[omp_get_thread_num()] = draws();
     return seen;
   };
-  const std::vector<double> first = team_draws();
-  EXPECT_EQ(team_draws(), first);
-  for (int i = 1; i < kThreads; ++i)
-    EXPECT_NE(first[i], first[0]);
+  EXPECT_EQ(team_draws(7), team_draws(7));
+  std::set<double> distinct;
+  for (const size_t seed : {size_t{0}, size_t{1}, size_t{2}, size_t{1} << 32})
+    for (const Draws& one : team_draws(seed))
+      distinct.insert(one.begin(), one.end());
+  EXPECT_EQ(distinct.size(), 4u * kThreads * 4);
 }
 
 }  // namespace

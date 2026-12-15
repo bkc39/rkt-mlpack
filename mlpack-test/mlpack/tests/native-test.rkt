@@ -1,10 +1,40 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _int64 _uint get-ffi-obj memcpy ptr-ref)
+(require (only-in compiler/find-exe find-exe)
+         (only-in ffi/unsafe
+                  _double
+                  _fun
+                  _int
+                  _int64
+                  _pointer
+                  _uint
+                  get-ffi-obj
+                  memcpy
+                  ptr-ref
+                  ptr-set!)
          mlpack/core
-         (only-in mlpack/core/private/native call-native load-library native-libs-dir)
+         (only-in mlpack/core/private/array blank-vector host-vector-memory)
+         (only-in mlpack/core/private/install-native stage-native-libs!)
+         (only-in mlpack/core/private/native
+                  call-native
+                  define-native
+                  load-library
+                  most-threads
+                  native-libs-dir)
          (only-in racket/file delete-directory/files make-temporary-directory)
+         ;; whole-module: define-runtime-path needs bindings only-in strips
+         racket/runtime-path
+         (only-in racket/system system*/exit-code)
          rackunit)
+
+(define-runtime-path exit-during-call "programs/exit-during-call.rkt")
+
+(define-native mlpackrkt-team-size (_fun #:blocking? #t _pointer _pointer -> _int))
+
+(define (team-size)
+  (define size (blank-vector 1 'int64))
+  (call-native 'team-size (lambda (call) (mlpackrkt-team-size call (host-vector-memory size))))
+  (host-vector-ref size 0))
 
 (define usleep (get-ffi-obj "usleep" #f (_fun #:blocking? #t _uint -> _int)))
 
@@ -28,23 +58,42 @@
   (check-exn #rx"^no such entry$"
              (lambda () (call-native 'kmeans-fit (lambda (_) (error "no such entry"))))))
 
-(test-case "the call carries the thread count"
-  (define (threads-seen)
-    (define seen #f)
-    (call-native 'probe
-                 (lambda (call)
-                   (set! seen (ptr-ref call _int64))
-                   0))
-    seen)
-  (check-equal? (threads-seen) (current-thread-count))
-  (parameterize ([current-thread-count 3])
-    (check-equal? (threads-seen) 3)))
+(test-case "a status other than 0 and 1 raises a message"
+  (check-exn (lambda (e)
+               (and (exn:fail:mlpack? e)
+                    (equal? (exn-message e) "probe: the native call returned 2, expected 0 or 1")))
+             (lambda () (call-native 'probe (lambda (_) 2))))
+  (check-exn exn:fail:mlpack? (lambda () (call-native 'probe void))))
+
+(test-case "a call runs on its caller's thread count"
+  (check-equal? (team-size) (current-thread-count))
+  (define callers
+    (for*/list ([_ (in-range 10)]
+                [n (in-range 1 5)])
+      (thread #:keep 'results
+              (lambda ()
+                (parameterize ([current-thread-count n])
+                  (cons n (team-size)))))))
+  (for ([seen (in-list (map thread-wait callers))])
+    (check-equal? (cdr seen) (car seen))))
+
+(test-case "the library's own refusal raises"
+  (check-exn #rx"^team-size: threads: expected at least 1$"
+             (lambda ()
+               (call-native 'team-size
+                            (lambda (call)
+                              (ptr-set! call _int64 0)
+                              (mlpackrkt-team-size call #f))))))
 
 (test-case "the thread count is a positive integer"
   (check-true (>= (current-thread-count) 1))
-  (for ([n (in-list '(0 -1 1.0 #f 4097))])
-    (check-exn #rx"^current-thread-count: expected an exact integer from 1 to 4096, got "
+  (for ([n (in-list (list 0 -1 1.0 #f (add1 most-threads)))])
+    (check-exn #rx"^current-thread-count: expected an exact integer from 1 to [0-9]+, got "
                (lambda () (current-thread-count n)))))
+
+(test-case "the largest thread count runs"
+  (parameterize ([current-thread-count most-threads])
+    (check-equal? (team-size) most-threads)))
 
 (test-case "other threads run during a call"
   (define ticks 0)
@@ -83,15 +132,56 @@
   (check-true returned?)
   (check-true broken?))
 
-(test-case "a call whose thread is killed raises"
+(define (check-array-outlives stop)
   (define custodian (make-custodian))
-  (thread (lambda ()
-            (sleep 0.1)
-            (custodian-shutdown-all custodian)))
-  (check-exn #rx"^probe: the thread running it was killed"
+  (define started (make-semaphore))
+  (define returned (make-semaphore))
+  (define held #f)
+  (define caller
+    (parameterize ([current-custodian custodian])
+      (thread (lambda ()
+                (define memory (host-vector-memory (blank-vector 1000 'float64)))
+                (set! held (make-weak-box memory))
+                (call-native 'probe
+                             (lambda (call)
+                               (ptr-ref memory _double)
+                               (semaphore-post started)
+                               (begin0 ((sleeping 1) call)
+                                 (semaphore-post returned))))))))
+  (semaphore-wait started)
+  (stop custodian caller)
+  (thread-wait caller)
+  (collect-garbage)
+  (check-false (semaphore-try-wait? returned))
+  (check-not-false (weak-box-value held))
+  (check-not-false (sync/timeout 10 returned)))
+
+(test-case "stopping a caller does not wait for the call or free its arrays"
+  (check-array-outlives (lambda (custodian _) (custodian-shutdown-all custodian)))
+  (check-array-outlives (lambda (_ caller) (kill-thread caller))))
+
+(test-case "Racket exits during a call"
+  (define racket (find-exe))
+  (define start (current-inexact-milliseconds))
+  (check-equal? (system*/exit-code racket exit-during-call) 7)
+  (check-true (< (- (current-inexact-milliseconds) start) 30000)))
+
+(test-case "a library without an entry is stale"
+  (check-exn #rx"^mlpack: libmlpackrkt is stale: it has no mlpackrkt-no-such-entry"
              (lambda ()
-               (parameterize ([current-custodian custodian])
-                 (call-native 'probe (sleeping 0.3))))))
+               (define-native mlpackrkt-no-such-entry (_fun -> _int64))
+               (mlpackrkt-no-such-entry))))
+
+(test-case "staging from a directory without the library raises"
+  (define dir (make-temporary-directory))
+  (define staged (build-path dir "native-libs"))
+  (check-exn #rx"^mlpack: no libmlpackrkt to stage\n  looked in: "
+             (lambda () (stage-native-libs! dir staged)))
+  (check-exn #rx"^mlpack: no libmlpackrkt to stage"
+             (lambda () (stage-native-libs! (build-path dir "lib") staged)))
+  (stage-native-libs! native-libs-dir staged)
+  (check-not-exn (lambda () (load-library staged)))
+  (delete-directory/files dir))
 
 (test-case "a missing, broken or stale library says what to do"
   (define dir (make-temporary-directory))

@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/file call-with-atomic-output-file file->bytes make-directory*))
+(require (only-in racket/file call-with-atomic-output-file file->bytes make-directory*)
+         (only-in "exn.rkt" raise-mlpack))
 
 (provide not-staged-advice
          pre-installer
@@ -17,6 +18,8 @@
   (and (directory-exists? dir) (ormap library? (directory-list dir))))
 
 (define (stage-native-libs! source-dir dest-dir)
+  (unless (staged? source-dir)
+    (raise-mlpack 'mlpack "no libmlpackrkt to stage\n  looked in: ~a" source-dir))
   (make-directory* dest-dir)
   (for ([file (in-list (directory-list source-dir))]
         #:when (library? file))

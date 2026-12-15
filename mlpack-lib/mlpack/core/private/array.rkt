@@ -1,7 +1,7 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _double _int64 malloc ptr-ref ptr-set!)
-         (only-in racket/flonum flvector-length for/flvector in-flvector)
+(require (only-in ffi/unsafe _double _int64 malloc memset ptr-ref ptr-set!)
+         (only-in racket/flonum flvector-length flvector? for/flvector in-flvector)
          (only-in racket/match match)
          (only-in racket/math infinite?)
          (only-in "exn.rkt" raise-mlpack)
@@ -36,7 +36,10 @@
 ;; 'atomic-interior memory is collected but never moved, so mlpack can read it
 ;; while Racket runs.
 (define (elements-memory n)
-  (malloc (* 8 (max n 1)) 'atomic-interior))
+  (define bytes (* 8 (max n 1)))
+  (define memory (malloc bytes 'atomic-interior))
+  (memset memory 0 bytes)
+  memory)
 
 (struct host-matrix (rows cols memory)
   #:property prop:custom-write
@@ -66,6 +69,10 @@
 (define (cell m i j)
   (element (host-matrix-memory m) 'float64 (+ (* i (host-matrix-cols m)) j)))
 
+(define (check who ok? expected v)
+  (unless ok?
+    (raise-mlpack who "expected ~a, got ~e" expected v)))
+
 (define (float-of who x place)
   (unless (real? x)
     (raise-mlpack who "expected a real number~a, got ~e" (place) x))
@@ -73,6 +80,15 @@
   (when (and (infinite? f) (rational? x))
     (raise-mlpack who "~e~a does not fit a float64" x (place)))
   f)
+
+(define (check-matrix who m)
+  (check who (host-matrix? m) "a host-matrix" m))
+
+(define (check-vector who v)
+  (check who (host-vector? v) "a host-vector" v))
+
+(define (check-flvector who xs)
+  (check who (flvector? xs) "a flvector" xs))
 
 (define (int64? x)
   (and (exact-integer? x) (<= (- (expt 2 63)) x (sub1 (expt 2 63)))))
@@ -107,11 +123,13 @@
   m)
 
 (define (host-matrix->list* m)
+  (check-matrix 'host-matrix->list* m)
   (for/list ([i (in-range (host-matrix-rows m))])
     (for/list ([j (in-range (host-matrix-cols m))])
       (cell m i j))))
 
 (define (flvector->host-matrix xs rows cols)
+  (check-flvector 'flvector->host-matrix xs)
   (define n (flvector-length xs))
   (unless (and (exact-positive-integer? rows) (exact-positive-integer? cols) (= n (* rows cols)))
     (raise-mlpack 'flvector->host-matrix "cannot shape ~a elements into ~e×~e" n rows cols))
@@ -120,13 +138,16 @@
   m)
 
 (define (host-matrix->flvector m)
+  (check-matrix 'host-matrix->flvector m)
   (copy-out (host-matrix-memory m) (* (host-matrix-rows m) (host-matrix-cols m))))
 
 (define (inferred-dtype xs)
-  (if (and (pair? xs) (andmap exact-integer? xs)) 'int64 'float64))
+  (if (and (pair? xs) (list? xs) (andmap exact-integer? xs)) 'int64 'float64))
 
 (define (list->host-vector xs #:dtype [dtype (inferred-dtype xs)])
   (define who 'list->host-vector)
+  (check who (list? xs) "a list" xs)
+  (check who (memq dtype '(float64 int64)) "a dtype of float64 or int64" dtype)
   (define v (blank-vector (length xs) dtype))
   (define memory (host-vector-memory v))
   (for ([x (in-list xs)]
@@ -138,20 +159,22 @@
       [(int64)
        (unless (int64? x)
          (raise-mlpack who "expected an exact 64-bit integer~a, got ~e" (place) x))
-       (ptr-set! memory _int64 i x)]
-      [else (raise-mlpack who "expected a dtype of float64 or int64, got ~e" dtype)]))
+       (ptr-set! memory _int64 i x)]))
   v)
 
 (define (host-vector->list v)
+  (check-vector 'host-vector->list v)
   (for/list ([i (in-range (host-vector-length v))])
     (element (host-vector-memory v) (host-vector-dtype v) i)))
 
 (define (flvector->host-vector xs)
+  (check-flvector 'flvector->host-vector xs)
   (define v (blank-vector (flvector-length xs) 'float64))
   (copy-in! (host-vector-memory v) xs)
   v)
 
 (define (host-vector->flvector v)
+  (check-vector 'host-vector->flvector v)
   (unless (eq? (host-vector-dtype v) 'float64)
     (raise-mlpack 'host-vector->flvector "expected a float64 vector, got ~a" (host-vector-dtype v)))
   (copy-out (host-vector-memory v) (host-vector-length v)))
@@ -169,10 +192,12 @@
     (raise-mlpack who "expected ~a from 0 to ~a, got ~e" axis (sub1 extent) i)))
 
 (define (host-matrix-ref m i j)
+  (check-matrix 'host-matrix-ref m)
   (check-index 'host-matrix-ref "a row" i (host-matrix-rows m))
   (check-index 'host-matrix-ref "a column" j (host-matrix-cols m))
   (cell m i j))
 
 (define (host-vector-ref v i)
+  (check-vector 'host-vector-ref v)
   (check-index 'host-vector-ref "an index" i (host-vector-length v))
   (element (host-vector-memory v) (host-vector-dtype v) i))

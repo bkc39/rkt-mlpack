@@ -1,6 +1,8 @@
 #lang racket/base
 
-(require mlpack/core
+(require (only-in ffi/unsafe _intptr _pointer cast)
+         mlpack/core
+         (only-in mlpack/core/private/array blank-matrix blank-vector host-matrix-memory)
          (only-in racket/flonum flvector)
          (only-in racket/math nan?)
          rackunit)
@@ -52,9 +54,19 @@
   (define matrices
     (for/list ([_ (in-range 20)])
       (list*->host-matrix rows)))
+  (define (addresses)
+    (for/list ([m (in-list matrices)])
+      (cast (host-matrix-memory m) _pointer _intptr)))
+  (define before (addresses))
   (collect-garbage)
+  (check-equal? (addresses) before)
   (for ([m (in-list matrices)])
     (check-equal? (host-matrix->list* m) rows)))
+
+(test-case "a blank array holds zeros"
+  (for ([_ (in-range 100)])
+    (check-equal? (host-vector->list (blank-vector 5 'int64)) '(0 0 0 0 0))
+    (check-equal? (host-matrix->list* (blank-matrix 1 3)) '((0.0 0.0 0.0)))))
 
 (test-case "an array prints its type, shape and values"
   (check-equal? (format "~a" (list*->host-matrix '((1 2) (10 4))))
@@ -75,8 +87,9 @@
              (lambda () (list->host-vector (list 1.0 (expt 10 400)))))
   (refused "list->host-vector: expected an exact 64-bit integer at index 0, got 9223372036854775808"
            (lambda () (list->host-vector (list (expt 2 63)))))
-  (refused "list->host-vector: expected a dtype of float64 or int64, got 'float32"
-           (lambda () (list->host-vector '(1) #:dtype 'float32)))
+  (for ([xs (in-list '((1) ()))])
+    (refused "list->host-vector: expected a dtype of float64 or int64, got 'float32"
+             (lambda () (list->host-vector xs #:dtype 'float32))))
   (refused "flvector->host-matrix: cannot shape 3 elements into 2×2"
            (lambda () (flvector->host-matrix (flvector 1.0 2.0 3.0) 2 2)))
   (refused "host-vector->flvector: expected a float64 vector, got int64"
@@ -85,3 +98,20 @@
            (lambda () (host-matrix-ref (list*->host-matrix '((1 2))) 0 2)))
   (refused "host-vector-ref: expected an index from 0 to 0, got -1"
            (lambda () (host-vector-ref (list->host-vector '(1)) -1))))
+
+(test-case "a conversion names itself when its argument has the wrong type"
+  (refused "list->host-vector: expected a list, got 5" (lambda () (list->host-vector 5)))
+  (refused "list->host-vector: expected a list, got '(1 . 2)"
+           (lambda () (list->host-vector '(1 . 2))))
+  (refused "flvector->host-vector: expected a flvector, got '(1.0)"
+           (lambda () (flvector->host-vector '(1.0))))
+  (refused "flvector->host-matrix: expected a flvector, got '(1.0)"
+           (lambda () (flvector->host-matrix '(1.0) 1 1)))
+  (refused "host-matrix-ref: expected a host-matrix, got 5" (lambda () (host-matrix-ref 5 0 0)))
+  (refused "host-matrix->list*: expected a host-matrix, got 5" (lambda () (host-matrix->list* 5)))
+  (refused "host-matrix->flvector: expected a host-matrix, got 5"
+           (lambda () (host-matrix->flvector 5)))
+  (refused "host-vector-ref: expected a host-vector, got 5" (lambda () (host-vector-ref 5 0)))
+  (refused "host-vector->list: expected a host-vector, got 5" (lambda () (host-vector->list 5)))
+  (refused "host-vector->flvector: expected a host-vector, got 5"
+           (lambda () (host-vector->flvector 5))))

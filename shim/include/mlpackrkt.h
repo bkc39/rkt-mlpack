@@ -23,6 +23,10 @@ MLPACKRKT_API int64_t mlpackrkt_abi_version(void);
 MLPACKRKT_API int64_t mlpackrkt_default_threads(void);
 MLPACKRKT_API const char* mlpackrkt_mlpack_version(void);
 
+// The number of threads the call runs on, which the tests compare with the
+// number it asks for.
+MLPACKRKT_API int mlpackrkt_team_size(mlpackrkt_call* call, int64_t* size);
+
 #ifdef __cplusplus
 }
 #endif

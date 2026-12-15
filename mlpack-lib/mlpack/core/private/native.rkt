@@ -10,8 +10,10 @@
                   memcpy
                   ptr-set!
                   void/reference-sink)
+         (only-in ffi/unsafe/custodian make-custodian-at-root)
          (only-in ffi/unsafe/define define-ffi-definer)
          (only-in ffi/unsafe/define/conventions convention:hyphen->underscore)
+         (only-in racket/future processor-count)
          (only-in racket/match match)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
@@ -20,6 +22,7 @@
 
 (provide call-native
          current-thread-count
+         most-threads
          define-native
          load-library
          mlpack-version
@@ -36,6 +39,13 @@
               loader-message)
       (format "libmlpackrkt is not staged\n  looked in: ~a\n  ~a" dir not-staged-advice)))
 
+(define (raise-stale dir problem)
+  (raise-mlpack 'mlpack
+                "libmlpackrkt is stale: ~a\n  found in: ~a\n  ~a"
+                problem
+                dir
+                not-staged-advice))
+
 (define (load-library dir #:expecting [expected abi-version])
   (define library
     (with-handlers ([exn:fail? (lambda (e)
@@ -44,27 +54,28 @@
   (define found
     ((get-ffi-obj "mlpackrkt_abi_version" library (_fun -> _int64) (lambda () (lambda () 0)))))
   (unless (= found expected)
-    (raise-mlpack 'mlpack
-                  "libmlpackrkt is stale: it has ABI version ~a, expected ~a\n  found in: ~a\n  ~a"
-                  found
-                  expected
-                  dir
-                  not-staged-advice))
+    (raise-stale dir (format "it has ABI version ~a, expected ~a" found expected)))
   library)
 
 (define-ffi-definer define-native
                     (load-library (simplify-path native-libs-dir))
-                    #:make-c-id convention:hyphen->underscore)
+                    #:make-c-id convention:hyphen->underscore
+                    #:default-make-fail
+                    (lambda (name)
+                      (lambda () (raise-stale native-libs-dir (format "it has no ~a" name)))))
 
 (define-native mlpackrkt-default-threads (_fun -> _int64))
 (define-native mlpackrkt-mlpack-version (_fun -> _string/utf-8))
 
 (define mlpack-version (mlpackrkt-mlpack-version))
 
-(define most-threads 4096)
+(define default-threads (mlpackrkt-default-threads))
+
+;; OpenMP ends the process when the system refuses it a thread.
+(define most-threads (* 4 (max default-threads (processor-count))))
 
 (define current-thread-count
-  (make-parameter (mlpackrkt-default-threads)
+  (make-parameter default-threads
                   (lambda (n)
                     (unless (and (exact-integer? n) (<= 1 n most-threads))
                       (raise-mlpack 'current-thread-count
@@ -89,20 +100,25 @@
   (match (regexp-match #rx#"^[^\0]*" buffer)
     [(list text) (bytes->string/utf-8 text #\?)]))
 
+(struct raised (value))
+
 (define (run entry call)
-  (with-handlers ([(lambda (_) #t) values])
-    (entry call)))
+  (begin0 (with-handlers ([(lambda (_) #t) raised])
+            (entry call))
+    ;; entry closes over the arrays mlpack is reading and writing.
+    (void/reference-sink entry call)))
+
+;; custodian-shutdown-all waits for a parallel thread's foreign call to return,
+;; so the caller's custodian must not own the thread.
+(define worker-custodian (make-custodian-at-root))
 
 (define (call-native who entry)
   (define call (new-call))
-  (define worker (thread #:pool 'own #:keep 'results (lambda () (run entry call))))
-  (define status
-    (parameterize-break
-     #f
-     (thread-wait worker (lambda () (raise-mlpack who "the thread running it was killed")))))
-  ;; entry closes over the arrays mlpack is reading and writing.
-  (void/reference-sink entry call)
-  (match status
+  (define worker
+    (parameterize ([current-custodian worker-custodian])
+      (thread #:pool 'own #:keep 'results (lambda () (run entry call)))))
+  (match (parameterize-break #f (thread-wait worker))
     [0 (void)]
     [1 (raise-mlpack who "~a" (call-message call))]
-    [failure (raise failure)]))
+    [(raised value) (raise value)]
+    [status (raise-mlpack who "the native call returned ~e, expected 0 or 1" status)]))

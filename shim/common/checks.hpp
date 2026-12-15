@@ -9,9 +9,16 @@
 
 namespace mlpackrkt {
 
+// `points` is the caller's memory. It is a const member because a const return
+// value would still initialize a matrix that mlpack could write to.
+struct borrowed_rows {
+  const arma::mat points;
+};
+
 // A row-major rows × cols array is mlpack's column-major cols × rows matrix.
-inline arma::mat borrow_rows(const double* values, size_t rows, size_t cols) {
-  return arma::mat(const_cast<double*>(values), cols, rows, false, true);
+inline borrowed_rows borrow_rows(const double* values, size_t rows,
+                                 size_t cols) {
+  return {arma::mat(const_cast<double*>(values), cols, rows, false, true)};
 }
 
 inline void require(bool ok, const std::string& message) {
