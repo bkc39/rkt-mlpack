@@ -6,8 +6,20 @@ nearest neighbours, density estimation, mixtures and hidden Markov models,
 naive Bayes, trees and ensembles, linear models, metric learning and
 recommenders.
 
-**Status:** early. `mlpack/core` has the arrays every algorithm will use; no
-algorithm is bound yet. [`plans/layout.md`](plans/layout.md) has the design and
+**Status:** early. k-means is the first algorithm:
+
+```racket
+(require mlpack)
+
+(define X
+  (list*->host-matrix '((0 0) (0 2) (2 0) (2 2) (10 10) (10 12) (12 10) (12 12))))
+
+(define fit (kmeans-fit X #:n-clusters 2))
+(kmeans-result-labels fit)                             ; one cluster's number per row
+(kmeans-predict (kmeans-result-centroids fit) X)       ; the same for any rows
+```
+
+[`plans/layout.md`](plans/layout.md) has the design and
 [`plans/scaffold.md`](plans/scaffold.md) the current work.
 
 ## Development

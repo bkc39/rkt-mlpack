@@ -1,5 +1,6 @@
 #lang racket/base
 
-(require mlpack/core)
+(require mlpack/cluster
+         mlpack/core)
 
-(provide (all-from-out mlpack/core))
+(provide (all-from-out mlpack/cluster mlpack/core))

@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _double _int64 malloc memset ptr-ref ptr-set!)
+(require (only-in ffi/unsafe _double _int64 malloc memcpy memset ptr-ref ptr-set!)
          (only-in racket/flonum flvector-length flvector? for/flvector in-flvector)
          (only-in racket/match match)
          (only-in racket/math infinite?)
@@ -9,6 +9,7 @@
 
 (provide blank-matrix
          blank-vector
+         copy-matrix
          flvector->host-matrix
          flvector->host-vector
          host-matrix->flvector
@@ -65,6 +66,14 @@
 
 (define (blank-vector n dtype)
   (host-vector n dtype (elements-memory n)))
+
+(define (copy-matrix m)
+  (define copy (blank-matrix (host-matrix-rows m) (host-matrix-cols m)))
+  (memcpy (host-matrix-memory copy)
+          (host-matrix-memory m)
+          (* (host-matrix-rows m) (host-matrix-cols m))
+          _double)
+  copy)
 
 (define (cell m i j)
   (element (host-matrix-memory m) 'float64 (+ (* i (host-matrix-cols m)) j)))

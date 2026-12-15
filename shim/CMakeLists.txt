@@ -35,7 +35,7 @@ if(MLPACKRKT_SANITIZE)
   target_link_options(mlpackrkt_options INTERFACE -fsanitize=${MLPACKRKT_SANITIZE})
 endif()
 
-add_library(mlpackrkt SHARED src/core.cpp)
+add_library(mlpackrkt SHARED src/core.cpp src/kmeans.cpp)
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
@@ -47,7 +47,7 @@ if(BUILD_TESTING)
   enable_testing()
   find_package(GTest REQUIRED)
   include(GoogleTest)
-  add_executable(mlpackrkt_tests tests/core_test.cpp)
+  add_executable(mlpackrkt_tests tests/core_test.cpp tests/kmeans_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)

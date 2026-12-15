@@ -1,5 +1,6 @@
 # raco fmt and raco review, with fmt's pretty-expressive, each pinned by git
-# commit to the catalog's own source. `.fmt.rkt` uses fmt's internals, so a
+# commit to the catalog's own source, and lint/, which teaches raco review the
+# repository's macros. `.fmt.rkt` uses fmt's internals, so a
 # bump of fmt or pretty-expressive needs `.fmt.rkt` checked against it.
 {
   stdenv,
@@ -35,6 +36,7 @@ let
     cp -r ${review} $out/review
     cp -r ${prettyExpressive}/pretty-expressive $out/pretty-expressive
     cp -r ${prettyExpressive}/pretty-expressive-lib $out/pretty-expressive-lib
+    cp -r ${../lint} $out/mlpack-lint
     chmod -R u+w $out
   '';
 in

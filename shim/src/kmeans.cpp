@@ -1,0 +1,356 @@
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <mlpack/core.hpp>
+#include <mlpack/methods/kmeans/elkan_kmeans.hpp>
+#include <mlpack/methods/kmeans/pelleg_moore_kmeans.hpp>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "checks.hpp"
+#include "guarded.hpp"
+#include "mlpackrkt.h"
+#include "nearest.hpp"
+#include "seed.hpp"
+
+namespace {
+
+using mlpackrkt::borrow_rows;
+using mlpackrkt::nearest;
+using mlpackrkt::neighbour;
+using mlpackrkt::require;
+using mlpackrkt::require_finite;
+using mlpackrkt::squared_distance;
+using mlpackrkt::thread_count;
+using mlpackrkt::threads_for;
+
+using counts_type = arma::Col<size_t>;
+
+// Labels each point and returns the sum of the squared distances.
+double assign(const arma::mat& points, const arma::mat& centres,
+              int64_t* labels, double* distances) {
+#pragma omp parallel for schedule(static)
+  for (size_t i = 0; i < points.n_cols; ++i) {
+    const neighbour found = nearest(points.colptr(i), centres);
+    labels[i] = static_cast<int64_t>(found.index);
+    distances[i] = found.squared_distance;
+  }
+  double total = 0;
+  for (size_t i = 0; i < points.n_cols; ++i)
+    total += distances[i];
+  return total;
+}
+
+struct assignment {
+  std::vector<int64_t> labels;
+  std::vector<double> distances;
+  double inertia = 0;
+
+  explicit assignment(size_t rows) : labels(rows), distances(rows) {}
+
+  void update(const arma::mat& points, const arma::mat& centres) {
+    inertia = assign(points, centres, labels.data(), distances.data());
+  }
+};
+
+// mlpack's NaiveKMeans adds the threads' sums in the order they finish, so a
+// run does not repeat exactly, and with a tolerance of 0 it may not stop. This
+// adds the sums of chunks in order, and their number depends only on the data.
+class lloyd {
+ public:
+  explicit lloyd(const arma::mat& points) : points_(points) {}
+
+  void iterate(const arma::mat& centres, arma::mat& next, counts_type& counts) {
+    const size_t rows = points_.n_cols;
+    const size_t chunks =
+        std::clamp<size_t>(rows / (4 * centres.n_cols), 1, 64);
+    sums_.set_size(centres.n_rows, centres.n_cols, chunks);
+    sizes_.set_size(centres.n_cols, chunks);
+#pragma omp parallel for schedule(dynamic)
+    for (size_t chunk = 0; chunk < chunks; ++chunk) {
+      arma::mat& sums = sums_.slice(chunk);
+      sums.zeros();
+      size_t* sizes = sizes_.colptr(chunk);
+      std::fill_n(sizes, centres.n_cols, 0);
+      for (size_t i = chunk * rows / chunks; i < (chunk + 1) * rows / chunks;
+           ++i) {
+        const size_t label = nearest(points_.colptr(i), centres).index;
+        sums.col(label) += points_.col(i);
+        ++sizes[label];
+      }
+    }
+    next = arma::sum(sums_, 2);
+    counts = arma::sum(sizes_, 1);
+    for (size_t c = 0; c < centres.n_cols; ++c)
+      if (counts(c) > 0)
+        next.col(c) /= static_cast<double>(counts(c));
+  }
+  void restart() {}
+
+  static constexpr double kRounding = 0;
+
+ private:
+  const arma::mat& points_;
+  arma::cube sums_;
+  arma::Mat<size_t> sizes_;
+};
+
+template <template <class, class> class Step>
+class mlpack_step {
+ public:
+  explicit mlpack_step(const arma::mat& points) : points_(points) {
+    restart();
+  }
+
+  void iterate(const arma::mat& centres, arma::mat& next, counts_type& counts) {
+    step_->Iterate(centres, next, counts);
+    // Pelleg-Moore assigns no point when its tree is a single leaf.
+    if (arma::accu(counts) == 0)
+      lloyd(points_).iterate(centres, next, counts);
+  }
+  // The steps keep bounds that a relocated centre breaks.
+  void restart() {
+    step_.emplace(points_, distance_);
+  }
+
+  // Elkan's sums depend on the order of the threads, so centres that have
+  // converged still move by rounding.
+  static constexpr double kRounding =
+      64 * std::numeric_limits<double>::epsilon();
+
+ private:
+  const arma::mat& points_;
+  mlpack::EuclideanDistance distance_;
+  std::optional<Step<mlpack::EuclideanDistance, arma::mat>> step_;
+};
+
+// As scikit-learn does, gives an empty cluster the point farthest from its
+// centre. A cluster keeps its last point, and an empty cluster its old centre
+// when no point is left to take.
+void fill_empty_clusters(const arma::mat& points, const arma::mat& centres,
+                         arma::mat& next, counts_type& counts) {
+  assignment current(points.n_cols);
+  current.update(points, centres);
+  std::vector<size_t> farthest(points.n_cols);
+  for (size_t i = 0; i < farthest.size(); ++i)
+    farthest[i] = i;
+  std::stable_sort(farthest.begin(), farthest.end(), [&](size_t a, size_t b) {
+    return current.distances[a] > current.distances[b];
+  });
+
+  auto candidate = farthest.begin();
+  for (size_t c = 0; c < centres.n_cols; ++c) {
+    if (counts(c) > 0)
+      continue;
+    next.col(c) = centres.col(c);
+    for (; candidate != farthest.end(); ++candidate) {
+      const size_t donor = static_cast<size_t>(current.labels[*candidate]);
+      if (current.distances[*candidate] == 0 || counts(donor) < 2)
+        continue;
+      const double size = static_cast<double>(counts(donor));
+      const auto point = points.col(*candidate);
+      next.col(donor) = (next.col(donor) * size - point) / (size - 1);
+      next.col(c) = point;
+      --counts(donor);
+      counts(c) = 1;
+      ++candidate;
+      break;
+    }
+  }
+}
+
+template <class Step>
+int64_t converge(const arma::mat& points, arma::mat& centres, int64_t max_iter,
+                 double stop) {
+  Step step(points);
+  arma::mat next;
+  counts_type counts;
+  for (int64_t iteration = 1;; ++iteration) {
+    step.iterate(centres, next, counts);
+    if (counts.min() == 0) {
+      fill_empty_clusters(points, centres, next, counts);
+      step.restart();
+    }
+    const double moved = arma::accu(arma::square(next - centres));
+    const double rounding =
+        Step::kRounding * Step::kRounding * arma::accu(arma::square(next));
+    centres = next;
+    if (moved <= std::max(stop, rounding) || iteration == max_iter)
+      return iteration;
+  }
+}
+
+int64_t converge_with(int64_t algorithm, const arma::mat& points,
+                      arma::mat& centres, int64_t max_iter, double stop) {
+  switch (algorithm) {
+    case MLPACKRKT_KMEANS_LLOYD:
+      return converge<lloyd>(points, centres, max_iter, stop);
+    case MLPACKRKT_KMEANS_ELKAN:
+      return converge<mlpack_step<mlpack::ElkanKMeans>>(points, centres,
+                                                        max_iter, stop);
+    case MLPACKRKT_KMEANS_PELLEG_MOORE:
+      return converge<mlpack_step<mlpack::PellegMooreKMeans>>(points, centres,
+                                                              max_iter, stop);
+    default:
+      throw std::invalid_argument("algorithm: unknown code " +
+                                  std::to_string(algorithm));
+  }
+}
+
+size_t random_row(size_t rows) {
+  const double draw = mlpack::Random() * static_cast<double>(rows);
+  return std::min(static_cast<size_t>(draw), rows - 1);
+}
+
+void random_centres(const arma::mat& points, arma::mat& centres) {
+  std::vector<size_t> rows(points.n_cols);
+  for (size_t i = 0; i < rows.size(); ++i)
+    rows[i] = i;
+  for (size_t c = 0; c < centres.n_cols; ++c) {
+    std::swap(rows[c], rows[c + random_row(rows.size() - c)]);
+    centres.col(c) = points.col(rows[c]);
+  }
+}
+
+// scikit-learn's greedy k-means++. mlpack's KMeansPlusPlusInitialization draws
+// every centre after the first from the first eighth of the rows: it divides
+// an element index by sizeof(double).
+void plus_plus_centres(const arma::mat& points, arma::mat& centres) {
+  const size_t rows = points.n_cols;
+  const size_t trials =
+      2 + static_cast<size_t>(std::log(static_cast<double>(centres.n_cols)));
+  centres.col(0) = points.col(random_row(rows));
+  arma::rowvec least(rows);
+  least.fill(std::numeric_limits<double>::infinity());
+  arma::mat candidates(trials, rows);
+  std::vector<size_t> drawn(trials);
+
+#pragma omp parallel for schedule(static)
+  for (size_t i = 0; i < rows; ++i)
+    least(i) =
+        squared_distance(points.colptr(i), centres.colptr(0), points.n_rows);
+
+  for (size_t c = 1; c < centres.n_cols; ++c) {
+    const arma::rowvec cumulative = arma::cumsum(least);
+    for (size_t& row : drawn) {
+      const double draw = mlpack::Random() * cumulative(rows - 1);
+      const auto found =
+          std::lower_bound(cumulative.begin(), cumulative.end(), draw);
+      row = std::min(static_cast<size_t>(found - cumulative.begin()), rows - 1);
+    }
+#pragma omp parallel for schedule(static)
+    for (size_t i = 0; i < rows; ++i)
+      for (size_t t = 0; t < trials; ++t)
+        candidates(t, i) = std::min(
+            least(i), squared_distance(points.colptr(i),
+                                       points.colptr(drawn[t]), points.n_rows));
+    const size_t best = arma::vec(arma::sum(candidates, 1)).index_min();
+    centres.col(c) = points.col(drawn[best]);
+    least = candidates.row(best);
+  }
+}
+
+void start(int64_t init, const arma::mat& points, arma::mat& centres) {
+  switch (init) {
+    case MLPACKRKT_KMEANS_PLUS_PLUS:
+      return plus_plus_centres(points, centres);
+    case MLPACKRKT_KMEANS_RANDOM:
+      return random_centres(points, centres);
+    case MLPACKRKT_KMEANS_GIVEN:
+      return;
+    default:
+      throw std::invalid_argument("init: unknown code " + std::to_string(init));
+  }
+}
+
+void require_summable(const arma::mat& points) {
+  const double largest = arma::abs(points).max();
+  const double elements = static_cast<double>(points.n_elem);
+  require(std::isfinite(4 * largest * largest * elements),
+          "X: the values are too large for their squared distances");
+}
+
+void require_points(const arma::mat& points, const char* name) {
+  require_finite(points, name);
+  require_summable(points);
+}
+
+}  // namespace
+
+int mlpackrkt_kmeans_fit(mlpackrkt_call* call,
+                         const mlpackrkt_kmeans_options* options,
+                         const double* x, double* centroids, int64_t* labels,
+                         double* inertia, int64_t* n_iter) {
+  return mlpackrkt::guarded(call, [&] {
+    const size_t rows = static_cast<size_t>(options->rows);
+    const size_t cols = static_cast<size_t>(options->cols);
+    const size_t clusters = static_cast<size_t>(options->n_clusters);
+    require(options->n_clusters >= 1 && clusters <= rows,
+            "n-clusters: expected at most the " + std::to_string(rows) +
+                " rows of X, got " + std::to_string(options->n_clusters));
+    require(options->max_iter >= 1, "max-iter: expected at least 1");
+    const arma::mat& points = borrow_rows(x, rows, cols).points;
+    require_points(points, "X");
+    const bool given = options->init == MLPACKRKT_KMEANS_GIVEN;
+    arma::mat centres(cols, clusters);
+    if (given) {
+      centres = borrow_rows(centroids, clusters, cols).points;
+      require_finite(centres, "init");
+    }
+
+    const thread_count team(threads_for(rows * cols * clusters));
+    mlpackrkt::seed_every_thread(static_cast<size_t>(options->random_state));
+    const double stop =
+        options->tol * arma::mean(arma::vec(arma::var(points, 1, 1)));
+    double least = std::numeric_limits<double>::infinity();
+    assignment found(rows);
+    const int64_t runs = given ? 1 : std::max<int64_t>(options->n_init, 1);
+    for (int64_t run = 0; run < runs; ++run) {
+      start(options->init, points, centres);
+      const int64_t iterations = converge_with(
+          options->algorithm, points, centres, options->max_iter, stop);
+      found.update(points, centres);
+      if (run > 0 && !(found.inertia < least))
+        continue;
+      least = found.inertia;
+      *inertia = found.inertia;
+      *n_iter = iterations;
+      std::copy(found.labels.begin(), found.labels.end(), labels);
+      std::copy(centres.begin(), centres.end(), centroids);
+    }
+  });
+}
+
+int mlpackrkt_kmeans_predict(mlpackrkt_call* call, const double* x,
+                             int64_t rows, int64_t cols,
+                             const double* centroids, int64_t n_clusters,
+                             int64_t* labels, double* inertia) {
+  return mlpackrkt::guarded(call, [&] {
+    const arma::mat& points = borrow_rows(x, rows, cols).points;
+    const arma::mat& centres = borrow_rows(centroids, n_clusters, cols).points;
+    require_points(points, "X");
+    require_finite(centres, "centroids");
+    const thread_count team(threads_for(points.n_elem * centres.n_cols));
+    std::vector<double> distances(points.n_cols);
+    *inertia = assign(points, centres, labels, distances.data());
+  });
+}
+
+int mlpackrkt_kmeans_transform(mlpackrkt_call* call, const double* x,
+                               int64_t rows, int64_t cols,
+                               const double* centroids, int64_t n_clusters,
+                               double* distances) {
+  return mlpackrkt::guarded(call, [&] {
+    const arma::mat& points = borrow_rows(x, rows, cols).points;
+    const arma::mat& centres = borrow_rows(centroids, n_clusters, cols).points;
+    require_points(points, "X");
+    require_finite(centres, "centroids");
+    const thread_count team(threads_for(points.n_elem * centres.n_cols));
+#pragma omp parallel for schedule(static)
+    for (size_t i = 0; i < points.n_cols; ++i)
+      for (size_t c = 0; c < centres.n_cols; ++c)
+        distances[i * centres.n_cols + c] = std::sqrt(squared_distance(
+            points.colptr(i), centres.colptr(c), points.n_rows));
+  });
+}

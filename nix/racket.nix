@@ -4,6 +4,7 @@
   stdenvNoCC,
   racket,
   shim,
+  pythonTwins,
 }:
 
 let
@@ -35,6 +36,7 @@ stdenvNoCC.mkDerivation {
   checkPhase = ''
     runHook preCheck
     export OMP_NUM_THREADS=4
+    export MLPACK_TWIN_PYTHON=${pythonTwins}/bin/python3
     raco test --process --timeout 300 --package mlpack-test
     runHook postCheck
   '';

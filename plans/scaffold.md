@@ -36,7 +36,7 @@ shim/
   CMakeLists.txt
   include/mlpackrkt.h        every entry
   common/                    guarded entries, input checks, seeding
-  src/cluster.cpp            one file per family
+  src/kmeans.cpp             one file per algorithm
   tests/                     GoogleTest, also run under ASan and UBSan
 mlpack-lib/mlpack/
   main.rkt                   re-exports core and every family
@@ -100,7 +100,13 @@ only a GPU needs (batches, resources, `#:oversampling-factor`).
 | `#:random-state` | 0 | |
 
 mlpack hides its tolerance, iteration count and inertia, so the shim runs the
-loop itself over mlpack's public `Iterate`. A prototype started from the same
+loop itself. `'elkan` and `'pelleg-moore` step with mlpack's public `Iterate`.
+`'lloyd` and the starting centres are our own, because mlpack's are wrong in the
+ways `layout.md` lists. An empty cluster takes the point farthest from its
+centre, as in scikit-learn. A seed repeats a fit exactly, except `'elkan` on
+several threads, which repeats up to rounding.
+
+A prototype started from the same
 centres as scikit-learn on four datasets, two tolerances and ten seeds:
 
 | Data | Same labels | Same iteration count |
