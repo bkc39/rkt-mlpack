@@ -67,10 +67,13 @@ if(BUILD_TESTING)
   add_executable(mlpackrkt_tests
     tests/core_test.cpp tests/dbscan_test.cpp tests/kmeans_test.cpp
     tests/mean_shift_test.cpp tests/pca_test.cpp tests/scalers_test.cpp
-    tests/single_linkage_test.cpp tests/tsvd_test.cpp)
+    tests/single_linkage_test.cpp tests/tsvd_test.cpp tests/turns_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   # The tests add up distances as common/ordered_distance.hpp does.
   target_compile_options(mlpackrkt_tests PRIVATE -ffp-contract=off)
   add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)
+  # OpenBLAS uses no more threads than this, and Nix's builder sets it to 1.
+  set_tests_properties(mlpackrkt_tests
+    PROPERTIES ENVIRONMENT OMP_NUM_THREADS=4)
 endif()

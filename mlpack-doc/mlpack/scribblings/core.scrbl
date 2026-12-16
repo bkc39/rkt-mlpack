@@ -120,8 +120,10 @@ The length and element type of @racket[v], and its element at @racket[i].
 
 The most processors a call uses on Linux. It starts as the number of processors,
 or as the environment variable @envvar{OMP_NUM_THREADS}, and is at most four
-times that. Small problems use fewer. On macOS a call always uses one, and fits in
-separate Racket threads use one each: see @secref["threads"].}
+times that. Small problems use fewer. Calls that run side by side with the same
+number share the machine, while those with different numbers above one take turns.
+On macOS a call always uses one, and fits in separate Racket threads use one each:
+see @secref["threads"].}
 
 @section[#:tag "native-library"]{The native library}
 
@@ -139,7 +141,7 @@ with the procedure and the argument. mlpack has no use for infinities and
 @racket[+nan.0], so every algorithm refuses them:
 
 @examples[#:eval ev #:label #f
-(eval:error (kmeans-fit (list*->host-matrix '((1 2) (3 +nan.0)))))
+(eval:error (kmeans-fit (list*->host-matrix '((1 2) (3 +nan.0))) #:n-clusters 1))
 ]}
 
 @defthing[mlpack-version string?]{
