@@ -141,8 +141,9 @@ libraries assign differently. The twin therefore uses data without ties.
 | Built in | a manylinux container, for an old glibc | Nix |
 
 OpenBLAS is built for Nehalem, Haswell, Zen and Skylake-X only (nixpkgs' build
-for every x86 CPU is 34 MB), and the gfortran runtime that LAPACK needs is
-linked statically too. With k-means alone the archive is 0.5 MB.
+for every x86 CPU is 34 MB). LAPACK comes from OpenBLAS's translation to C:
+the container's gfortran runtime cannot go into a shared library. With k-means
+alone the archive is 0.5 MB.
 
 The archives go on GitHub releases, as rkt-raft's do, rather than into git as
 glmnet's do.
