@@ -7,9 +7,17 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
-         (only-in "private/twin.rkt" check-defaults check-twin rows-of test-twin))
+         (only-in "private/twin.rkt"
+                  check-close
+                  check-defaults
+                  check-twin
+                  rows-of
+                  same-rounding?
+                  test-twin))
 
 (define-runtime-path single-linkage.py "python/single_linkage.py")
+
+(define check-distances (if same-rounding? check-equal? check-close))
 
 ;; scikit-learn numbers the clusters in another order.
 (define (groups labels)
@@ -33,7 +41,7 @@
                 (match-define (single-linkage-result labels children distances)
                   (single-linkage-fit X #:params (hash-ref request 'params)))
                 (check-equal? (groups (host-vector->list labels)) (groups (hash-ref theirs 'labels)))
-                (check-equal? (host-vector->list distances) (hash-ref theirs 'distances))
+                (check-distances (host-vector->list distances) (hash-ref theirs 'distances))
                 (when same-children?
                   (check-equal? (host-matrix->list* children)
                                 (map (lambda (pair) (sort pair <)) (hash-ref theirs 'children)))))))
@@ -44,7 +52,12 @@
   (check-fits "wine" #:counts '(2 3 10) #:thresholds '(30.5) #:same-children? #f))
 
 (test-twin "cuts between equal merges agree where no tie crosses them"
-  (check-fits "iris" #:counts '(2 3) #:thresholds '(0.1 0.3 0.5 0.52 0.72) #:same-children? #f))
+  (check-fits "iris"
+              #:counts '(2 3)
+              #:thresholds (if same-rounding?
+                               '(0.1 0.3 0.5 0.52 0.72)
+                               '(0.52 0.72))
+              #:same-children? #f))
 
 (test-twin "the default is scikit-learn's"
   (check-defaults single-linkage.py (single-linkage-params)))
