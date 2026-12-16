@@ -72,6 +72,7 @@ jobs:
         with:
           version: "9.3"
           architecture: ${{ matrix.architecture }}
+          dest: ${{ runner.temp }}/racket
           sudo: never
       - uses: actions/download-artifact@v8
         with:

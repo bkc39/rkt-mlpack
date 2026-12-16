@@ -62,7 +62,7 @@
 
 ;; The macOS library has no OpenMP.
 (define (team-for n)
-  (if (eq? (system-type 'os) 'macosx) 1 n))
+  (if (eq? (system-type 'os*) 'linux) n 1))
 
 (test-case "a call runs on its caller's thread count"
   (check-equal? (team-size) (current-thread-count))
@@ -194,6 +194,7 @@
                            (check-found-in "x86_64-linux" 'mlpack-x86_64-linux)
                            (check-found-in "x86_64-linux-natipkg" 'mlpack-x86_64-linux)
                            (check-found-in "aarch64-macosx" 'mlpack-aarch64-macosx)
+                           (check-found-in "aarch64-darwin" 'mlpack-aarch64-macosx)
                            (putenv "MLPACK_NATIVE_LIB_PATH" "/opt/mlpack")
                            (check-equal? (native-libs-dir) (string->path "/opt/mlpack/lib")))))
 

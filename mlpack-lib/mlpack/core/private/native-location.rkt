@@ -6,10 +6,12 @@
 (provide native-advice
          native-libs-dir)
 
+;; A Racket built as a Unix program, such as Nix's, calls macOS darwin.
 (define native-packages
   (hash "x86_64-linux" 'mlpack-x86_64-linux
         "x86_64-linux-natipkg" 'mlpack-x86_64-linux
-        "aarch64-macosx" 'mlpack-aarch64-macosx))
+        "aarch64-macosx" 'mlpack-aarch64-macosx
+        "aarch64-darwin" 'mlpack-aarch64-macosx))
 
 (define override-advice
   "to use a library built by hand, set MLPACK_NATIVE_LIB_PATH to a directory whose lib/ holds it")
