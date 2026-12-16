@@ -12,7 +12,6 @@
 
 (define datasets '("iris" "wine" "digits" "blobs"))
 
-;; check gets a data set's rows and the rows fitted, and scikit-learn's answer.
 (define (check-scaler scaler options-list check)
   (define rows
     (for/hash ([data (in-list datasets)])

@@ -10,7 +10,6 @@ SCALERS = {
 }
 
 
-# Fits the even rows and scales them all.
 def scale(request):
     scaler, attributes = SCALERS[request["scaler"]]
     options = {
@@ -18,7 +17,8 @@ def scale(request):
         for key, value in request["options"].items()
     }
     x = data(request["data"])
-    model = scaler(**options).fit(x[::2])
+    even = x[::2]
+    model = scaler(**options).fit(even)
     scaled = model.transform(x)
     fitted = [getattr(model, name) for name in attributes]
     return {

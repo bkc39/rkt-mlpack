@@ -7,7 +7,6 @@
          (only-in "private/laws.rkt" check-refusals noise)
          (only-in "private/twin.rkt" check-close))
 
-;; The last column is constant.
 (define X (list*->host-matrix '((1 -8 5) (3 4 5) (5 1 5))))
 (define pair (list*->host-matrix '((1 5) (3 5))))
 
@@ -35,7 +34,7 @@
   (check-equal? (scaled #f #t) '((0.5) (2.5)))
   (check-equal? (scaled #f #f) (rows Y)))
 
-(test-case "a min-max scaler moves every column onto the range"
+(test-case "a min-max scaler moves every column onto the range, or a constant one to its start"
   (define-values (fit scaled) (min-max-scaler-fit-transform X #:feature-range '(-1 3)))
   (match-define (min-max-scaler-result data-min data-max scale min) fit)
   (check-vectors (list data-min data-max) '((1.0 -8.0 5.0) (5.0 4.0 5.0)))

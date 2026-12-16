@@ -6,13 +6,11 @@
                   host-matrix-cols
                   host-matrix-memory
                   host-matrix-rows
-                  host-vector-dtype
                   host-vector-length
-                  host-vector-memory
-                  host-vector?)
+                  host-vector-memory)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/native call-native define-native)
-         (only-in mlpack/core/private/scalars check-matrix))
+         (only-in mlpack/core/private/scalars check-float64-vector check-matrix))
 
 (provide multiply-add
          subtract-divide)
@@ -26,8 +24,7 @@
                      -> _int))
 
 (define (check-fitted who v X)
-  (unless (and (host-vector? v) (eq? (host-vector-dtype v) 'float64))
-    (raise-mlpack who "result: expected a float64 host-vector, got ~e" v))
+  (check-float64-vector who "result" v)
   (unless (= (host-vector-length v) (host-matrix-cols X))
     (raise-mlpack who
                   "X: expected the ~a columns of the fit, got ~a"
@@ -53,7 +50,6 @@
                         (host-matrix-memory changed))))
   changed)
 
-;; X * factor + term and (X - term) / divisor, column by column. #f leaves a step out.
 (define (multiply-add who X factor term)
   (change-columns who mlpackrkt-multiply-add X factor term))
 
