@@ -66,5 +66,7 @@ if(BUILD_TESTING)
     tests/core_test.cpp tests/dbscan_test.cpp tests/kmeans_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
+  # The tests add up distances as common/ordered_distance.hpp does.
+  target_compile_options(mlpackrkt_tests PRIVATE -ffp-contract=off)
   add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)
 endif()
