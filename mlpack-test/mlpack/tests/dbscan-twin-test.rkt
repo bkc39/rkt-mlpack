@@ -6,12 +6,14 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
-         (only-in "private/twin.rkt" check-defaults check-twin rows-of test-twin))
+         (only-in "private/twin.rkt" check-defaults check-twin rows-of same-rounding? test-twin))
 
 (define-runtime-path dbscan.py "python/dbscan.py")
 
 (define radii
-  (hash "iris" '(0.3 0.5 0.9)
+  (hash "iris" (if same-rounding?
+                   '(0.3 0.5 0.9)
+                   '(0.32 0.52 0.92))
         "wine" '(20 35 60)
         "blobs" '(1.8 2.5 3.5)
         "moons" '(0.05 0.1 0.2)

@@ -15,10 +15,15 @@
          check-defaults
          check-twin
          rows-of
+         same-rounding?
          test-twin)
 
 ;; The Nix check and shell set this to a Python with scikit-learn.
 (define python (getenv "MLPACK_TWIN_PYTHON"))
+
+;; On arm64, scikit-learn's compiler fuses some products with their sums, so there
+;; a distance equal to a limit can fall on the other side.
+(define same-rounding? (eq? (system-type 'arch) 'x86_64))
 
 ;; Its OpenMP loops are far slower on a busy machine than on one thread.
 (define twin-environment
