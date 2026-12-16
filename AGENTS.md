@@ -15,11 +15,13 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `shim/` | the C++ library `libmlpackrkt`, its header and GoogleTests |
 | `mlpack-lib/` | the Racket library |
 | `mlpack-test/` | the Racket tests |
+| `mlpack-doc/` | the manual: a guide, and a reference with a file per family |
 | `lint/` | `raco review` rules for the repository's macros: add a macro that binds names |
 | `flake.nix` | the platforms, checks and dev shell |
 | `nix/mlpack.nix`, `nix/ensmallen.nix` | the two header-only libraries nixpkgs lacks |
 | `nix/toolchain.cpp` | the program behind the `toolchain-*` checks |
 | `nix/shim.nix`, `nix/racket.nix` | the two builds that run the tests |
+| `nix/docs.nix`, `nix/docs-check.rkt` | the build that checks the manual and the README |
 | `nix/racket-tools.nix`, `nix/treefmt.nix` | raco fmt, raco review and the formatters |
 | `plans/` | the design |
 
@@ -55,6 +57,8 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
    `call-native`, which keeps Racket's other threads running.
 4. Use the arrays inside the procedure passed to `call-native`, which keeps them
    from being collected until the entry returns.
+5. Document every export in `mlpack-doc/`, with an example. The `docs` check
+   fails on one that is missing, on an example that raises, and on a dead link.
 
 ## Tests
 

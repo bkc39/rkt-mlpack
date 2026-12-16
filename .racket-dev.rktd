@@ -8,5 +8,6 @@
   (native "nix run --max-jobs 1 --cores 4 .#copy-native-libs")
   (review "nix build --max-jobs 1 --cores 4 --no-link .#checks.x86_64-linux.review")
   (racket "nix build --max-jobs 1 --cores 4 --no-link --print-build-logs .#checks.x86_64-linux.racket")
+  (docs   "nix build --max-jobs 1 --cores 4 --no-link --print-build-logs .#checks.x86_64-linux.docs")
   (check  "nix flake check --max-jobs 1 --cores 4"))
- (push-gates (format review racket)))
+ (push-gates (format review racket docs)))
