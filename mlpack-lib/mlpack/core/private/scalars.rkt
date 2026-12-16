@@ -1,13 +1,15 @@
 #lang racket/base
 
 (require (only-in racket/string string-join)
-         (only-in "array.rkt" host-matrix-cols host-matrix?)
+         (only-in "array.rkt" host-matrix-cols host-matrix? host-vector-length host-vector?)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide check-columns
          check-count
+         check-length
          check-matrix
          check-nonnegative
+         check-positive
          choice-code)
 
 (define int64-max (sub1 (expt 2 63)))
@@ -23,6 +25,16 @@
 (define (check-nonnegative who key v)
   (unless (and (real? v) (<= 0 v) (< (real->double-flonum v) +inf.0))
     (raise-mlpack who "~a: expected a finite real of at least 0, got ~e" key v)))
+
+(define (check-positive who key v)
+  (unless (and (real? v) (< 0.0 (real->double-flonum v) +inf.0))
+    (raise-mlpack who "~a: expected a finite real of more than 0, got ~e" key v)))
+
+(define (check-length who key v n)
+  (unless (host-vector? v)
+    (raise-mlpack who "~a: expected a host-vector, got ~e" key v))
+  (unless (= (host-vector-length v) n)
+    (raise-mlpack who "~a: expected ~a elements, got ~a" key n (host-vector-length v))))
 
 (define (check-matrix who key v)
   (unless (host-matrix? v)

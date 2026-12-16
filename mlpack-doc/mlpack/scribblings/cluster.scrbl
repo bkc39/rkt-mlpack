@@ -12,11 +12,13 @@
 
 @(define ev (make-mlpack-eval))
 
+Distances are Euclidean and every feature counts in its own units, so scale
+features that are not comparable. A distance within rounding of a limit such as
+@racket[#:eps] can fall on either side of it.
+
 @section[#:tag "kmeans"]{k-means}
 
-k-means places centroids and gives each sample the nearest one, by Euclidean
-distance. Every feature counts in its own units, so scale features that are not
-comparable.
+k-means places centroids and gives each sample the nearest one.
 
 @defproc[(kmeans-fit [X host-matrix?]
                      [#:init init (or/c 'k-means++ 'random host-matrix?) 'k-means++]
@@ -123,5 +125,65 @@ The negated @tech{inertia} of @racket[X], so that a better fit scores higher.
 @examples[#:eval ev #:label #f
 (kmeans-score centroids X)
 ]}
+
+@section[#:tag "dbscan"]{DBSCAN}
+
+DBSCAN finds regions dense with samples, of any shape, and leaves the samples
+between them out as noise. It has no centroids, so it labels only the samples it
+was given.
+
+@defproc[(dbscan-fit [X host-matrix?]
+                     [#:eps eps (and/c (>/c 0) (</c +inf.0)) 0.5]
+                     [#:min-samples min-samples exact-positive-integer? 5]
+                     [#:params params (or/c #f hash?) #f]
+                     [#:sample-weight sample-weight (or/c #f host-vector?) #f])
+         dbscan-result?]{
+
+Clusters the rows of @racket[X]. A sample is @deftech[#:key "core sample"]{core}
+when at least @racket[min-samples] samples, itself included, are at most
+@racket[eps] from it. Core samples that close to each other share a cluster. A
+sample that is not core joins the first cluster with a core sample that close, or
+is noise.
+
+@examples[#:eval ev #:label #f
+(define line (list*->host-matrix '((0) (1) (2) (4) (6) (7) (8) (20))))
+(define regions (dbscan-fit line #:eps 2 #:min-samples 4))
+(dbscan-result-labels regions)
+(dbscan-result-core-sample-indices regions)
+]
+
+@racket[sample-weight] has a number per row, and a sample is core when the
+weights near it add up to @racket[min-samples]. Fractions add up with rounding, so
+a sum that should equal @racket[min-samples] can fall short. A weight of 3 stands
+for three copies of the row:
+
+@examples[#:eval ev #:label #f
+(dbscan-result-labels
+ (dbscan-fit line
+             #:eps 2
+             #:min-samples 4
+             #:sample-weight (list->host-vector '(1 1 1 1 1 1 1 4))))
+(eval:error (dbscan-fit line #:eps 0))
+]}
+
+@defproc[(dbscan-params [params (or/c #f hash?) #f]
+                        [#:eps eps (and/c (>/c 0) (</c +inf.0)) 0.5]
+                        [#:min-samples min-samples exact-positive-integer? 5])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[dbscan-fit], as @racket[kmeans-params] makes those of
+@racket[kmeans-fit].
+
+@examples[#:eval ev #:label #f
+(define dense (dbscan-params #:eps 2 #:min-samples 4))
+(dbscan-result-labels (dbscan-fit line #:params dense))
+]}
+
+@defstruct*[dbscan-result ([labels host-vector?]
+                           [core-sample-indices host-vector?])]{
+
+A fit: in @racket[labels], each sample's cluster, or -1 for noise, with the
+clusters numbered from 0 by their first @tech{core sample}; and the rows of the
+core samples, in order.}
 
 @(close-eval ev)

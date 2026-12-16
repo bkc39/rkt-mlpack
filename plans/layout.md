@@ -88,14 +88,16 @@ Each is a rule for the shim, with a test.
 | Ridge penalizes the intercept | Centre the data first |
 | The lasso penalty is not divided by the row count | Pass rows × alpha |
 | KDE allows 5% relative error by default | Default to exact |
-| DBSCAN marks noise with `SIZE_MAX` | Return −1 |
+| DBSCAN marks core samples as noise when border samples they share leave their cluster with fewer than `min-samples`: 4 of 300 random sets | Label the clusters ourselves, after scikit-learn |
+| Range search holds every pair of neighbours in memory, and a searcher cannot be shared between threads | Search mlpack's kd-tree ourselves (`radius_search.hpp`) |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
 
 ## Order of work
 
 1. Scaffold and core, with k-means end to end.
-2. Clustering: DBSCAN, mean shift, single linkage.
+2. Clustering: DBSCAN, mean shift, single linkage, each a pull request. Euclidean
+   distance only: rkt-cuml's cosine and precomputed distances are still to come.
 3. Decomposition and scaling.
 4. Neighbours and density.
 5. Naive Bayes, mixtures and hidden Markov models.

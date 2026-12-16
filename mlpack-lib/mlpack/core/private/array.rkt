@@ -20,6 +20,7 @@
          host-matrix-rows
          host-matrix?
          host-vector->flvector
+         host-vector->float64
          host-vector->list
          host-vector-dtype
          host-vector-length
@@ -27,7 +28,8 @@
          host-vector-ref
          host-vector?
          list*->host-matrix
-         list->host-vector)
+         list->host-vector
+         vector-prefix)
 
 (define (element memory dtype i)
   (if (eq? dtype 'int64)
@@ -74,6 +76,23 @@
           (* (host-matrix-rows m) (host-matrix-cols m))
           _double)
   copy)
+
+(define (host-vector->float64 v)
+  (cond
+    [(eq? (host-vector-dtype v) 'float64) v]
+    [else
+     (define converted (blank-vector (host-vector-length v) 'float64))
+     (for ([i (in-range (host-vector-length v))])
+       (ptr-set! (host-vector-memory converted)
+                 _double
+                 i
+                 (real->double-flonum (ptr-ref (host-vector-memory v) _int64 i))))
+     converted]))
+
+(define (vector-prefix v n)
+  (define prefix (blank-vector n (host-vector-dtype v)))
+  (memcpy (host-vector-memory prefix) (host-vector-memory v) (* 8 n))
+  prefix)
 
 (define (cell m i j)
   (element (host-matrix-memory m) 'float64 (+ (* i (host-matrix-cols m)) j)))

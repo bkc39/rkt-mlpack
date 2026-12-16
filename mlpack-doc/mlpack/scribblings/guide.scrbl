@@ -5,13 +5,15 @@
                      mlpack
                      plot
                      racket/base
-                     racket/list))
+                     racket/list
+                     racket/match
+                     racket/math))
 
 @title[#:tag "guide" #:style 'toc]{Guide}
 
 @local-table-of-contents[]
 
-@(define ev (make-mlpack-eval '(require datasets/core plot/pict racket/list)))
+@(define ev (make-mlpack-eval '(require datasets/core plot/pict racket/list racket/match racket/math)))
 
 @section[#:tag "first-clustering"]{A first clustering}
 
@@ -21,7 +23,7 @@ CC BY 4.0) measures 150 flowers of three species, 50 each, in four columns.
 @racketmodname[datasets/core], from the @tt{datasets-core} package, has it:
 
 @racketblock[
-(require datasets/core mlpack plot/pict racket/list)
+(require datasets/core mlpack plot/pict racket/list racket/match racket/math)
 ]
 
 Every algorithm takes a @tech{host matrix} with one sample per row:
@@ -96,6 +98,49 @@ hiding that:
 (plot (list (lines inertias) (points inertias))
       #:x-min 0 #:x-max 8 #:x-label "clusters"
       #:y-min 0 #:y-max 700 #:y-label "inertia")
+]
+
+@section[#:tag "any-shape"]{Clusters of any shape}
+
+k-means draws straight borders halfway between centroids, so it cuts through
+long or curved clusters. Here are two crescents and one sample apart from both:
+
+@examples[#:eval ev #:label #f
+(define (crescent x y start)
+  (for/list ([angle (in-range start (+ start pi) (/ pi 60))])
+    (list (+ x (cos angle)) (+ y (sin angle)))))
+(define samples
+  (append (crescent 0 0 0) (crescent 1 0.4 pi) '((2.2 1.2))))
+(define crescents (list*->host-matrix samples))
+(define (plot-clusters labels)
+  (define labelled (map cons samples (host-vector->list labels)))
+  (plot (for/list ([cluster (in-list (group-by cdr labelled))])
+          (match-define (cons (cons _ label) _) cluster)
+          (points (map car cluster)
+                  #:color (add1 label)
+                  #:sym (if (= label -1) 'times 'fullcircle)
+                  #:label (if (= label -1) "noise" (format "cluster ~a" label))))
+        #:x-min -1.5 #:x-max 2.5 #:y-min -1 #:y-max 2
+        #:x-label #f #:y-label #f))
+(plot-clusters (kmeans-result-labels (kmeans-fit crescents #:n-clusters 2)))
+]
+
+@racket[dbscan-fit] joins samples that are close to each other instead. It finds
+the number of clusters itself, and marks samples far from all of them as noise:
+
+@examples[#:eval ev #:label #f
+(plot-clusters
+ (dbscan-result-labels (dbscan-fit crescents #:eps 0.2 #:min-samples 3)))
+]
+
+@racket[#:eps] is the distance that counts as close. Too small, and everything is
+noise; too large, and the clusters merge:
+
+@examples[#:eval ev #:label #f
+(for/list ([eps (in-list '(0.01 0.2 0.8))])
+  (define labels
+    (dbscan-result-labels (dbscan-fit crescents #:eps eps #:min-samples 3)))
+  (remove-duplicates (host-vector->list labels)))
 ]
 
 @section[#:tag "sharing-parameters"]{Sharing parameters}

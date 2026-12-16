@@ -2,22 +2,11 @@
 
 (require mlpack/cluster
          mlpack/core
-         (only-in racket/flonum for/flvector)
          (only-in racket/match match-define)
          rackunit
-         ;; whole-module: its syntax classes come with it
-         syntax/parse/define)
+         (only-in "private/laws.rkt" check-refusals noise))
 
 (define squares (list*->host-matrix '((0 0) (0 2) (2 0) (2 2) (10 10) (10 12) (12 10) (12 12))))
-
-(define (noise rows cols)
-  (define generator (make-pseudo-random-generator))
-  (parameterize ([current-pseudo-random-generator generator])
-    (random-seed 1)
-    (flvector->host-matrix
-     (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
-     rows
-     cols)))
 
 (define (values-of fit)
   (match-define (kmeans-result centroids labels inertia n-iter) fit)
@@ -105,13 +94,6 @@
   (define fit-time (- (current-inexact-milliseconds) start))
   (kill-thread ticker)
   (check-true (< longest (/ fit-time 3)) (format "~a ms of ~a ms" longest fit-time)))
-
-(define (refused message thunk)
-  (check-exn (lambda (e) (and (exn:fail:mlpack? e) (equal? (exn-message e) message))) thunk message))
-
-(define-syntax-parse-rule (check-refusals [message:expr call:expr] ...)
-  (begin
-    (refused message (lambda () call)) ...))
 
 (test-case "a refused fit names its argument, and Racket goes on"
   (check-refusals
