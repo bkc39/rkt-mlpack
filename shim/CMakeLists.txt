@@ -47,6 +47,14 @@ target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN ON)
+# Hidden visibility leaves the standard library's templates exported.
+if(APPLE)
+  target_link_options(mlpackrkt PRIVATE "LINKER:-exported_symbol,_mlpackrkt_*")
+else()
+  set(exports ${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
+  target_link_options(mlpackrkt PRIVATE "LINKER:--version-script=${exports}")
+  set_target_properties(mlpackrkt PROPERTIES LINK_DEPENDS ${exports})
+endif()
 install(TARGETS mlpackrkt LIBRARY DESTINATION lib)
 install(FILES include/mlpackrkt.h DESTINATION include)
 

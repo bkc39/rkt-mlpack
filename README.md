@@ -28,13 +28,14 @@ recommenders.
 nix develop                               # Racket, mlpack, a C++ toolchain, scikit-learn and SciPy
 nix fmt                                   # format everything
 nix run .#copy-native-libs                # build libmlpackrkt and stage it
-raco pkg install --link --no-docs ./mlpack-lib ./mlpack-test
+raco pkg install --link --no-docs ./mlpack-{aarch64-macosx,lib,test,x86_64-linux}
 raco test mlpack-test
 nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs
 ```
 
-Linux x86-64 and macOS arm64 are supported. mlpack and ensmallen are not in
+Linux x86-64 and macOS arm64 are supported. Each has a package with the native
+library, which `scripts/release/` builds for computers without Nix. mlpack and ensmallen are not in
 nixpkgs, so `nix/` packages them.
 `nix/toolchain.cpp` checks on each platform that mlpack compiles, that OpenMP
 and BLAS work, and that a seed gives a repeatable random forest.

@@ -1,0 +1,104 @@
+name: Native packages
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/actions/**
+      - .github/workflows/release.yml
+      - flake.lock
+      - flake.nix
+      - mlpack*/**/info.rkt
+      - mlpack-aarch64-macosx/**
+      - mlpack-lib/mlpack/core/private/native*.rkt
+      - mlpack-x86_64-linux/**
+      - nix/**
+      - scripts/release/**
+      - shim/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            package: mlpack-x86_64-linux
+            script: build-linux.sh
+          - os: macos-latest
+            package: mlpack-aarch64-macosx
+            script: build-macos.sh
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/nix-cache
+      - run: scripts/release/${{ matrix.script }} built
+      - run: scripts/release/check-library.sh built
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built-${{ matrix.package }}
+          path: built
+          if-no-files-found: error
+
+  install:
+    name: Install ${{ matrix.package }} without Nix
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            package: mlpack-x86_64-linux
+            architecture: x64
+          - os: macos-latest
+            package: mlpack-aarch64-macosx
+            architecture: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Bogdanp/setup-racket@2466913449df77df2bad149d1f2fc4e1ea4795dd # v1.15
+        with:
+          version: "9.3"
+          architecture: ${{ matrix.architecture }}
+          sudo: never
+      - uses: actions/download-artifact@v8
+        with:
+          name: built-${{ matrix.package }}
+          path: built
+      - run: scripts/release/package.sh ${{ matrix.package }} built archives
+      - run: scripts/release/install-test.sh archives/${{ matrix.package }}.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.package }}
+          path: archives
+          if-no-files-found: error
+
+  draft:
+    name: Draft the GitHub release
+    if: github.ref_type == 'tag'
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mlpack-*
+          path: archives
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" archives/*

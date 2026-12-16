@@ -177,15 +177,25 @@
     (putenv "MLPACK_NATIVE_LIB_PATH" "")
     (thunk)))
 
+(define (installed-libs-dir package)
+  (with-handlers ([exn:fail:filesystem:missing-module? (lambda (_) #f)])
+    (simplify-path (dynamic-require package 'native-libs-dir))))
+
+(define (check-found-in platform package)
+  (define dir (installed-libs-dir package))
+  (if dir
+      (check-equal? (native-libs-dir platform) dir)
+      (check-exn (regexp (format "^mlpack: libmlpackrkt is not installed\n.*`raco pkg install ~a`"
+                                 package))
+                 (lambda () (native-libs-dir platform)))))
+
 (test-case "the library is in the platform's package, unless a variable names another directory"
-  (call-without-override
-   (lambda ()
-     (for ([platform (in-list '("x86_64-linux" "x86_64-linux-natipkg" "aarch64-macosx"))]
-           [package (in-list '(mlpack-x86_64-linux mlpack-x86_64-linux mlpack-aarch64-macosx))])
-       (check-equal? (native-libs-dir platform)
-                     (simplify-path (dynamic-require package 'native-libs-dir))))
-     (putenv "MLPACK_NATIVE_LIB_PATH" "/opt/mlpack")
-     (check-equal? (native-libs-dir) (string->path "/opt/mlpack/lib")))))
+  (call-without-override (lambda ()
+                           (check-found-in "x86_64-linux" 'mlpack-x86_64-linux)
+                           (check-found-in "x86_64-linux-natipkg" 'mlpack-x86_64-linux)
+                           (check-found-in "aarch64-macosx" 'mlpack-aarch64-macosx)
+                           (putenv "MLPACK_NATIVE_LIB_PATH" "/opt/mlpack")
+                           (check-equal? (native-libs-dir) (string->path "/opt/mlpack/lib")))))
 
 (test-case "a platform without a library says so"
   (call-without-override

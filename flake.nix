@@ -81,6 +81,7 @@
 
           racketPackages = pkgs.callPackage ./nix/racket.nix { inherit pythonTwins shim; };
           docs = pkgs.callPackage ./nix/docs.nix { inherit shim; };
+          releaseSources = pkgs.callPackage ./nix/release-sources.nix { inherit ensmallen mlpack; };
 
           nativePackage = if isDarwin then "mlpack-aarch64-macosx" else "mlpack-x86_64-linux";
           copyNativeLibs = pkgs.writeShellApplication {
@@ -152,6 +153,7 @@
               shim
               ;
             python-twins = pythonTwins;
+            release-sources = releaseSources;
           };
           checks = {
             dev-shell = devShell;

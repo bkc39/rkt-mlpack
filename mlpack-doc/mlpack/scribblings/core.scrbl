@@ -116,9 +116,10 @@ The length and element type of @racket[v], and its element at @racket[i].
 
 @defparam[current-thread-count n exact-positive-integer?]{
 
-The most processors a call uses. It starts as the number of processors, or as
-the environment variable @envvar{OMP_NUM_THREADS}, and is at most four times
-that. Small problems use fewer.}
+The most processors a call uses on Linux. It starts as the number of processors,
+or as the environment variable @envvar{OMP_NUM_THREADS}, and is at most four
+times that. Small problems use fewer. On macOS a call always uses one, and fits in
+separate Racket threads use one each: see @secref["threads"].}
 
 @section[#:tag "errors"]{Errors and version}
 

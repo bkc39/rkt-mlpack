@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Check that a library built by build-linux.sh or build-macos.sh needs nothing
+# that a user's computer may lack, and exports only its own functions.
+set -euo pipefail
+
+[ $# -eq 1 ] || {
+  echo "usage: check-library.sh DIRECTORY" >&2
+  exit 2
+}
+cd "$1"
+fail() {
+  echo "check-library: $1" >&2
+  exit 1
+}
+
+if [ "$(uname)" = Darwin ]; then
+  library=libmlpackrkt.dylib
+  needed=$(otool -L "$library" | awk 'NR > 1 { print $1 }')
+  allowed='^(@rpath/libmlpackrkt\.dylib|/usr/lib/.*|/System/Library/.*)$'
+  exports=$(nm -gU "$library" | awk '{ print $3 }')
+  prefix=_mlpackrkt_
+  codesign --verify "$library"
+else
+  library=libmlpackrkt.so
+  needed=$(readelf -d -- *.so* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+  allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-x86-64\.so\.2)$'
+  exports=$(nm -D --defined-only "$library" | awk '{ print $3 }')
+  prefix=mlpackrkt_
+  glibc=$(objdump -T -- *.so* | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)
+  [ "$(printf '%s\n' "$glibc" GLIBC_2.17 | sort -V | tail -n 1)" = GLIBC_2.17 ] ||
+    fail "needs $glibc, and 2.17 is the newest allowed"
+fi
+
+other=$(grep -vE "$allowed" <<<"$needed" || true)
+[ -z "$other" ] || fail "needs $other"
+[ -n "$exports" ] || fail "exports nothing"
+other=$(grep -v "^$prefix" <<<"$exports" || true)
+[ -z "$other" ] || fail "exports $other"
+! grep -l /nix/store -- libmlpackrkt.* || fail "names the Nix store"
+echo "check-library: $library needs only ${needed//$'\n'/ }"

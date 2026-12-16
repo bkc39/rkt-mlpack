@@ -44,7 +44,8 @@ mlpack-lib/mlpack/
   core/private/
     array.rkt                host-matrix, host-vector and their conversions
     native.rkt               loads the library, checks its version, long calls
-    exn.rkt  install-native.rkt  print.rkt
+    native-location.rkt      finds it in the platform's package
+    exn.rkt  print.rkt
     define-who.rkt  hyperparameters.rkt  scalars.rkt      with k-means
   cluster.rkt
   cluster/private/kmeans.rkt
@@ -52,6 +53,7 @@ mlpack-doc/mlpack/scribblings/
 mlpack-test/mlpack/tests/    laws, twins, and python/ for the scikit-learn side
 mlpack-x86_64-linux/  mlpack-aarch64-macosx/
 mlpack/                      meta package
+scripts/release/             builds, checks, packs and install-tests the library
 ```
 
 ## The C++ side
@@ -134,15 +136,12 @@ libraries assign differently. The twin therefore uses data without ties.
 | | Linux x86-64 | macOS arm64 |
 |---|---|---|
 | BLAS | OpenBLAS, linked statically with hidden symbols | Accelerate, part of macOS |
-| OpenMP | libgomp, shipped beside the library | open, see below |
+| OpenMP | libgomp, shipped beside the library under a name of its own | none: a call uses one processor |
 | Built in | a manylinux container, for an old glibc | Nix |
 
-On Linux, a test linked k-means, PCA and a random forest this way. The result is
-6.5 MB, exports no BLAS symbol, and matches scikit-learn in a process that
-already has scikit-learn's own BLAS loaded. Two details make it work: OpenBLAS
-is built for Haswell, Zen and a baseline x86-64 only (nixpkgs' build for every
-x86 CPU is 34 MB), and the gfortran runtime that LAPACK needs is linked
-statically too.
+OpenBLAS is built for Nehalem, Haswell, Zen and Skylake-X only (nixpkgs' build
+for every x86 CPU is 34 MB), and the gfortran runtime that LAPACK needs is
+linked statically too. With k-means alone the archive is 0.5 MB.
 
 The archives go on GitHub releases, as rkt-raft's do, rather than into git as
 glmnet's do.
@@ -152,10 +151,9 @@ toolchain checks with both OpenBLAS and Accelerate.
 
 **libomp on macOS:** two copies in one process abort it (`OMP: Error #15`), and
 with `KMP_DUPLICATE_LIB_OK=TRUE` they crash it. Tested on 2026-12-15 on macOS
-arm64, with two libraries that each brought their own copy of LLVM 21's. So S4
-cannot ship libomp beside the library and expect another library that ships its
-own to work in the same process. The fallback is a macOS build without OpenMP,
-which is safe but runs each fit on one core. S4 decides.
+arm64, with two libraries that each brought their own copy of LLVM 21's. So the
+macOS library has no OpenMP. Fits in separate Racket threads still run side by
+side.
 
 ## Settled on the proposal (2026-12-15)
 
