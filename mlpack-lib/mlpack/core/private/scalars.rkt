@@ -6,6 +6,7 @@
 
 (provide check-columns
          check-count
+         check-fraction
          check-length
          check-matrix
          check-nonnegative
@@ -29,6 +30,10 @@
 (define (check-positive who key v)
   (unless (and (real? v) (< 0.0 (real->double-flonum v) +inf.0))
     (raise-mlpack who "~a: expected a finite real of more than 0, got ~e" key v)))
+
+(define (check-fraction who key v)
+  (unless (and (real? v) (<= 0 v 1))
+    (raise-mlpack who "~a: expected a real from 0 to 1, got ~e" key v)))
 
 (define (check-length who key v n)
   (unless (host-vector? v)

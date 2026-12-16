@@ -83,6 +83,35 @@ MLPACKRKT_API int mlpackrkt_dbscan_fit(mlpackrkt_call* call,
                                        int64_t* labels, int64_t* core,
                                        int64_t* n_core);
 
+typedef struct mlpackrkt_mean_shift_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t n_seeds;
+  int64_t bin_seeding;
+  int64_t min_bin_freq;
+  int64_t cluster_all;
+  int64_t max_iter;
+  double bandwidth;
+} mlpackrkt_mean_shift_options;
+
+// `seeds` may be null, and `n_seeds` is then ignored. `centroids` has room for
+// a centroid per seed, or per row of `x` without `seeds`, and the first
+// `n_clusters` are written.
+MLPACKRKT_API int mlpackrkt_mean_shift_fit(
+    mlpackrkt_call* call, const mlpackrkt_mean_shift_options* options,
+    const double* x, const double* seeds, double* centroids, int64_t* labels,
+    int64_t* n_clusters, int64_t* n_iter);
+
+// The mean over the rows of the distance to the `neighbours`th nearest of
+// them, each row being its own first. With `n_samples` below `rows`, only that
+// many random rows take part.
+MLPACKRKT_API int mlpackrkt_estimate_bandwidth(mlpackrkt_call* call,
+                                               const double* x, int64_t rows,
+                                               int64_t cols, int64_t n_samples,
+                                               double quantile,
+                                               int64_t random_state,
+                                               double* bandwidth);
+
 #ifdef __cplusplus
 }
 #endif

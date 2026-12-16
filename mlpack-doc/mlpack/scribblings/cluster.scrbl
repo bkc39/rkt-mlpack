@@ -186,4 +186,112 @@ A fit: in @racket[labels], each sample's cluster, or -1 for noise, with the
 clusters numbered from 0 by their first @tech{core sample}; and the rows of the
 core samples, in order.}
 
+@section[#:tag "mean-shift"]{Mean shift}
+
+Mean shift places a centroid at each peak in the density of the samples, and
+finds the number of peaks itself. Its one choice is the @deftech{bandwidth}, the
+radius within which samples count as neighbours.
+
+@defproc[(mean-shift-fit [X host-matrix?]
+                         [#:bandwidth bandwidth (or/c #f (and/c (>/c 0) (</c +inf.0))) #f]
+                         [#:seeds seeds (or/c #f host-matrix?) #f]
+                         [#:bin-seeding bin-seeding any/c #f]
+                         [#:min-bin-freq min-bin-freq exact-positive-integer? 1]
+                         [#:cluster-all cluster-all any/c #t]
+                         [#:max-iter max-iter exact-nonnegative-integer? 300]
+                         [#:params params (or/c #f hash?) #f])
+         mean-shift-result?]{
+
+Clusters the rows of @racket[X]. Each starting point, or seed, moves to the mean of
+the samples within @racket[bandwidth] of it, and then again from there. It stops
+once a move is at most a thousandth of @racket[bandwidth], or after
+@racket[max-iter] moves beyond the first.
+
+Seeds that reach the same peak stop close together. Where several stop within
+@racket[bandwidth] of each other, the one with the most samples near it becomes the
+centroid.
+
+@examples[#:eval ev #:label #f
+(define samples
+  (list*->host-matrix '((0) (1) (2) (10) (11) (12) (13) (30))))
+(define peaks (mean-shift-fit samples #:bandwidth 4))
+(mean-shift-result-centroids peaks)
+(mean-shift-result-labels peaks)
+]
+
+Without a @racket[bandwidth], the fit uses @racket[(estimate-bandwidth X)].
+
+Every row of @racket[X] is a seed unless @racket[seeds] gives them, one per row.
+The time grows with the seeds, so for many samples use @racket[bin-seeding], which
+rounds the samples to a grid of cells as wide as @racket[bandwidth] and puts a seed
+in each cell that holds @racket[min-bin-freq] samples or more.
+
+Each sample is in the cluster of its nearest centroid. With @racket[cluster-all]
+@racket[#f], a sample farther than @racket[bandwidth] from every centroid is noise,
+labelled -1:
+
+@examples[#:eval ev #:label #f
+(mean-shift-result-labels
+ (mean-shift-fit samples
+                 #:bandwidth 4
+                 #:seeds (list*->host-matrix '((0) (10)))
+                 #:cluster-all #f))
+(eval:error (mean-shift-fit samples
+                            #:bandwidth 4
+                            #:seeds (list*->host-matrix '((100)))))
+]}
+
+@defproc[(mean-shift-params [params (or/c #f hash?) #f]
+                            [#:bandwidth bandwidth (or/c #f (and/c (>/c 0) (</c +inf.0))) #f]
+                            [#:seeds seeds (or/c #f host-matrix?) #f]
+                            [#:bin-seeding bin-seeding any/c #f]
+                            [#:min-bin-freq min-bin-freq exact-positive-integer? 1]
+                            [#:cluster-all cluster-all any/c #t]
+                            [#:max-iter max-iter exact-nonnegative-integer? 300])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[mean-shift-fit], as @racket[kmeans-params] makes those
+of @racket[kmeans-fit].
+
+@examples[#:eval ev #:label #f
+(define wide (mean-shift-params #:bandwidth 15))
+(mean-shift-result-centroids (mean-shift-fit samples #:params wide))
+]}
+
+@defstruct*[mean-shift-result ([centroids host-matrix?]
+                               [labels host-vector?]
+                               [n-iter exact-nonnegative-integer?])]{
+
+A fit: a centroid per row of @racket[centroids], the one with the most samples
+near it first; in @racket[labels], the row of each sample's centroid, or -1 for
+noise; and the largest number of moves that a seed made after its first.}
+
+@defproc[(mean-shift-predict [centroids host-matrix?] [X host-matrix?]) host-vector?]{
+
+The row of the nearest centroid to each row of @racket[X]. No sample is noise here,
+however far it is from every centroid.
+
+@examples[#:eval ev #:label #f
+(mean-shift-predict (mean-shift-result-centroids peaks)
+                    (list*->host-matrix '((3) (9))))
+]}
+
+@defproc[(estimate-bandwidth [X host-matrix?]
+                             [#:quantile quantile (real-in 0 1) 0.3]
+                             [#:n-samples n-samples (or/c #f exact-positive-integer?) #f]
+                             [#:random-state random-state exact-nonnegative-integer? 0])
+         flonum?]{
+
+A @tech{bandwidth} for @racket[X]: the mean distance within which a sample has the
+fraction @racket[quantile] of all samples, itself included. A lower
+@racket[quantile] gives more clusters.
+
+The time grows with the square of the rows. @racket[n-samples] uses that many
+random rows instead, which @racket[random-state] picks.
+
+@examples[#:eval ev #:label #f
+(estimate-bandwidth samples)
+(estimate-bandwidth samples #:quantile 0.5)
+]}
+
 @(close-eval ev)

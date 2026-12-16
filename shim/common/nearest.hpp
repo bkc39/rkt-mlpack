@@ -2,6 +2,7 @@
 
 #include <armadillo>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 
 namespace mlpackrkt {
@@ -31,6 +32,21 @@ inline neighbour nearest(const double* point, const arma::mat& centres) {
       found = {c, distance};
   }
   return found;
+}
+
+// Labels each point and returns the sum of the squared distances.
+inline double assign(const arma::mat& points, const arma::mat& centres,
+                     int64_t* labels, double* distances) {
+#pragma omp parallel for schedule(static)
+  for (size_t i = 0; i < points.n_cols; ++i) {
+    const neighbour found = nearest(points.colptr(i), centres);
+    labels[i] = static_cast<int64_t>(found.index);
+    distances[i] = found.squared_distance;
+  }
+  double total = 0;
+  for (size_t i = 0; i < points.n_cols; ++i)
+    total += distances[i];
+  return total;
 }
 
 }  // namespace mlpackrkt

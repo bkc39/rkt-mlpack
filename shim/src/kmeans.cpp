@@ -17,10 +17,11 @@
 
 namespace {
 
+using mlpackrkt::assign;
 using mlpackrkt::borrow_rows;
 using mlpackrkt::largest_of;
 using mlpackrkt::nearest;
-using mlpackrkt::neighbour;
+using mlpackrkt::random_row;
 using mlpackrkt::require;
 using mlpackrkt::require_summable;
 using mlpackrkt::squared_distance;
@@ -28,21 +29,6 @@ using mlpackrkt::thread_count;
 using mlpackrkt::threads_for;
 
 using counts_type = arma::Col<size_t>;
-
-// Labels each point and returns the sum of the squared distances.
-double assign(const arma::mat& points, const arma::mat& centres,
-              int64_t* labels, double* distances) {
-#pragma omp parallel for schedule(static)
-  for (size_t i = 0; i < points.n_cols; ++i) {
-    const neighbour found = nearest(points.colptr(i), centres);
-    labels[i] = static_cast<int64_t>(found.index);
-    distances[i] = found.squared_distance;
-  }
-  double total = 0;
-  for (size_t i = 0; i < points.n_cols; ++i)
-    total += distances[i];
-  return total;
-}
 
 struct assignment {
   std::vector<int64_t> labels;
@@ -218,19 +204,11 @@ int64_t converge_with(int64_t algorithm, const arma::mat& points,
   }
 }
 
-size_t random_row(size_t rows) {
-  const double draw = mlpack::Random() * static_cast<double>(rows);
-  return std::min(static_cast<size_t>(draw), rows - 1);
-}
-
 void random_centres(const arma::mat& points, arma::mat& centres) {
-  std::vector<size_t> rows(points.n_cols);
-  for (size_t i = 0; i < rows.size(); ++i)
-    rows[i] = i;
-  for (size_t c = 0; c < centres.n_cols; ++c) {
-    std::swap(rows[c], rows[c + random_row(rows.size() - c)]);
+  const std::vector<size_t> rows =
+      mlpackrkt::random_rows(points.n_cols, centres.n_cols);
+  for (size_t c = 0; c < centres.n_cols; ++c)
     centres.col(c) = points.col(rows[c]);
-  }
 }
 
 // scikit-learn's greedy k-means++. mlpack's KMeansPlusPlusInitialization draws
