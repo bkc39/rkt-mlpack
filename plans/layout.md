@@ -93,6 +93,9 @@ Each is a rule for the shim, with a test.
 | Mean shift climbs on one thread, drops the seeds that reach the iteration limit and keeps centroids in row order, not by density | Climb ourselves, after scikit-learn |
 | Pelleg-Moore assigns no point when its tree is a single leaf (20 rows or fewer, or equal rows) | Run the Lloyd step there |
 | OpenBLAS 0.3.33 keeps one thread count and one set of buffers for the process, and changes them while other calls run: with mixed counts, one truncated SVD in nine was wrong and some never returned | Calls with different counts take turns (`turns.hpp`) |
+| NMF starts each component from the average of five rows by default. Where all five are 0, the multiplicative updates keep the component at 0 | Start from uniform random numbers |
+| NMF stops when the size of `W * H` stands still, not the error: on the wines after 16 to 33 iterations, with up to 2.4 times the error of 200 | Stop by scikit-learn's rule, through mlpack's hook for one |
+| NMF adds 1e-15 to what it divides by, so it fitted data of that size with zeros | Scale the data by a power of two first |
 | RADICAL runs one sweep per row by default | Pass the sweep count, columns − 1 |
 | LMNN's default optimizer can make the metric worse | Use L-BFGS |
 | Ridge penalizes the intercept | Centre the data first |
