@@ -30,7 +30,7 @@ recommenders.
 nix develop                               # Racket, mlpack, a C++ toolchain, scikit-learn and SciPy
 nix fmt                                   # format everything
 nix run .#copy-native-libs                # build libmlpackrkt and stage it
-raco pkg install --link --no-docs ./mlpack-{lib,test,x86_64-linux}   # or aarch64-macosx
+raco pkg install --auto --link --no-docs ./mlpack-{lib,test,x86_64-linux}   # or aarch64-macosx
 raco test mlpack-test
 nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs

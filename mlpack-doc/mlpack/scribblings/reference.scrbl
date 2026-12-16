@@ -10,4 +10,5 @@ section's part.
 @local-table-of-contents[]
 
 @include-section["core.scrbl"]
+@include-section["table.scrbl"]
 @include-section["cluster.scrbl"]

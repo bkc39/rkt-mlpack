@@ -2,6 +2,7 @@
 {
   lib,
   stdenvNoCC,
+  datasetsCore,
   racket,
   shim,
   nativePackage,
@@ -28,6 +29,7 @@ stdenvNoCC.mkDerivation {
     export PLTADDONDIR=$out
     mkdir -p "$HOME" "$PLTADDONDIR" ${nativePackage}/native-libs
     cp ${shim}/lib/libmlpackrkt.* ${nativePackage}/native-libs/
+    cp -r ${datasetsCore} datasets-core && chmod -R u+w datasets-core
     raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./*/
     raco setup --jobs 4 --no-docs --check-pkg-deps --unused-pkg-deps --pkgs ${toString packages} 2>&1 | tee setup.log
     # compiler-lib has `raco exe`, and brings zo-lib.
