@@ -52,7 +52,8 @@
   (check-close (list (kmeans-result-inertia fit)) (list inertia))
   (check-equal? (host-vector->list (kmeans-predict fitted (list*->host-matrix (reverse rows))))
                 predicted)
-  (check-close (host-matrix->list* (kmeans-transform fitted (list*->host-matrix (take rows 20))))
+  (check-close (host-matrix->list*
+                (kmeans-transform fitted (list*->host-matrix (take rows (min 20 (length rows))))))
                distances)
   (check-close (list (kmeans-score fitted X)) (list score)))
 
@@ -92,6 +93,10 @@
               rows
               (list (cons (away 1e4) (every-nth rows 6))
                     (append (every-nth rows 6) (list (away 1e4) (away -2e4))))))
+
+(test-twin "fits agree when a cluster stays empty or gives away its last row"
+  (check-fits "repeats" (rows-of "repeats") '(((0) (5) (1000))))
+  (check-fits "line" (rows-of "line") '(((1) (40) (1000) (2000)))))
 
 (define (mean xs)
   (/ (apply + xs) (length xs)))

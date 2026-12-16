@@ -126,6 +126,10 @@
     (kmeans-fit squares #:n-clusters 0)]
    ["kmeans-fit: n-clusters: expected 1, the rows of init, got 2"
     (kmeans-fit squares #:n-clusters 2 #:init (list*->host-matrix '((0 0))))]
+   ["kmeans-fit: n-clusters: expected 1, the rows of init, got 8"
+    (kmeans-fit squares #:params (kmeans-params) #:init (list*->host-matrix '((0 0))))]
+   ["kmeans-fit: init: the values are too large for their squared distances"
+    (kmeans-fit squares #:init (list*->host-matrix '((0 1e200))))]
    ["kmeans-fit: init: expected the 2 columns of X, got 1"
     (kmeans-fit squares #:init (list*->host-matrix '((0))))]
    ["kmeans-fit: init: expected finite values, got +inf.0 at row 0, column 1"
@@ -146,6 +150,8 @@
    ["kmeans-predict: X: expected the 1 columns of centroids, got 2"
     (kmeans-predict (list*->host-matrix '((0))) squares)]
    ["kmeans-score: centroids: expected a host-matrix, got 5" (kmeans-score 5 squares)]
+   ["kmeans-score: centroids: the values are too large for their squared distances"
+    (kmeans-score (list*->host-matrix '((-1e200 0))) squares)]
    ["kmeans-transform: centroids: expected finite values, got +nan.0 at row 0, column 0"
     (kmeans-transform (list*->host-matrix '((+nan.0 0))) squares)])
   (check-equal? (kmeans-result-inertia (kmeans-fit squares #:n-clusters 2)) 16.0))

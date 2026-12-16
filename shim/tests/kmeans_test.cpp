@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <random>
 #include <set>
 #include <string>
@@ -121,6 +122,36 @@ TEST(KMeansFit, GivesAnEmptyClusterTheFarthestPoint) {
   }
 }
 
+TEST(KMeansFit, MovesAClusterLeftEmptyToTheLargest) {
+  struct example {
+    matrix x;
+    matrix init;
+    matrix centroids;
+    int64_t n_iter;
+  };
+  const example examples[] = {
+      // Every row is on a centre, so none is moved.
+      {{0, 0, 0, 5}, {0, 5, 1000}, {0, 5, 0}, 2},
+      // scikit-learn leaves the sum of the largest cluster here, not its mean.
+      {{1, 1, 1, 5}, {1000, 1, 5}, {1, 1, 5}, 2},
+      // The second cluster gives away its only row.
+      {{0, 1, 1.25, 3, 50}, {1, 40, 1000, 2000}, {1.125, 0, 50, 3}, 3}};
+  for (const example& example : examples) {
+    for (const int64_t algorithm : kAlgorithms) {
+      const int64_t clusters = example.init.size();
+      mlpackrkt_kmeans_options options =
+          options_for(example.x.size(), 1, clusters);
+      options.algorithm = algorithm;
+      options.init = MLPACKRKT_KMEANS_GIVEN;
+      options.tol = 0;
+      const fit result = run(options, example.x, example.init);
+      ASSERT_EQ(result.status, 0) << result.call.message;
+      EXPECT_EQ(result.centroids, example.centroids);
+      EXPECT_EQ(result.n_iter, example.n_iter);
+    }
+  }
+}
+
 TEST(KMeansFit, KeepsFiniteCentresWithFewerDistinctPointsThanClusters) {
   const matrix x = {1, 1, 1, 1, 5, 5};
   for (const int64_t algorithm : kAlgorithms) {
@@ -156,6 +187,23 @@ TEST(KMeansFit, StopsAtATolerance0) {
   }
 }
 
+// The sum of these rows cancels, so its rounding is large beside the centre.
+TEST(KMeansFit, StopsAtATolerance0AroundTheOrigin) {
+  constexpr int64_t kRows = 800000;
+  matrix x = noise(kRows, 4);
+  for (double& value : x)
+    value *= 1e5;
+  mlpackrkt_kmeans_options options = options_for(kRows, 4, 1);
+  options.tol = 0;
+  options.max_iter = 20;
+  for (const int64_t algorithm : kAlgorithms) {
+    options.algorithm = algorithm;
+    const fit result = run(options, x, {}, 4);
+    ASSERT_EQ(result.status, 0) << result.call.message;
+    EXPECT_EQ(result.n_iter, 2);
+  }
+}
+
 TEST(KMeansFit, RepeatsExactlyOnAnyNumberOfThreads) {
   const matrix x = noise(50000, 20);
   for (const int64_t init :
@@ -177,27 +225,39 @@ TEST(KMeansFit, RepeatsExactlyOnAnyNumberOfThreads) {
   }
 }
 
-// Every row is its own cluster's centre after one iteration, so the centres
-// show which rows were drawn.
+// Eight far groups, in order. mlpack's own k-means++ draws from the first group
+// only, and leaves the others to share a centre.
 TEST(KMeansFit, DrawsStartingCentresFromAllRows) {
-  constexpr int64_t kRows = 800;
-  matrix x(kRows);
-  for (int64_t i = 0; i < kRows; ++i)
-    x[i] = static_cast<double>(i);
-  for (const int64_t init :
-       {MLPACKRKT_KMEANS_PLUS_PLUS, MLPACKRKT_KMEANS_RANDOM}) {
-    double largest = 0;
-    for (int64_t seed = 0; seed < 20; ++seed) {
-      mlpackrkt_kmeans_options options = options_for(kRows, 1, 3);
-      options.init = init;
-      options.random_state = seed;
-      options.max_iter = 1;
-      const fit result = run(options, x);
-      largest = std::max(largest, *std::max_element(result.centroids.begin(),
-                                                    result.centroids.end()));
-    }
-    EXPECT_GT(largest, 0.75 * kRows);
+  matrix x = noise(800, 1);
+  for (size_t i = 0; i < x.size(); ++i)
+    x[i] += 1000.0 * static_cast<double>(i / 100);
+  for (int64_t seed = 0; seed < 20; ++seed) {
+    mlpackrkt_kmeans_options options = options_for(800, 1, 8);
+    options.random_state = seed;
+    options.max_iter = 1;
+    const fit result = run(options, x);
+    const std::set<int64_t> found(result.labels.begin(), result.labels.end());
+    EXPECT_EQ(found.size(), 8u);
+    EXPECT_LT(result.inertia, 1600);
   }
+}
+
+// After one iteration two clusters of 0, 1 ... 799 meet halfway between the
+// rows drawn, and their means add up to that plus 399.5.
+TEST(KMeansFit, DrawsRandomStartsFromAllRows) {
+  matrix x(800);
+  std::iota(x.begin(), x.end(), 0);
+  std::vector<double> halfway;
+  for (int64_t seed = 0; seed < 50; ++seed) {
+    mlpackrkt_kmeans_options options = options_for(800, 1, 2);
+    options.init = MLPACKRKT_KMEANS_RANDOM;
+    options.random_state = seed;
+    options.max_iter = 1;
+    const fit result = run(options, x);
+    halfway.push_back(result.centroids[0] + result.centroids[1] - 399.5);
+  }
+  EXPECT_LT(*std::min_element(halfway.begin(), halfway.end()), 200);
+  EXPECT_GT(*std::max_element(halfway.begin(), halfway.end()), 600);
 }
 
 TEST(KMeansFit, MoreStartsNeverRaiseTheInertia) {
@@ -227,6 +287,11 @@ TEST(KMeansFit, RefusesWhatItCannotCluster) {
   options.init = MLPACKRKT_KMEANS_GIVEN;
   EXPECT_EQ(refusal(options, {0, 1, 2, 3}, {INFINITY, 0}),
             "init: expected finite values, got +inf.0 at row 0, column 0");
+  for (const int64_t algorithm : kAlgorithms) {
+    options.algorithm = algorithm;
+    EXPECT_EQ(refusal(options, {0, 1, 2, 3}, {1e200, 0}),
+              "init: the values are too large for their squared distances");
+  }
   options.init = 7;
   EXPECT_EQ(refusal(options, {0, 1, 2, 3}), "init: unknown code 7");
   options = options_for(2, 2, 1);
@@ -260,6 +325,25 @@ TEST(KMeansPredict, AgreesWithTheFitAndTheDistances) {
     total += *least * *least;
   }
   EXPECT_NEAR(total, inertia, 1e-9 * inertia);
+}
+
+TEST(KMeansPredict, RefusesCentresWhoseDistancesOverflow) {
+  const matrix x = {0, 1, 2};
+  const matrix far = {1e200, -1e200};
+  const std::string message =
+      "centroids: the values are too large for their squared distances";
+  mlpackrkt_call call = {1, {}};
+  std::vector<int64_t> labels(3);
+  double inertia = 0;
+  EXPECT_EQ(mlpackrkt_kmeans_predict(&call, x.data(), 3, 1, far.data(), 2,
+                                     labels.data(), &inertia),
+            1);
+  EXPECT_EQ(call.message, message);
+  matrix distances(6);
+  EXPECT_EQ(mlpackrkt_kmeans_transform(&call, x.data(), 3, 1, far.data(), 2,
+                                       distances.data()),
+            1);
+  EXPECT_EQ(call.message, message);
 }
 
 }  // namespace

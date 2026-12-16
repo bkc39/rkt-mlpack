@@ -80,6 +80,7 @@ Each is a rule for the shim, with a test.
 | Softmax accepts labels out of range | Encode labels in Racket |
 | Hamerly k-means has a data race | Offer Lloyd, Elkan and Pelleg-Moore only |
 | Naive and Elkan k-means add the threads' sums in the order they finish, so a run does not repeat exactly, and with a tolerance of 0 it may not stop | Run our own Lloyd step, which repeats on any number of threads, and stop Elkan within rounding |
+| Elkan k-means clears the bits of one `vector<bool>` from several threads, a data race | Accept it: a lost write repeats a distance and changes no result |
 | k-means++ draws every centre after the first from the first eighth of the rows | Use our own, after scikit-learn's |
 | Pelleg-Moore assigns no point when its tree is a single leaf (20 rows or fewer, or equal rows) | Run the Lloyd step there |
 | RADICAL runs one sweep per row by default | Pass the sweep count, columns − 1 |
