@@ -50,8 +50,8 @@ class radius_search {
   template <class Visit>
   static bool descend(const tree& node, const double* point,
                       double squared_radius, Visit& visit) {
-    // The margin covers a compiler that rounds the two sums differently, so that
-    // no point on the boundary is missed.
+    // The margin covers a compiler that rounds the two sums differently, so
+    // that no point on the boundary is missed.
     if (squared_gap(node, point) > squared_radius * (1 + 1e-9))
       return true;
     if (!node.IsLeaf())

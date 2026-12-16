@@ -88,12 +88,14 @@ fit by_definition(const mlpackrkt_dbscan_options& options, const matrix& x,
   return result;
 }
 
-// Coordinates on a grid, so that many distances are equal and some are 0.
-matrix grid_points(std::mt19937_64& generator, int64_t rows, int64_t cols) {
-  std::normal_distribution<double> normal(0, 8);
+// Coordinates on a grid, so that many distances are equal and some are 0. Those
+// of tenths are equal up to rounding.
+matrix grid_points(std::mt19937_64& generator, int64_t rows, int64_t cols,
+                   double per_unit = 4) {
+  std::normal_distribution<double> normal(0, 2);
   matrix x(rows * cols);
   for (double& value : x)
-    value = std::round(normal(generator)) / 4;
+    value = std::round(normal(generator) * per_unit) / per_unit;
   return x;
 }
 
@@ -112,25 +114,27 @@ TEST(DbscanFit, MatchesTheDefinition) {
   int64_t noise = 0;
   for (const int64_t rows : {1, 2, 30, 300}) {
     for (const int64_t cols : {1, 2, 5}) {
-      for (const double eps : {0.25, 1.0, 2.5}) {
+      for (const double eps : {0.25, 0.9, 2.5}) {
         for (const int64_t min_samples : {1, 3, 8}) {
-          const matrix x = grid_points(generator, rows, cols);
           matrix weight(rows);
           for (double& w : weight)
             w = static_cast<double>(weights(generator));
-          for (const matrix& given : {matrix{}, weight}) {
-            const mlpackrkt_dbscan_options options = {rows, cols, min_samples,
-                                                      eps};
-            const fit expected = by_definition(options, x, given);
-            const fit result = run(options, x, given);
-            ASSERT_EQ(result.status, 0) << result.call.message;
-            ASSERT_EQ(result.core, expected.core);
-            ASSERT_EQ(result.labels, expected.labels)
-                << rows << "x" << cols << " eps " << eps << " min_samples "
-                << min_samples << (given.empty() ? "" : " weighted");
-            for (const int64_t label : result.labels) {
-              clusters = std::max(clusters, label + 1);
-              noise += label < 0;
+          for (const double per_unit : {4, 10}) {
+            const matrix x = grid_points(generator, rows, cols, per_unit);
+            for (const matrix& given : {matrix{}, weight}) {
+              const mlpackrkt_dbscan_options options = {rows, cols, min_samples,
+                                                        eps};
+              const fit expected = by_definition(options, x, given);
+              const fit result = run(options, x, given);
+              ASSERT_EQ(result.status, 0) << result.call.message;
+              ASSERT_EQ(result.core, expected.core);
+              ASSERT_EQ(result.labels, expected.labels)
+                  << rows << "x" << cols << " eps " << eps << " min_samples "
+                  << min_samples << (given.empty() ? "" : " weighted");
+              for (const int64_t label : result.labels) {
+                clusters = std::max(clusters, label + 1);
+                noise += label < 0;
+              }
             }
           }
         }
