@@ -18,7 +18,8 @@ int mlpackrkt_tsvd_fit(mlpackrkt_call* call,
     const auto data = mlpackrkt::borrow_rows(x, rows, cols);
     mlpackrkt::require_decomposable(data.points);
 
-    const size_t drawn = std::min({kept + options->n_oversamples, rows, cols});
+    const size_t drawn =
+        std::min<size_t>({kept + options->n_oversamples, rows, cols});
     mlpackrkt::seed_every_thread(options->random_state);
     arma::mat directions, v;
     arma::vec singular;
