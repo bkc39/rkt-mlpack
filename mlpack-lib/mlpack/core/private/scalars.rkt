@@ -12,6 +12,7 @@
 
 (provide check-columns
          check-count
+         check-finite
          check-float64-vector
          check-fraction
          check-length
@@ -30,6 +31,10 @@
           (format "of at least ~a" least)
           (format "from ~a to ~a" least most)))
     (raise-mlpack who "~a: expected an exact integer ~a, got ~e" key range v)))
+
+(define (check-finite who key v)
+  (unless (and (real? v) (< -inf.0 (real->double-flonum v) +inf.0))
+    (raise-mlpack who "~a: expected a finite real, got ~e" key v)))
 
 (define (check-nonnegative who key v)
   (unless (and (real? v) (<= 0 v) (< (real->double-flonum v) +inf.0))

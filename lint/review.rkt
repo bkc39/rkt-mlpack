@@ -30,7 +30,8 @@
                                 #:attr table #f))
 
 (define-syntax-class reviewed-form
-  #:datum-literals (define-hyperparameters define-splicing-syntax-class
+  #:datum-literals (define-cstruct define-hyperparameters
+                     define-splicing-syntax-class
                      define-syntax-class
                      define-syntax-parse-rule
                      define/who
@@ -46,6 +47,16 @@
     #:attr review (lambda ()
                     (track-binding #'name #:check-usages? #f)
                     (mark-uses #'body)))
+  (pattern (define-cstruct name:id
+             ([field:id type] ...)
+             _ ...)
+    #:do [(define prefix (substring (symbol->string (syntax-e #'name)) 1))]
+    #:attr review (lambda ()
+                    (for-each recur (attribute type))
+                    (track-binding #'name #:check-usages? #f)
+                    (track-binding #'name "~a-pointer" #:check-usages? #f)
+                    (for ([field (in-list (attribute field))])
+                      (track-binding field (string-append prefix "-~a") #:check-usages? #f))))
   (pattern (define-hyperparameters name:id
              [_:id default:expr] ...)
     #:attr review (lambda ()

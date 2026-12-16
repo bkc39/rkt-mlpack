@@ -96,6 +96,9 @@ Each is a rule for the shim, with a test.
 | NMF starts each component from the average of five rows by default. Where all five are 0, the multiplicative updates keep the component at 0 | Start from uniform random numbers |
 | NMF stops when the size of `W * H` stands still, not the error: on the wines after 16 to 33 iterations, with up to 2.4 times the error of 200 | Stop by scikit-learn's rule, through mlpack's hook for one |
 | NMF adds 1e-15 to what it divides by, so it fitted data of that size with zeros | Scale the data by a power of two first |
+| `NystroemKernelRule` centres the wrong matrix, so its kernel PCA is wrong even when it keeps every row: the first of 40 random rows' components had 0.94 of the variance's 5.63 | Do not bind it: `pca-fit` on the features of `NystroemMethod` is right |
+| `NystroemMethod` multiplies by `V` where the formula has its transpose, which turns the features without changing their inner products | Compute the features of fitted and new rows the same way, on one thread |
+| Its random selection can draw a row twice | Draw different rows |
 | RADICAL runs one sweep per row by default | Pass the sweep count, columns − 1 |
 | LMNN's default optimizer can make the metric worse | Use L-BFGS |
 | Ridge penalizes the intercept | Centre the data first |
@@ -116,6 +119,10 @@ Each is a rule for the shim, with a test.
 - **PCA of wide data:** with more columns than rows, mlpack's exact SVD finds a
   component per column and drops most of them. 100 × 3,000 took 3.6 s against
   scikit-learn's 0.06 on two threads. `tsvd-fit` on centred rows took 0.03.
+
+- **Kernel PCA:** mlpack finds every component of the full kernel matrix. On the
+  digits it took 7 s against scikit-learn's 3 on two threads. `nystroem-fit` and
+  `pca-fit` took 0.2.
 
 ## Order of work
 

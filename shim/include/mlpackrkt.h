@@ -209,6 +209,50 @@ MLPACKRKT_API int mlpackrkt_nmf_fit(mlpackrkt_call* call,
                                     double* scores, int64_t* n_iter,
                                     double* reconstruction_err);
 
+enum {
+  MLPACKRKT_KERNEL_LINEAR = 0,
+  MLPACKRKT_KERNEL_POLY = 1,
+  MLPACKRKT_KERNEL_RBF = 2,
+  MLPACKRKT_KERNEL_SIGMOID = 3,
+  MLPACKRKT_KERNEL_COSINE = 4
+};
+
+// A kernel reads only the parameters that scikit-learn's kernel of that name
+// has.
+typedef struct mlpackrkt_kernel {
+  int64_t kind;
+  double gamma;
+  double degree;  // a whole number
+  double coef0;
+} mlpackrkt_kernel;
+
+typedef struct mlpackrkt_kernel_pca_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t n_components;  // at most rows
+  mlpackrkt_kernel kernel;
+} mlpackrkt_kernel_pca_options;
+
+// `eigenvalues` has n_components elements, and the rest are rows x
+// n_components. Where an eigenvalue is 0, so are the scores.
+MLPACKRKT_API int mlpackrkt_kernel_pca_fit(
+    mlpackrkt_call* call, const mlpackrkt_kernel_pca_options* options,
+    const double* x, double* eigenvalues, double* eigenvectors, double* scores);
+
+enum { MLPACKRKT_NYSTROEM_RANDOM = 0, MLPACKRKT_NYSTROEM_KMEANS = 1 };
+
+// `components` is n_components x cols and `out` is rows x n_components.
+MLPACKRKT_API int mlpackrkt_nystroem_fit(mlpackrkt_call* call, const double* x,
+                                         int64_t rows, int64_t cols,
+                                         int64_t n_components,
+                                         int64_t selection,
+                                         int64_t random_state,
+                                         double* components);
+MLPACKRKT_API int mlpackrkt_nystroem_transform(
+    mlpackrkt_call* call, const mlpackrkt_kernel* kernel, const double* x,
+    int64_t rows, int64_t cols, const double* components, int64_t n_components,
+    double* out);
+
 #ifdef __cplusplus
 }
 #endif

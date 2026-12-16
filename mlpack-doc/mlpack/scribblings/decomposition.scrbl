@@ -290,4 +290,169 @@ A fit: a row per component; how far the restored rows are from @racket[X], as th
 square root of the sum of the squared differences or of twice the divergence; and
 the number of iterations.}
 
+@section[#:tag "kernel-pca"]{Kernel principal component analysis}
+
+These are the principal components of the samples in another space, where a
+curved arrangement can become a straight one. The space is given by its
+@deftech{kernel}, the inner product there of two samples @italic{x} and
+@italic{y}:
+
+@tabular[#:style 'boxed #:sep @hspace[2] #:row-properties '(bottom-border ())
+(list (list @bold{Kernel} @bold{Inner product})
+      (list @racket['linear] @elem{@italic{x} · @italic{y}})
+      (list @racket['poly]
+            @elem{(@racket[gamma] @italic{x} · @italic{y} + @racket[coef0])@superscript{@racket[degree]}})
+      (list @racket['rbf] @elem{exp(−@racket[gamma] |@italic{x} − @italic{y}|@superscript{2})})
+      (list @racket['sigmoid] @elem{tanh(@racket[gamma] @italic{x} · @italic{y} + @racket[coef0])})
+      (list @racket['cosine] @elem{@italic{x} · @italic{y} / (|@italic{x}| |@italic{y}|)}))]
+
+A @racket[gamma] of @racket[#f] is 1 over the number of columns.
+
+@defproc[(kernel-pca-fit [X host-matrix?]
+                         [#:n-components n-components (or/c #f exact-positive-integer?) #f]
+                         [#:kernel kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine) 'linear]
+                         [#:gamma gamma (or/c #f (>/c 0)) #f]
+                         [#:degree degree exact-positive-integer? 3]
+                         [#:coef0 coef0 real? 1]
+                         [#:params params (or/c #f hash?) #f])
+         kernel-pca-result?]{
+
+The first @racket[n-components] principal components of @racket[X] under
+@racket[kernel], at most one per row. With @racket[#f], there are as many as vary
+beyond rounding.
+
+@examples[#:eval ev #:label #f
+(define X (list*->host-matrix '((0 1) (1 0) (0 -1) (-1 0) (0 4) (4 0) (0 -5) (-5 0))))
+(define fit (kernel-pca-fit X #:kernel 'rbf #:n-components 2))
+(kernel-pca-result-eigenvalues fit)
+]
+
+The fit needs room for three numbers per pair of rows and time that grows with the
+cube of the rows, so for more than a few thousand use @racket[nystroem-fit] and
+then @racket[pca-fit].}
+
+@defproc[(kernel-pca-fit-transform [X host-matrix?]
+                                   [#:n-components n-components (or/c #f exact-positive-integer?) #f]
+                                   [#:kernel kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine) 'linear]
+                                   [#:gamma gamma (or/c #f (>/c 0)) #f]
+                                   [#:degree degree exact-positive-integer? 3]
+                                   [#:coef0 coef0 real? 1]
+                                   [#:params params (or/c #f hash?) #f])
+         (values kernel-pca-result? host-matrix?)]{
+
+The fit of @racket[X] and the @tech{scores} of its rows. There is no
+@racketidfont{kernel-pca-transform} for other rows.
+
+@examples[#:eval ev #:label #f
+(define-values (_ scores) (kernel-pca-fit-transform X #:kernel 'rbf #:n-components 1))
+scores
+]
+
+The first component sets the inner four points apart from the outer four, which no
+straight line does.}
+
+@defproc[(kernel-pca-params [params (or/c #f hash?) #f]
+                            [#:n-components n-components (or/c #f exact-positive-integer?) #f]
+                            [#:kernel kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine) 'linear]
+                            [#:gamma gamma (or/c #f (>/c 0)) #f]
+                            [#:degree degree exact-positive-integer? 3]
+                            [#:coef0 coef0 real? 1])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[#:params], as from @racket[kmeans-params].
+
+@examples[#:eval ev #:label #f
+(hash-ref (kernel-pca-params #:kernel 'poly) 'degree)
+]}
+
+@defstruct*[kernel-pca-result ([eigenvalues host-vector?] [eigenvectors host-matrix?])]{
+
+A fit: the sum of the squares of each column of @tech{scores}, in decreasing
+order, and the columns themselves divided by its square root. The entry of largest
+magnitude in each is positive. The @racket['sigmoid] kernel is not always an inner
+product. Components with a negative eigenvalue count as ones that do not vary:
+their eigenvalue and scores are 0.}
+
+@section[#:tag "nystroem"]{Nystroem features}
+
+The inner products of these features are close to a @tech{kernel}, so a linear
+method on them does roughly what the kernel method would. The fit only picks
+@racket[n-components] points, which the samples are then compared with. Both take
+time in proportion to the rows.
+
+@defproc[(nystroem-fit [X host-matrix?]
+                       [#:n-components n-components exact-positive-integer? 100]
+                       [#:kernel kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine) 'rbf]
+                       [#:gamma gamma (or/c #f (>/c 0)) #f]
+                       [#:degree degree exact-positive-integer? 3]
+                       [#:coef0 coef0 real? 1]
+                       [#:selection selection (or/c 'random 'k-means) 'random]
+                       [#:random-state random-state exact-nonnegative-integer? 0]
+                       [#:params params (or/c #f hash?) #f])
+         nystroem-result?]{
+
+Picks @racket[n-components] different rows of @racket[X], or all when it has
+fewer. The @racket[selection] @racket['k-means] takes the centres of a few
+iterations of k-means instead, which costs more and usually comes closer to the
+kernel.
+
+@examples[#:eval ev #:label #f
+(define fit (nystroem-fit X #:n-components 3 #:gamma 0.1))
+(nystroem-result-components fit)
+]}
+
+@defproc[(nystroem-transform [result nystroem-result?] [X host-matrix?]) host-matrix?]{
+
+The features of the rows of @racket[X], one column per component.
+
+@examples[#:eval ev #:label #f
+(nystroem-transform fit (list*->host-matrix '((0 1) (3 3))))
+]}
+
+@defproc[(nystroem-fit-transform [X host-matrix?]
+                                 [#:n-components n-components exact-positive-integer? 100]
+                                 [#:kernel kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine) 'rbf]
+                                 [#:gamma gamma (or/c #f (>/c 0)) #f]
+                                 [#:degree degree exact-positive-integer? 3]
+                                 [#:coef0 coef0 real? 1]
+                                 [#:selection selection (or/c 'random 'k-means) 'random]
+                                 [#:random-state random-state exact-nonnegative-integer? 0]
+                                 [#:params params (or/c #f hash?) #f])
+         (values nystroem-result? host-matrix?)]{
+
+The fit of @racket[X] and the features of its rows. Their principal components are
+close to those of @racket[kernel-pca-fit]:
+
+@examples[#:eval ev #:label #f
+(define-values (all features) (nystroem-fit-transform X #:n-components 8))
+(define components (pca-fit features #:n-components 2))
+(for/list ([x (host-vector->list (pca-result-singular-values components))])
+  (* x x))
+]}
+
+@defproc[(nystroem-params [params (or/c #f hash?) #f]
+                          [#:n-components n-components exact-positive-integer? 100]
+                          [#:kernel kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine) 'rbf]
+                          [#:gamma gamma (or/c #f (>/c 0)) #f]
+                          [#:degree degree exact-positive-integer? 3]
+                          [#:coef0 coef0 real? 1]
+                          [#:selection selection (or/c 'random 'k-means) 'random]
+                          [#:random-state random-state exact-nonnegative-integer? 0])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[#:params], as from @racket[kmeans-params].
+
+@examples[#:eval ev #:label #f
+(hash-ref (nystroem-params #:n-components 20) 'kernel)
+]}
+
+@defstruct*[nystroem-result ([components host-matrix?]
+                             [kernel (or/c 'linear 'poly 'rbf 'sigmoid 'cosine)]
+                             [gamma (>/c 0)]
+                             [degree exact-positive-integer?]
+                             [coef0 real?])]{
+
+A fit: the points that samples are compared with, a row each, and the
+@tech{kernel}.}
+
 @(close-eval ev)
