@@ -100,6 +100,14 @@ hiding that:
       #:y-min 0 #:y-max 700 #:y-label "inertia")
 ]
 
+@racket[mean-shift-fit] needs no number of clusters. It finds the peaks in the
+density of the samples from a radius, which it estimates unless it is given:
+
+@examples[#:eval ev #:label #f
+(mean-shift-result-centroids (mean-shift-fit X))
+(mean-shift-result-centroids (mean-shift-fit X #:bandwidth 0.8))
+]
+
 @section[#:tag "any-shape"]{Clusters of any shape}
 
 k-means draws straight borders halfway between centroids, so it cuts through

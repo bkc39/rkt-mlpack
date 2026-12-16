@@ -20,7 +20,8 @@
                   check-count
                   check-matrix
                   check-nonnegative
-                  choice-code))
+                  choice-code)
+         (only-in "nearest.rkt" nearest-centroids nearest-labels))
 
 (provide (struct-out kmeans-result)
          kmeans-fit
@@ -58,10 +59,6 @@
 (define-native
  mlpackrkt-kmeans-fit
  (_fun #:blocking? #t _pointer _options-pointer _pointer _pointer _pointer _pointer _pointer -> _int))
-
-(define-native mlpackrkt-kmeans-predict
-               (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer _int64 _pointer _pointer
-                     -> _int))
 
 (define-native mlpackrkt-kmeans-transform
                (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer _int64 _pointer -> _int))
@@ -125,28 +122,10 @@
                                        (host-vector-memory n-iter))))
   (kmeans-result centroids labels (host-vector-ref inertia 0) (host-vector-ref n-iter 0)))
 
-(define (assign who centroids X)
-  (check-columns who 'X X 'centroids centroids)
-  (define labels (blank-vector (host-matrix-rows X) 'int64))
-  (define inertia (blank-vector 1 'float64))
-  (call-native who
-               (lambda (call)
-                 (mlpackrkt-kmeans-predict call
-                                           (host-matrix-memory X)
-                                           (host-matrix-rows X)
-                                           (host-matrix-cols X)
-                                           (host-matrix-memory centroids)
-                                           (host-matrix-rows centroids)
-                                           (host-vector-memory labels)
-                                           (host-vector-memory inertia))))
-  (values labels (host-vector-ref inertia 0)))
-
-(define/who (kmeans-predict who centroids X)
-  (define-values (labels _inertia) (assign who centroids X))
-  labels)
+(define/who (kmeans-predict who centroids X) (nearest-labels who centroids X))
 
 (define/who (kmeans-score who centroids X)
-  (define-values (_labels inertia) (assign who centroids X))
+  (define-values (_labels inertia) (nearest-centroids who centroids X))
   (- inertia))
 
 (define/who (kmeans-transform who centroids X)
