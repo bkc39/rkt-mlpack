@@ -1,12 +1,12 @@
 #pragma once
 
-#include <omp.h>
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <mlpack/core.hpp>
 #include <random>
+
+#include "threads.hpp"
 
 namespace mlpackrkt {
 
@@ -19,7 +19,7 @@ inline void seed_every_thread(size_t seed) {
   {
     std::seed_seq mix{static_cast<uint32_t>(seed),
                       static_cast<uint32_t>(uint64_t{seed} >> 32),
-                      static_cast<uint32_t>(omp_get_thread_num())};
+                      static_cast<uint32_t>(this_thread())};
     std::array<uint32_t, 2> own;
     mix.generate(own.begin(), own.end());
     mlpack::RandGen().seed(own[0]);

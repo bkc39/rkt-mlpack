@@ -1,18 +1,17 @@
-#include <omp.h>
-
 #include <mlpack/core/util/version.hpp>
 #include <string>
 
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
+#include "threads.hpp"
 
 int64_t mlpackrkt_abi_version(void) {
   return MLPACKRKT_ABI_VERSION;
 }
 
 int64_t mlpackrkt_default_threads(void) {
-  return omp_get_max_threads();
+  return mlpackrkt::most_threads();
 }
 
 const char* mlpackrkt_mlpack_version(void) {

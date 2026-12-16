@@ -116,9 +116,17 @@ The length and element type of @racket[v], and its element at @racket[i].
 
 @defparam[current-thread-count n exact-positive-integer?]{
 
-The most processors a call uses. It starts as the number of processors, or as
-the environment variable @envvar{OMP_NUM_THREADS}, and is at most four times
-that. Small problems use fewer.}
+The most processors a call uses on Linux. It starts as the number of processors,
+or as the environment variable @envvar{OMP_NUM_THREADS}, and is at most four
+times that. Small problems use fewer. On macOS a call always uses one, and fits in
+separate Racket threads use one each: see @secref["threads"].}
+
+@section[#:tag "native-library"]{The native library}
+
+A package of its own holds mlpack for each platform, and @exec{raco exe} puts it
+in an executable. To use one that you built, set the environment variable
+@envvar{MLPACK_NATIVE_LIB_PATH} to a directory whose @filepath{lib} holds it,
+before Racket starts.
 
 @section[#:tag "errors"]{Errors and version}
 

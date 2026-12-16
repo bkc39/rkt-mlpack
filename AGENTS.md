@@ -15,6 +15,8 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `shim/` | the C++ library `libmlpackrkt`, its header and GoogleTests |
 | `mlpack-lib/` | the Racket library |
 | `mlpack-test/` | the Racket tests |
+| `mlpack-x86_64-linux/`, `mlpack-aarch64-macosx/` | a package per platform for the native library, which is not in git |
+| `mlpack/` | the meta package that users install |
 | `mlpack-doc/` | the manual: a guide, and a reference with a file per family |
 | `lint/` | `raco review` rules for the repository's macros: add a macro that binds names |
 | `flake.nix` | the platforms, checks and dev shell |
@@ -23,6 +25,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `nix/shim.nix`, `nix/racket.nix` | the two builds that run the tests |
 | `nix/docs.nix`, `nix/docs-check.rkt` | the build that checks the manual and the README |
 | `nix/racket-tools.nix`, `nix/treefmt.nix` | raco fmt, raco review and the formatters |
+| `scripts/release/` | builds, checks, packs and install-tests the native packages |
 | `plans/` | the design |
 
 ## Gates
@@ -44,6 +47,30 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
   on any number of threads. mlpack's own OpenMP reductions do not.
 - Never pass mlpack non-finite input: k-means aborts the process on a NaN.
   Check it with `require_finite`.
+
+- Reach OpenMP's functions through `shim/common/threads.hpp`. The macOS library
+  has no OpenMP: a second copy of LLVM's runtime in a process, such as another
+  package's, aborts it.
+- Keep to C++17 as GCC 10 has it, which builds the Linux package.
+
+## Native packages
+
+`mlpack-lib` depends on the platform's package and loads the library from it. A
+new platform goes in `native-package.rkt` and in `mlpack-lib/info.rkt`.
+`MLPACK_NATIVE_LIB_PATH` names another directory, whose `lib/` is used instead,
+each time Racket starts. To try what a user gets:
+
+```bash
+scripts/release/build-linux.sh built            # needs Docker; build-macos.sh on macOS
+scripts/release/check-library.sh built
+scripts/release/package.sh mlpack-x86_64-linux built archives
+scripts/release/install-test.sh archives/mlpack-x86_64-linux.zip
+```
+
+`.github/workflows/release.yml` runs these on both platforms for a change to the
+library, and drafts a GitHub release for a `v*` tag. A release needs the owner's
+word. Changing the library raises `native-version` in `mlpack-lib/info.rkt` and
+`version` in both platforms' packages.
 
 ## Adding an entry
 

@@ -17,7 +17,8 @@ optimization library. The tests compare results with scikit-learn.
 @bold{AI Disclosure.} This package and its documentation were created with the
 use of AI tools.
 
-Install it with @exec{raco pkg install mlpack}.
+Install it with @exec{raco pkg install mlpack}, which brings mlpack itself. It
+runs on x86-64 Linux with glibc 2.17 or newer, and on arm64 macOS 14 or newer.
 
 @local-table-of-contents[]
 

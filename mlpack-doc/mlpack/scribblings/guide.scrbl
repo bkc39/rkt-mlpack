@@ -121,8 +121,8 @@ each time it runs. Another seed gives other random choices:
 
 @section[#:tag "threads"]{Threads}
 
-A fit runs on up to @racket[(current-thread-count)] processors, and other Racket
-threads keep running meanwhile. To run several fits at once, give each a Racket
+A fit runs on up to @racket[(current-thread-count)] processors, or on one on
+macOS, and other Racket threads keep running meanwhile. To run several fits at once, give each a Racket
 thread and a share of the processors:
 
 @examples[#:eval ev #:label #f
