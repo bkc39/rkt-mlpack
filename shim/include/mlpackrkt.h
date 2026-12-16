@@ -112,6 +112,13 @@ MLPACKRKT_API int mlpackrkt_estimate_bandwidth(mlpackrkt_call* call,
                                                int64_t random_state,
                                                double* bandwidth);
 
+// Cuts into `n_clusters` clusters, or where it is 0, at `threshold`. `children`
+// is (rows - 1) x 2 and `distances` has rows - 1 elements.
+MLPACKRKT_API int mlpackrkt_single_linkage_fit(
+    mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
+    int64_t n_clusters, double threshold, int64_t* labels, int64_t* children,
+    double* distances);
+
 #ifdef __cplusplus
 }
 #endif

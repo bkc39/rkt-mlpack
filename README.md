@@ -6,7 +6,7 @@ nearest neighbours, density estimation, mixtures and hidden Markov models,
 naive Bayes, trees and ensembles, linear models, metric learning and
 recommenders.
 
-**Status:** early. It has k-means, DBSCAN and mean shift:
+**Status:** early. It has k-means, DBSCAN, mean shift and single linkage:
 
 ```racket
 (require mlpack)

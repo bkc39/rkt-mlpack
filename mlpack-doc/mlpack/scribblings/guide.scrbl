@@ -151,6 +151,24 @@ noise; too large, and the clusters merge:
   (remove-duplicates (host-vector->list labels)))
 ]
 
+@racket[single-linkage-fit] shows where such a distance could lie. It merges the
+closest clusters until one is left, and the last merges are far longer than those
+within a crescent:
+
+@examples[#:eval ev #:label #f
+(take-right
+ (host-vector->list (single-linkage-result-distances (single-linkage-fit crescents)))
+ 4)
+]
+
+A cut at any distance between them finds the crescents and the sample apart:
+
+@examples[#:eval ev #:label #f
+(plot-clusters
+ (single-linkage-result-labels
+  (single-linkage-fit crescents #:distance-threshold 0.2)))
+]
+
 @section[#:tag "sharing-parameters"]{Sharing parameters}
 
 @racket[kmeans-params] makes a set of parameters to give to several fits. A

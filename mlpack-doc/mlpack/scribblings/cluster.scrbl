@@ -294,4 +294,72 @@ random rows instead, which @racket[random-state] picks.
 (estimate-bandwidth samples #:quantile 0.5)
 ]}
 
+@section[#:tag "single-linkage"]{Single linkage}
+
+Single linkage starts with a cluster per sample and merges the two closest until
+one is left. The distance between two clusters is that between their closest
+samples. Clusters can have any shape, but a run of close samples between two of
+them joins them.
+
+@defproc[(single-linkage-fit [X host-matrix?]
+                             [#:distance-threshold distance-threshold (or/c #f (>=/c 0)) #f]
+                             [#:n-clusters n-clusters (or/c #f exact-positive-integer?)
+                              (if distance-threshold #f 2)]
+                             [#:params params (or/c #f hash?) #f])
+         single-linkage-result?]{
+
+Merges the rows of @racket[X], at least two of them, until @racket[n-clusters] are
+left, or until the next merge would be at a distance of
+@racket[distance-threshold] or more. Give one of the two; with neither,
+@racket[n-clusters] is 2.
+
+@examples[#:eval ev #:label #f
+(define spaced (list*->host-matrix '((0) (1) (3) (7) (15))))
+(define merged (single-linkage-fit spaced #:n-clusters 3))
+(single-linkage-result-labels merged)
+(single-linkage-result-labels
+ (single-linkage-fit spaced #:distance-threshold 5))
+(eval:error
+ (single-linkage-fit spaced #:n-clusters 2 #:distance-threshold 5))
+]
+
+The result also has every merge, down to one cluster:
+
+@examples[#:eval ev #:label #f
+(single-linkage-result-children merged)
+(single-linkage-result-distances merged)
+]
+
+Merges at equal distances can come in any order, so rows with equal distances
+between them can have several right answers. The fit always gives the same one.}
+
+@defproc[(single-linkage-params [params (or/c #f hash?) #f]
+                                [#:distance-threshold distance-threshold
+                                 (or/c #f (>=/c 0)) #f]
+                                [#:n-clusters n-clusters (or/c #f exact-positive-integer?)
+                                 (if distance-threshold #f 2)])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[single-linkage-fit], as @racket[kmeans-params] makes
+those of @racket[kmeans-fit]. To cut such a set the other way, give both keywords,
+one of them @racket[#f].
+
+@examples[#:eval ev #:label #f
+(define three (single-linkage-params #:n-clusters 3))
+(single-linkage-result-labels
+ (single-linkage-fit spaced #:params three #:n-clusters #f #:distance-threshold 5))
+]}
+
+@defstruct*[single-linkage-result ([labels host-vector?]
+                                   [children host-matrix?]
+                                   [distances host-vector?])]{
+
+A fit. @racket[labels] has each sample's cluster. The clusters are numbered from 0
+by their last merge, the latest first, and samples on their own come after them.
+
+Row @racket[_i] of @racket[children] is merge @racket[_i], an @racket['int64] matrix
+of the two nodes it joins, the smaller first. Nodes below the number of samples
+are samples, and merge @racket[_i] makes the node that many plus @racket[_i].
+@racket[distances] has the distance of each merge, in order.}
+
 @(close-eval ev)

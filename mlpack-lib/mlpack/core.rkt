@@ -6,6 +6,7 @@
                   host-matrix->flvector
                   host-matrix->list*
                   host-matrix-cols
+                  host-matrix-dtype
                   host-matrix-ref
                   host-matrix-rows
                   host-matrix?

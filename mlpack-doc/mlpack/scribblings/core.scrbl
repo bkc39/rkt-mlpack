@@ -15,9 +15,10 @@
 
 @section[#:tag "matrices"]{Matrices}
 
-A @deftech{host matrix} holds double-precision numbers, one sample per row and
-one feature per column. It has at least one row and one column, and no procedure
-changes it.
+A @deftech{host matrix} holds double-precision numbers, the @racket['float64]
+dtype, with one sample per row and one feature per column. Some results are
+matrices of whole numbers, @racket['int64], which no algorithm takes as data. A
+matrix has at least one row and one column, and no procedure changes it.
 
 @defproc[(host-matrix? [v any/c]) boolean?]{
 
@@ -25,7 +26,7 @@ Whether @racket[v] is a @tech{host matrix}.}
 
 @deftogether[(
 @defproc[(list*->host-matrix [rows (listof (listof real?))]) host-matrix?]
-@defproc[(host-matrix->list* [m host-matrix?]) (listof (listof flonum?))])]{
+@defproc[(host-matrix->list* [m host-matrix?]) (listof (listof (or/c flonum? exact-integer?)))])]{
 
 Convert between a matrix and the list of its rows.
 
@@ -43,7 +44,7 @@ m
          host-matrix?]
 @defproc[(host-matrix->flvector [m host-matrix?]) flvector?])]{
 
-Convert between a matrix and its elements, row by row.
+Convert between a @racket['float64] matrix and its elements, row by row.
 
 @examples[#:eval ev #:label #f
 (flvector->host-matrix (flvector 1.0 2.0 3.0 4.0 5.0 6.0) 3 2)
@@ -53,12 +54,13 @@ Convert between a matrix and its elements, row by row.
 @deftogether[(
 @defproc[(host-matrix-rows [m host-matrix?]) exact-positive-integer?]
 @defproc[(host-matrix-cols [m host-matrix?]) exact-positive-integer?]
+@defproc[(host-matrix-dtype [m host-matrix?]) (or/c 'float64 'int64)]
 @defproc[(host-matrix-ref [m host-matrix?]
                           [row exact-nonnegative-integer?]
                           [col exact-nonnegative-integer?])
-         flonum?])]{
+         (or/c flonum? exact-integer?)])]{
 
-The shape of @racket[m], and its element at @racket[row] and @racket[col], which
+The shape and dtype of @racket[m], and its element at @racket[row] and @racket[col], which
 count from 0.
 
 @examples[#:eval ev #:label #f
