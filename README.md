@@ -30,6 +30,7 @@ nix fmt                                   # format everything
 nix run .#copy-native-libs                # build libmlpackrkt and stage it
 raco pkg install --link --no-docs ./mlpack-lib ./mlpack-test
 raco test mlpack-test
+nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs
 ```
 

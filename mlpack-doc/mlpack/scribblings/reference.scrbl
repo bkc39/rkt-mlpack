@@ -1,0 +1,13 @@
+#lang scribble/manual
+
+@title[#:tag "reference" #:style 'toc]{Reference}
+
+@defmodule[mlpack #:no-declare]
+
+This module provides everything below. Each section's own module provides that
+section's part.
+
+@local-table-of-contents[]
+
+@include-section["core.scrbl"]
+@include-section["cluster.scrbl"]

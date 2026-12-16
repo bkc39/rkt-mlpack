@@ -81,6 +81,7 @@
             };
 
           racketPackages = pkgs.callPackage ./nix/racket.nix { inherit pythonTwins shim; };
+          docs = pkgs.callPackage ./nix/docs.nix { inherit shim; };
 
           copyNativeLibs = pkgs.writeShellApplication {
             name = "copy-native-libs";
@@ -144,7 +145,12 @@
           packages = {
             default = shim;
             copy-native-libs = copyNativeLibs;
-            inherit ensmallen mlpack shim;
+            inherit
+              docs
+              ensmallen
+              mlpack
+              shim
+              ;
             python-twins = pythonTwins;
           };
           checks = {
@@ -152,7 +158,7 @@
             formatting = treefmt.config.build.check self;
             line-count = lineCount;
             racket = racketPackages;
-            inherit review shim;
+            inherit docs review shim;
           }
           // lib.optionalAttrs (!isDarwin) {
             shim-sanitizers = shim.override { sanitize = "address,undefined"; };
