@@ -15,6 +15,8 @@ def data(name):
         return numpy.array(SMALL[name], dtype=float).reshape(-1, 1)
     if name == "blobs":
         return make_blobs(n_samples=3000, n_features=10, centers=12, random_state=0)[0]
+    if name == "wide":
+        return load_digits().data[:40]
     if name == "moons":
         return make_moons(n_samples=1000, noise=0.08, random_state=0)[0]
     return {"digits": load_digits, "iris": load_iris, "wine": load_wine}[name]().data
