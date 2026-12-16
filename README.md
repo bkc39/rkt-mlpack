@@ -6,7 +6,7 @@ nearest neighbours, density estimation, mixtures and hidden Markov models,
 naive Bayes, trees and ensembles, linear models, metric learning and
 recommenders.
 
-**Status:** early. k-means is the first algorithm:
+**Status:** early. It has k-means and DBSCAN:
 
 ```racket
 (require mlpack)
@@ -17,6 +17,8 @@ recommenders.
 (define fit (kmeans-fit X #:n-clusters 2))
 (kmeans-result-labels fit)                             ; one cluster's number per row
 (kmeans-predict (kmeans-result-centroids fit) X)       ; the same for any rows
+
+(dbscan-result-labels (dbscan-fit X #:eps 3 #:min-samples 3))   ; -1 for noise
 ```
 
 [`plans/layout.md`](plans/layout.md) has the design and

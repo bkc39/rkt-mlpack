@@ -67,6 +67,22 @@ MLPACKRKT_API int mlpackrkt_kmeans_transform(
     mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
     const double* centroids, int64_t n_clusters, double* distances);
 
+typedef struct mlpackrkt_dbscan_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t min_samples;
+  double eps;
+} mlpackrkt_dbscan_options;
+
+// `sample_weight` may be null. `core` has room for every row, and the first
+// `n_core` elements are written.
+MLPACKRKT_API int mlpackrkt_dbscan_fit(mlpackrkt_call* call,
+                                       const mlpackrkt_dbscan_options* options,
+                                       const double* x,
+                                       const double* sample_weight,
+                                       int64_t* labels, int64_t* core,
+                                       int64_t* n_core);
+
 #ifdef __cplusplus
 }
 #endif

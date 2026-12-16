@@ -3,6 +3,7 @@
 #include <armadillo>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -43,6 +44,29 @@ inline void require_finite(const arma::mat& points, const char* name) {
       throw std::invalid_argument(message.str());
     }
   }
+}
+
+inline double largest_of(const arma::mat& values) {
+  return arma::abs(values).max();
+}
+
+// Finite, and small enough that the squared distances of `points` to any other
+// values that pass have a finite sum.
+inline void require_summable(const arma::mat& values, const arma::mat& points,
+                             const char* name) {
+  require_finite(values, name);
+  const double widest = 2 * largest_of(values);
+  require(std::isfinite(widest * widest * static_cast<double>(points.n_elem)),
+          std::string(name) +
+              ": the values are too large for their squared distances");
+}
+
+// More than 0, and its square too: otherwise every sample close enough for the
+// square of its distance to be 0 would count as near.
+inline void require_radius(double radius, const char* name) {
+  require(radius > 0, std::string(name) + ": expected more than 0");
+  require(radius * radius >= std::numeric_limits<double>::min(),
+          std::string(name) + ": the value is too small for its square");
 }
 
 }  // namespace mlpackrkt

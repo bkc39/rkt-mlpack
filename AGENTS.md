@@ -69,8 +69,8 @@ scripts/release/install-test.sh archives/mlpack-x86_64-linux.zip
 
 `.github/workflows/release.yml` runs these on both platforms for a change to the
 library, and drafts a GitHub release for a `v*` tag. A release needs the owner's
-word. Changing the library raises `native-version` in `mlpack-lib/info.rkt` and
-`version` in both platforms' packages.
+word. The first change to the library after a release raises `native-version` in
+`mlpack-lib/info.rkt` and `version` in both platforms' packages.
 
 ## Adding an entry
 

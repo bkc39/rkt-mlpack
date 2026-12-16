@@ -18,10 +18,11 @@
 namespace {
 
 using mlpackrkt::borrow_rows;
+using mlpackrkt::largest_of;
 using mlpackrkt::nearest;
 using mlpackrkt::neighbour;
 using mlpackrkt::require;
-using mlpackrkt::require_finite;
+using mlpackrkt::require_summable;
 using mlpackrkt::squared_distance;
 using mlpackrkt::thread_count;
 using mlpackrkt::threads_for;
@@ -190,10 +191,6 @@ int64_t converge(const arma::mat& points, arma::mat& centres, int64_t max_iter,
   }
 }
 
-double largest_of(const arma::mat& values) {
-  return arma::abs(values).max();
-}
-
 // mlpack's steps add in an order that varies, so centres that have converged
 // still move by the rounding of their sums. That grows with the points, not the
 // centres, whose sums may cancel.
@@ -285,17 +282,6 @@ void start(int64_t init, const arma::mat& points, arma::mat& centres) {
     default:
       throw std::invalid_argument("init: unknown code " + std::to_string(init));
   }
-}
-
-// Finite, and small enough that the squared distances of `points` to any other
-// values that pass have a finite sum.
-void require_summable(const arma::mat& values, const arma::mat& points,
-                      const char* name) {
-  require_finite(values, name);
-  const double widest = 2 * largest_of(values);
-  require(std::isfinite(widest * widest * static_cast<double>(points.n_elem)),
-          std::string(name) +
-              ": the values are too large for their squared distances");
 }
 
 }  // namespace
