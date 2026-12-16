@@ -1,0 +1,10 @@
+#lang info
+
+#|review: ignore|#
+
+(define collection "mlpack-x86_64-linux")
+(define version "0.1")
+(define deps '("base"))
+(define pkg-desc "libmlpackrkt, the native library of mlpack, for x86_64 Linux")
+(define pkg-authors '(bkc))
+(define license 'Apache-2.0)

@@ -14,13 +14,8 @@
                   ptr-set!)
          mlpack/core
          (only-in mlpack/core/private/array blank-vector host-vector-memory)
-         (only-in mlpack/core/private/install-native stage-native-libs!)
-         (only-in mlpack/core/private/native
-                  call-native
-                  define-native
-                  load-library
-                  most-threads
-                  native-libs-dir)
+         (only-in mlpack/core/private/native call-native define-native load-library most-threads)
+         (only-in mlpack/core/private/native-location native-libs-dir)
          (only-in racket/file delete-directory/files make-temporary-directory)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
@@ -65,6 +60,10 @@
              (lambda () (call-native 'probe (lambda (_) 2))))
   (check-exn exn:fail:mlpack? (lambda () (call-native 'probe void))))
 
+;; The macOS library has no OpenMP.
+(define (team-for n)
+  (if (eq? (system-type 'os) 'macosx) 1 n))
+
 (test-case "a call runs on its caller's thread count"
   (check-equal? (team-size) (current-thread-count))
   (define callers
@@ -75,7 +74,7 @@
                 (parameterize ([current-thread-count n])
                   (cons n (team-size)))))))
   (for ([seen (in-list (map thread-wait callers))])
-    (check-equal? (cdr seen) (car seen))))
+    (check-equal? (cdr seen) (team-for (car seen)))))
 
 (test-case "the library's own refusal raises"
   (check-exn #rx"^team-size: threads: expected at least 1$"
@@ -93,7 +92,7 @@
 
 (test-case "the largest thread count runs"
   (parameterize ([current-thread-count most-threads])
-    (check-equal? (team-size) most-threads)))
+    (check-equal? (team-size) (team-for most-threads))))
 
 (test-case "other threads run during a call"
   (define ticks 0)
@@ -172,23 +171,36 @@
                (define-native mlpackrkt-no-such-entry (_fun -> _int64))
                (mlpackrkt-no-such-entry))))
 
-(test-case "staging from a directory without the library raises"
-  (define dir (make-temporary-directory))
-  (define staged (build-path dir "native-libs"))
-  (check-exn #rx"^mlpack: no libmlpackrkt to stage\n  looked in: "
-             (lambda () (stage-native-libs! dir staged)))
-  (check-exn #rx"^mlpack: no libmlpackrkt to stage"
-             (lambda () (stage-native-libs! (build-path dir "lib") staged)))
-  (stage-native-libs! native-libs-dir staged)
-  (check-not-exn (lambda () (load-library staged)))
-  (delete-directory/files dir))
+(define (call-without-override thunk)
+  (parameterize ([current-environment-variables
+                  (environment-variables-copy (current-environment-variables))])
+    (putenv "MLPACK_NATIVE_LIB_PATH" "")
+    (thunk)))
+
+(test-case "the library is in the platform's package, unless a variable names another directory"
+  (call-without-override
+   (lambda ()
+     (for ([platform (in-list '("x86_64-linux" "x86_64-linux-natipkg" "aarch64-macosx"))]
+           [package (in-list '(mlpack-x86_64-linux mlpack-x86_64-linux mlpack-aarch64-macosx))])
+       (check-equal? (native-libs-dir platform)
+                     (simplify-path (dynamic-require package 'native-libs-dir))))
+     (putenv "MLPACK_NATIVE_LIB_PATH" "/opt/mlpack")
+     (check-equal? (native-libs-dir) (string->path "/opt/mlpack/lib")))))
+
+(test-case "a platform without a library says so"
+  (call-without-override
+   (lambda ()
+     (check-exn
+      #rx"^mlpack: libmlpackrkt is not installed\n  mlpack has no library for riscv64-linux; "
+      (lambda () (native-libs-dir "riscv64-linux"))))))
 
 (test-case "a missing, broken or stale library says what to do"
   (define dir (make-temporary-directory))
-  (check-exn #rx"^mlpack: libmlpackrkt is not staged" (lambda () (load-library dir)))
+  (check-exn #rx"^mlpack: libmlpackrkt would not load\n  looked in: .*`raco pkg update mlpack-"
+             (lambda () (load-library dir)))
   (for ([name (in-list '("libmlpackrkt.so" "libmlpackrkt.dylib"))])
     (call-with-output-file (build-path dir name) (lambda (out) (write-string "junk" out))))
-  (check-exn #rx"^mlpack: libmlpackrkt is staged but would not load" (lambda () (load-library dir)))
+  (check-exn #rx"^mlpack: libmlpackrkt would not load" (lambda () (load-library dir)))
   (delete-directory/files dir)
   (check-exn #rx"^mlpack: libmlpackrkt is stale: it has ABI version 1, expected 99"
-             (lambda () (load-library native-libs-dir #:expecting 99))))
+             (lambda () (load-library (native-libs-dir) #:expecting 99))))

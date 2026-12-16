@@ -1,7 +1,5 @@
 #pragma once
 
-#include <omp.h>
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
@@ -9,16 +7,17 @@
 #include <new>
 
 #include "mlpackrkt.h"
+#include "threads.hpp"
 
 namespace mlpackrkt {
 
 class thread_count {
  public:
-  explicit thread_count(int threads) : before_(omp_get_max_threads()) {
-    omp_set_num_threads(threads);
+  explicit thread_count(int threads) : before_(most_threads()) {
+    set_most_threads(threads);
   }
   ~thread_count() {
-    omp_set_num_threads(before_);
+    set_most_threads(before_);
   }
   thread_count(const thread_count&) = delete;
   thread_count& operator=(const thread_count&) = delete;
@@ -32,7 +31,7 @@ class thread_count {
 // a small step does.
 inline int threads_for(size_t operations) {
   constexpr size_t kPerThread = 1000000;
-  const size_t most = static_cast<size_t>(omp_get_max_threads());
+  const size_t most = static_cast<size_t>(most_threads());
   return static_cast<int>(std::min(1 + operations / kPerThread, most));
 }
 

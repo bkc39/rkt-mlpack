@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
-#include <omp.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -15,8 +15,15 @@
 #include "guarded.hpp"
 #include "mlpackrkt.h"
 #include "seed.hpp"
+#include "threads.hpp"
 
 namespace {
+
+#ifdef _OPENMP
+constexpr int kMostThreads = 4;
+#else
+constexpr int kMostThreads = 1;
+#endif
 
 mlpackrkt_call call_on(int64_t threads) {
   mlpackrkt_call call;
@@ -63,25 +70,25 @@ TEST(Guarded, CutsALongMessageAtTheBuffer) {
 }
 
 TEST(Guarded, RunsTheBodyOnTheCallsThreadsAndRestoresTheCount) {
-  const int before = omp_get_max_threads();
+  const int before = mlpackrkt::most_threads();
   mlpackrkt_call call = call_on(3);
   int inside = 0;
   mlpackrkt::guarded(&call, [&] {
 #pragma omp parallel reduction(+ : inside)
     inside += 1;
   });
-  EXPECT_EQ(inside, 3);
-  EXPECT_EQ(omp_get_max_threads(), before);
+  EXPECT_EQ(inside, std::min(3, kMostThreads));
+  EXPECT_EQ(mlpackrkt::most_threads(), before);
   mlpackrkt::guarded(&call, [] { throw std::runtime_error("no fit"); });
-  EXPECT_EQ(omp_get_max_threads(), before);
+  EXPECT_EQ(mlpackrkt::most_threads(), before);
 }
 
 TEST(ThreadsFor, GrowsWithTheWorkUpToTheCallsThreads) {
   const mlpackrkt::thread_count threads(4);
   EXPECT_EQ(mlpackrkt::threads_for(0), 1);
   EXPECT_EQ(mlpackrkt::threads_for(999999), 1);
-  EXPECT_EQ(mlpackrkt::threads_for(2500000), 3);
-  EXPECT_EQ(mlpackrkt::threads_for(1000000000), 4);
+  EXPECT_EQ(mlpackrkt::threads_for(2500000), std::min(3, kMostThreads));
+  EXPECT_EQ(mlpackrkt::threads_for(1000000000), kMostThreads);
 }
 
 TEST(BorrowRows, ReadsRacketsRowsAsColumnsWithoutACopy) {
@@ -129,17 +136,16 @@ TEST(SeedEveryThread, StartsTheSameStreamsWhateverWasDrawnBefore) {
 }
 
 TEST(SeedEveryThread, DoesNotDependOnTheThreadsEarlierPosition) {
-  constexpr int kThreads = 4;
-  std::vector<Draws> seen(kThreads);
-#pragma omp parallel num_threads(kThreads)
+  std::vector<Draws> seen(kMostThreads);
+#pragma omp parallel num_threads(kMostThreads)
   {
     mlpack::Random();
 #pragma omp barrier
 #pragma omp critical
     {
-      omp_set_num_threads(1);
+      mlpackrkt::set_most_threads(1);
       mlpackrkt::seed_every_thread(7);
-      seen[omp_get_thread_num()] = draws();
+      seen[mlpackrkt::this_thread()] = draws();
     }
   }
   for (const Draws& one : seen)
@@ -147,13 +153,12 @@ TEST(SeedEveryThread, DoesNotDependOnTheThreadsEarlierPosition) {
 }
 
 TEST(SeedEveryThread, GivesEachSeedAndThreadItsOwnStream) {
-  constexpr int kThreads = 4;
   const auto team_draws = [](size_t seed) {
-    std::vector<Draws> seen(kThreads);
-    omp_set_num_threads(kThreads);
+    std::vector<Draws> seen(kMostThreads);
+    mlpackrkt::set_most_threads(kMostThreads);
     mlpackrkt::seed_every_thread(seed);
 #pragma omp parallel
-    seen[omp_get_thread_num()] = draws();
+    seen[mlpackrkt::this_thread()] = draws();
     return seen;
   };
   EXPECT_EQ(team_draws(7), team_draws(7));
@@ -161,7 +166,7 @@ TEST(SeedEveryThread, GivesEachSeedAndThreadItsOwnStream) {
   for (const size_t seed : {size_t{0}, size_t{1}, size_t{2}, size_t{1} << 32})
     for (const Draws& one : team_draws(seed))
       distinct.insert(one.begin(), one.end());
-  EXPECT_EQ(distinct.size(), 4u * kThreads * 4);
+  EXPECT_EQ(distinct.size(), 4u * kMostThreads * 4);
 }
 
 }  // namespace

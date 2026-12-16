@@ -5,7 +5,6 @@
   ninja,
   gtest,
   mlpack,
-  llvmPackages,
   openblasCompat,
   sanitize ? "",
 }:
@@ -22,7 +21,7 @@ stdenv.mkDerivation {
     gtest
     mlpack
   ]
-  ++ (if stdenv.hostPlatform.isDarwin then [ llvmPackages.openmp ] else [ openblasCompat ]);
+  ++ lib.optional (!stdenv.hostPlatform.isDarwin) openblasCompat;
   cmakeFlags = [ (lib.cmakeFeature "MLPACKRKT_SANITIZE" sanitize) ];
   # Nix's _FORTIFY_SOURCE hides overflows from AddressSanitizer.
   hardeningDisable = lib.optional (sanitize != "") "all";

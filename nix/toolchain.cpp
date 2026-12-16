@@ -1,4 +1,6 @@
+#ifdef _OPENMP
 #include <omp.h>
+#endif
 
 #include <cmath>
 #include <cstdlib>
@@ -13,7 +15,9 @@
 
 namespace {
 
+#ifdef _OPENMP
 constexpr int kThreads = 4;
+#endif
 
 void check(bool ok, const std::string& what) {
   std::cout << (ok ? "ok    " : "FAIL  ") << what << std::endl;
@@ -65,11 +69,13 @@ int main() {
             << ens::version::as_string() << ", Armadillo "
             << arma::arma_version::as_string() << std::endl;
 
+#ifdef _OPENMP
   omp_set_num_threads(kThreads);
   int team = 0;
 #pragma omp parallel reduction(+ : team)
   team += 1;
   check(team == kThreads, "OpenMP runs a team of four");
+#endif
 
   arma::arma_rng::set_seed(1);
   const arma::mat points = blobs(200);

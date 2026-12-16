@@ -15,41 +15,35 @@
          (only-in ffi/unsafe/define/conventions convention:hyphen->underscore)
          (only-in racket/future processor-count)
          (only-in racket/match match)
-         ;; whole-module: define-runtime-path needs bindings only-in strips
-         racket/runtime-path
          (only-in "exn.rkt" raise-mlpack)
-         (only-in "install-native.rkt" not-staged-advice staged?))
+         (only-in "native-location.rkt" native-advice native-libs-dir))
 
 (provide call-native
          current-thread-count
          most-threads
          define-native
          load-library
-         mlpack-version
-         native-libs-dir)
-
-(define-runtime-path native-libs-dir "../../native-libs")
+         mlpack-version)
 
 (define abi-version 1)
-
-(define (load-problem dir loader-message)
-  (if (staged? dir)
-      (format "libmlpackrkt is staged but would not load\n  found in: ~a\n  the loader said: ~a"
-              dir
-              loader-message)
-      (format "libmlpackrkt is not staged\n  looked in: ~a\n  ~a" dir not-staged-advice)))
 
 (define (raise-stale dir problem)
   (raise-mlpack 'mlpack
                 "libmlpackrkt is stale: ~a\n  found in: ~a\n  ~a"
                 problem
                 dir
-                not-staged-advice))
+                (native-advice "update")))
+
+(define (raise-unloadable dir loader-message)
+  (raise-mlpack 'mlpack
+                "libmlpackrkt would not load\n  looked in: ~a\n  the loader said: ~a\n  ~a"
+                dir
+                loader-message
+                (native-advice "update")))
 
 (define (load-library dir #:expecting [expected abi-version])
   (define library
-    (with-handlers ([exn:fail? (lambda (e)
-                                 (raise-mlpack 'mlpack "~a" (load-problem dir (exn-message e))))])
+    (with-handlers ([exn:fail? (lambda (e) (raise-unloadable dir (exn-message e)))])
       (ffi-lib (build-path dir "libmlpackrkt"))))
   (define found
     ((get-ffi-obj "mlpackrkt_abi_version" library (_fun -> _int64) (lambda () (lambda () 0)))))
@@ -57,12 +51,13 @@
     (raise-stale dir (format "it has ABI version ~a, expected ~a" found expected)))
   library)
 
+(define libs-dir (native-libs-dir))
+
 (define-ffi-definer define-native
-                    (load-library (simplify-path native-libs-dir))
+                    (load-library libs-dir)
                     #:make-c-id convention:hyphen->underscore
                     #:default-make-fail
-                    (lambda (name)
-                      (lambda () (raise-stale native-libs-dir (format "it has no ~a" name)))))
+                    (lambda (name) (lambda () (raise-stale libs-dir (format "it has no ~a" name)))))
 
 (define-native mlpackrkt-default-threads (_fun -> _int64))
 (define-native mlpackrkt-mlpack-version (_fun -> _string/utf-8))

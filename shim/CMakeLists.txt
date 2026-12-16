@@ -9,6 +9,12 @@ endif()
 set(MLPACKRKT_BLAS "${default_blas}" CACHE STRING "What to link for LP64 BLAS and LAPACK")
 set(MLPACKRKT_SANITIZE "" CACHE STRING "Value for -fsanitize, e.g. address,undefined")
 option(BUILD_TESTING "Build the tests" ON)
+# See common/threads.hpp.
+if(APPLE)
+  set(openmp -fopenmp-simd)
+else()
+  set(openmp -fopenmp)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,11 +29,12 @@ add_library(mlpackrkt_options INTERFACE)
 target_include_directories(mlpackrkt_options INTERFACE include common)
 target_compile_definitions(mlpackrkt_options
   INTERFACE ARMA_DONT_USE_WRAPPER ARMA_DONT_PRINT_ERRORS)
-target_compile_options(mlpackrkt_options INTERFACE -fopenmp -Wall -Wextra -Werror)
-target_link_options(mlpackrkt_options INTERFACE -fopenmp)
+target_compile_options(mlpackrkt_options INTERFACE ${openmp} -Wall -Wextra -Werror)
+target_link_options(mlpackrkt_options INTERFACE ${openmp})
 target_link_libraries(mlpackrkt_options INTERFACE ${MLPACKRKT_BLAS})
 if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
-  target_compile_options(mlpackrkt_options INTERFACE -march=x86-64-v2)
+  # x86-64-v2, which GCC 10 knows only by this processor's name.
+  target_compile_options(mlpackrkt_options INTERFACE -march=nehalem -mtune=generic)
 endif()
 if(MLPACKRKT_SANITIZE)
   target_compile_options(mlpackrkt_options

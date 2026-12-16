@@ -44,15 +44,14 @@
             };
           };
           shim = pkgs.callPackage ./nix/shim.nix { inherit mlpack; };
-          openmp = lib.optional isDarwin pkgs.llvmPackages.openmp;
           compileFlags = lib.concatStringsSep " " (
             [
               "-std=c++17"
               "-O2"
               "-DNDEBUG"
-              "-fopenmp"
               "-DARMA_DONT_USE_WRAPPER"
             ]
+            ++ lib.optional (!isDarwin) "-fopenmp"
             ++ lib.optional isx86_64 "-march=x86-64-v2"
           );
 
@@ -61,7 +60,7 @@
             pkgs.stdenv.mkDerivation {
               name = "rkt-mlpack-toolchain-${name}";
               dontUnpack = true;
-              buildInputs = [ mlpack ] ++ openmp ++ blas.inputs;
+              buildInputs = [ mlpack ] ++ blas.inputs;
               buildPhase = ''
                 runHook preBuild
                 $CXX ${compileFlags} ${./nix/toolchain.cpp} -o toolchain ${blas.flags}
@@ -83,11 +82,12 @@
           racketPackages = pkgs.callPackage ./nix/racket.nix { inherit pythonTwins shim; };
           docs = pkgs.callPackage ./nix/docs.nix { inherit shim; };
 
+          nativePackage = if isDarwin then "mlpack-aarch64-macosx" else "mlpack-x86_64-linux";
           copyNativeLibs = pkgs.writeShellApplication {
             name = "copy-native-libs";
             text = ''
-              dest=mlpack-lib/mlpack/native-libs
-              [ -d mlpack-lib ] || { echo "run this from the repository root" >&2; exit 1; }
+              dest=${nativePackage}/native-libs
+              [ -d ${nativePackage} ] || { echo "run this from the repository root" >&2; exit 1; }
               mkdir -p "$dest"
               for lib in ${shim}/lib/libmlpackrkt.*; do
                 install -m 755 "$lib" "$dest/.staging"
@@ -138,7 +138,7 @@
               treefmt.config.build.wrapper
             ];
             env.MLPACK_TWIN_PYTHON = "${pythonTwins}/bin/python3";
-            buildInputs = [ mlpack ] ++ openmp ++ lib.concatMap (b: b.inputs) (lib.attrValues blases);
+            buildInputs = [ mlpack ] ++ lib.concatMap (b: b.inputs) (lib.attrValues blases);
           };
         in
         {

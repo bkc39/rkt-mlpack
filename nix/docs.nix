@@ -26,8 +26,11 @@ stdenvNoCC.mkDerivation {
     root = ../.;
     fileset = lib.fileset.unions [
       ../README.md
+      ../mlpack
+      ../mlpack-aarch64-macosx
       ../mlpack-doc
       ../mlpack-lib
+      ../mlpack-x86_64-linux
       ./docs-check.rkt
     ];
   };
@@ -40,8 +43,8 @@ stdenvNoCC.mkDerivation {
     export MLPACK_NATIVE_LIB_PATH=${shim}
     mkdir -p "$HOME" "$PLTADDONDIR"
     cp -r ${datasets}/datasets-core . && chmod -R u+w datasets-core
-    raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./datasets-core ./mlpack-lib ./mlpack-doc
-    raco setup --jobs 4 --check-pkg-deps --unused-pkg-deps --pkgs datasets-core mlpack-lib mlpack-doc 2>&1 | tee setup.log
+    raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./datasets-core ./mlpack ./mlpack-*/
+    raco setup --jobs 4 --check-pkg-deps --unused-pkg-deps --pkgs datasets-core mlpack mlpack-lib mlpack-doc 2>&1 | tee setup.log
     if grep -iE -A9 "unused dependenc|undefined tag|multiple times|warning: " setup.log; then exit 1; fi
     racket nix/docs-check.rkt README.md
     runHook postBuild

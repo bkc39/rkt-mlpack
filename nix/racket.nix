@@ -9,8 +9,10 @@
 
 let
   packages = [
+    "mlpack-aarch64-macosx"
     "mlpack-lib"
     "mlpack-test"
+    "mlpack-x86_64-linux"
   ];
 in
 stdenvNoCC.mkDerivation {
