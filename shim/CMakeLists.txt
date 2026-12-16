@@ -43,7 +43,7 @@ if(MLPACKRKT_SANITIZE)
 endif()
 
 add_library(mlpackrkt SHARED src/core.cpp src/dbscan.cpp src/kmeans.cpp
-  src/mean_shift.cpp)
+  src/mean_shift.cpp src/single_linkage.cpp)
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
@@ -65,7 +65,7 @@ if(BUILD_TESTING)
   include(GoogleTest)
   add_executable(mlpackrkt_tests
     tests/core_test.cpp tests/dbscan_test.cpp tests/kmeans_test.cpp
-    tests/mean_shift_test.cpp)
+    tests/mean_shift_test.cpp tests/single_linkage_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)

@@ -1,7 +1,12 @@
 #lang racket/base
 
 (require (only-in racket/string string-join)
-         (only-in "array.rkt" host-matrix-cols host-matrix? host-vector-length host-vector?)
+         (only-in "array.rkt"
+                  check-float64
+                  host-matrix-cols
+                  host-matrix?
+                  host-vector-length
+                  host-vector?)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide check-columns
@@ -43,7 +48,8 @@
 
 (define (check-matrix who key v)
   (unless (host-matrix? v)
-    (raise-mlpack who "~a: expected a host-matrix, got ~e" key v)))
+    (raise-mlpack who "~a: expected a host-matrix, got ~e" key v))
+  (check-float64 who (format "~a: " key) v))
 
 (define (check-columns who key m other-key other)
   (check-matrix who key m)

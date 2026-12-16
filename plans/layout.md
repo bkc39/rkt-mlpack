@@ -91,8 +91,16 @@ Each is a rule for the shim, with a test.
 | KDE allows 5% relative error by default | Default to exact |
 | DBSCAN marks core samples as noise when border samples they share leave their cluster with fewer than `min-samples`: 4 of 300 random sets | Label the clusters ourselves, after scikit-learn |
 | Range search holds every pair of neighbours in memory, and a searcher cannot be shared between threads | Search mlpack's kd-tree ourselves (`radius_search.hpp`) |
+| The spanning tree's distances can differ from scikit-learn's in the last bit, which moved 10 of 110 single-linkage cuts on iris | Give its tree our own distance, added up in column order |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
+
+## Known limits
+
+- **Wide data:** DBSCAN and single linkage search a kd-tree, which saves little
+  above about 15 columns. On the digits (1,797 × 64) with one thread, DBSCAN took
+  213 ms against scikit-learn's 7, and single linkage 521 against 78. Comparing
+  every pair of rows there, as scikit-learn does, is still to come.
 
 ## Order of work
 

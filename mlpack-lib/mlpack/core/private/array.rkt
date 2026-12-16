@@ -9,12 +9,14 @@
 
 (provide blank-matrix
          blank-vector
+         check-float64
          copy-matrix
          flvector->host-matrix
          flvector->host-vector
          host-matrix->flvector
          host-matrix->list*
          host-matrix-cols
+         host-matrix-dtype
          host-matrix-memory
          host-matrix-ref
          host-matrix-rows
@@ -45,11 +47,11 @@
   (memset memory 0 bytes)
   memory)
 
-(struct host-matrix (rows cols memory)
+(struct host-matrix (rows cols dtype memory)
   #:property prop:custom-write
   (lambda (m port _mode)
     (write-string (array-text 'host-matrix
-                              'float64
+                              (host-matrix-dtype m)
                               (list (host-matrix-rows m) (host-matrix-cols m))
                               (lambda (i j) (cell m i j)))
                   port)))
@@ -64,15 +66,15 @@
                               (lambda (i) (element (host-vector-memory v) dtype i)))
                   port)))
 
-(define (blank-matrix rows cols)
-  (host-matrix rows cols (elements-memory (* rows cols))))
+(define (blank-matrix rows cols [dtype 'float64])
+  (host-matrix rows cols dtype (elements-memory (* rows cols))))
 
 (define (blank-vector n dtype)
   (host-vector n dtype (elements-memory n)))
 
 (define (matrix-prefix m rows)
-  (define prefix (blank-matrix rows (host-matrix-cols m)))
-  (memcpy (host-matrix-memory prefix) (host-matrix-memory m) (* rows (host-matrix-cols m)) _double)
+  (define prefix (blank-matrix rows (host-matrix-cols m) (host-matrix-dtype m)))
+  (memcpy (host-matrix-memory prefix) (host-matrix-memory m) (* 8 rows (host-matrix-cols m)))
   prefix)
 
 (define (copy-matrix m)
@@ -96,7 +98,7 @@
   prefix)
 
 (define (cell m i j)
-  (element (host-matrix-memory m) 'float64 (+ (* i (host-matrix-cols m)) j)))
+  (element (host-matrix-memory m) (host-matrix-dtype m) (+ (* i (host-matrix-cols m)) j)))
 
 (define (check who ok? expected v)
   (unless ok?
@@ -112,6 +114,10 @@
 
 (define (check-matrix who m)
   (check who (host-matrix? m) "a host-matrix" m))
+
+(define (check-float64 who prefix m)
+  (unless (eq? (host-matrix-dtype m) 'float64)
+    (raise-mlpack who "~aexpected a float64 matrix, got ~a" prefix (host-matrix-dtype m))))
 
 (define (check-vector who v)
   (check who (host-vector? v) "a host-vector" v))
@@ -168,6 +174,7 @@
 
 (define (host-matrix->flvector m)
   (check-matrix 'host-matrix->flvector m)
+  (check-float64 'host-matrix->flvector "" m)
   (copy-out (host-matrix-memory m) (* (host-matrix-rows m) (host-matrix-cols m))))
 
 (define (inferred-dtype xs)
