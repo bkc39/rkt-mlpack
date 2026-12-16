@@ -44,7 +44,8 @@ mlpack-lib/mlpack/
   core/private/
     array.rkt                host-matrix, host-vector and their conversions
     native.rkt               loads the library, checks its version, long calls
-    native-location.rkt      finds it in the platform's package
+    native-package.rkt       names the platform's package
+    native-location.rkt      finds the library in it
     exn.rkt  print.rkt
     define-who.rkt  hyperparameters.rkt  scalars.rkt      with k-means
   cluster.rkt

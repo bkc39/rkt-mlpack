@@ -55,7 +55,8 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
 
 ## Native packages
 
-`mlpack-lib` depends on the platform's package and loads the library from it.
+`mlpack-lib` depends on the platform's package and loads the library from it. A
+new platform goes in `native-package.rkt` and in `mlpack-lib/info.rkt`.
 `MLPACK_NATIVE_LIB_PATH` names another directory, whose `lib/` is used instead,
 each time Racket starts. To try what a user gets:
 

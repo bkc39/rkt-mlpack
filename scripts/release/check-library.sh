@@ -20,6 +20,8 @@ if [ "$(uname)" = Darwin ]; then
   exports=$(nm -gU "$library" | awk '{ print $3 }')
   prefix=_mlpackrkt_
   codesign --verify "$library"
+  macos=$(otool -l "$library" | awk '$1 == "minos" { print $2 }')
+  echo "check-library: $library needs macOS $macos"
 else
   library=libmlpackrkt.so
   needed=$(readelf -d -- *.so* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')

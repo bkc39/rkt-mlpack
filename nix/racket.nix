@@ -4,15 +4,15 @@
   stdenvNoCC,
   racket,
   shim,
+  nativePackage,
   pythonTwins,
 }:
 
 let
   packages = [
-    "mlpack-aarch64-macosx"
     "mlpack-lib"
     "mlpack-test"
-    "mlpack-x86_64-linux"
+    nativePackage
   ];
 in
 stdenvNoCC.mkDerivation {
@@ -26,11 +26,12 @@ stdenvNoCC.mkDerivation {
     runHook preBuild
     export HOME=$TMPDIR/home
     export PLTADDONDIR=$out
-    export MLPACK_NATIVE_LIB_PATH=${shim}
-    mkdir -p "$HOME" "$PLTADDONDIR"
+    mkdir -p "$HOME" "$PLTADDONDIR" ${nativePackage}/native-libs
+    cp ${shim}/lib/libmlpackrkt.* ${nativePackage}/native-libs/
     raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./*/
     raco setup --jobs 4 --no-docs --check-pkg-deps --unused-pkg-deps --pkgs ${toString packages} 2>&1 | tee setup.log
-    if grep -A9 "unused dependenc" setup.log; then exit 1; fi
+    # compiler-lib has `raco exe`, and brings zo-lib.
+    bash ${../scripts/unused-dependencies.sh} setup.log ${nativePackage} compiler-lib zo-lib
     runHook postBuild
   '';
   doCheck = true;

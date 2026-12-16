@@ -6,12 +6,13 @@ build=$(mktemp -d)
 cd "$build"
 
 # OpenBLAS picks a kernel for the processor when it loads. NEHALEM is the
-# oldest one that the shim itself runs on.
+# oldest one that the shim itself runs on. NUM_PARALLEL is how many Racket
+# threads can be in a threaded BLAS call before the next one waits.
 cp -r /sources/openblas openblas
 chmod -R u+w openblas
 make -C openblas -j "$JOBS" libs netlib \
   TARGET=NEHALEM DYNAMIC_ARCH=1 DYNAMIC_LIST="NEHALEM HASWELL ZEN SKYLAKEX" \
-  USE_OPENMP=1 NUM_THREADS=64 BUILD_DOUBLE=1 \
+  USE_OPENMP=1 NUM_THREADS=64 NUM_PARALLEL=8 BUILD_DOUBLE=1 \
   NO_SHARED=1 NO_CBLAS=1 NO_LAPACKE=1 \
   >openblas.log 2>&1 || {
   tail -n 50 openblas.log
@@ -41,8 +42,9 @@ cp -L /usr/lib64/libgomp.so.1 /out/$gomp
 patchelf --set-soname $gomp /out/$gomp
 patchelf --replace-needed libgomp.so.1 $gomp --set-rpath "\$ORIGIN" /out/libmlpackrkt.so
 strip --strip-unneeded /out/*.so*
-cp -r /sources/licenses /out/
+cp -r --no-preserve=mode /sources/licenses /out/
 
-# The tests run on the finished library.
+# The tests run on the finished library and its OpenMP runtime.
 cp /out/*.so* shim/
+patchelf --replace-needed libgomp.so.1 $gomp shim/mlpackrkt_tests
 ctest --test-dir shim --output-on-failure --timeout 300

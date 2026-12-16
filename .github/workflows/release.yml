@@ -4,18 +4,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths:
-      - .github/actions/**
-      - .github/workflows/release.yml
-      - flake.lock
-      - flake.nix
-      - mlpack*/**/info.rkt
-      - mlpack-aarch64-macosx/**
-      - mlpack-lib/mlpack/core/private/native*.rkt
-      - mlpack-x86_64-linux/**
-      - nix/**
-      - scripts/release/**
-      - shim/**
+    paths-ignore: ["plans/**"]
   workflow_dispatch:
 
 permissions:

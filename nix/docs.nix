@@ -9,6 +9,7 @@
   dejavu_fonts,
   racket,
   shim,
+  nativePackage,
 }:
 
 let
@@ -27,10 +28,9 @@ stdenvNoCC.mkDerivation {
     fileset = lib.fileset.unions [
       ../README.md
       ../mlpack
-      ../mlpack-aarch64-macosx
       ../mlpack-doc
       ../mlpack-lib
-      ../mlpack-x86_64-linux
+      (../. + "/${nativePackage}")
       ./docs-check.rkt
     ];
   };
@@ -40,12 +40,13 @@ stdenvNoCC.mkDerivation {
     runHook preBuild
     export HOME=$TMPDIR/home
     export PLTADDONDIR=$TMPDIR/addon
-    export MLPACK_NATIVE_LIB_PATH=${shim}
-    mkdir -p "$HOME" "$PLTADDONDIR"
+    mkdir -p "$HOME" "$PLTADDONDIR" ${nativePackage}/native-libs
+    cp ${shim}/lib/libmlpackrkt.* ${nativePackage}/native-libs/
     cp -r ${datasets}/datasets-core . && chmod -R u+w datasets-core
     raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./datasets-core ./mlpack ./mlpack-*/
-    raco setup --jobs 4 --check-pkg-deps --unused-pkg-deps --pkgs datasets-core mlpack mlpack-lib mlpack-doc 2>&1 | tee setup.log
-    if grep -iE -A9 "unused dependenc|undefined tag|multiple times|warning: " setup.log; then exit 1; fi
+    raco setup --jobs 4 --check-pkg-deps --unused-pkg-deps --pkgs datasets-core mlpack mlpack-doc 2>&1 | tee setup.log
+    if grep -iE -A9 "undefined tag|multiple times|warning: " setup.log; then exit 1; fi
+    bash ${../scripts/unused-dependencies.sh} setup.log ${nativePackage}
     racket nix/docs-check.rkt README.md
     runHook postBuild
   '';

@@ -16,7 +16,7 @@
          (only-in racket/future processor-count)
          (only-in racket/match match)
          (only-in "exn.rkt" raise-mlpack)
-         (only-in "native-location.rkt" native-advice native-libs-dir))
+         (only-in "native-location.rkt" native-libs-dir replace-advice))
 
 (provide call-native
          current-thread-count
@@ -27,19 +27,19 @@
 
 (define abi-version 1)
 
-(define (raise-stale dir problem)
+(define (raise-mismatched dir problem #:newer? [newer? #f])
   (raise-mlpack 'mlpack
-                "libmlpackrkt is stale: ~a\n  found in: ~a\n  ~a"
+                "libmlpackrkt does not match mlpack-lib: ~a\n  found in: ~a\n  ~a"
                 problem
                 dir
-                (native-advice "update")))
+                (replace-advice #:newer? newer?)))
 
 (define (raise-unloadable dir loader-message)
   (raise-mlpack 'mlpack
                 "libmlpackrkt would not load\n  looked in: ~a\n  the loader said: ~a\n  ~a"
                 dir
                 loader-message
-                (native-advice "update")))
+                (replace-advice)))
 
 (define (load-library dir #:expecting [expected abi-version])
   (define library
@@ -48,7 +48,9 @@
   (define found
     ((get-ffi-obj "mlpackrkt_abi_version" library (_fun -> _int64) (lambda () (lambda () 0)))))
   (unless (= found expected)
-    (raise-stale dir (format "it has ABI version ~a, expected ~a" found expected)))
+    (raise-mismatched dir
+                      (format "it has ABI version ~a, expected ~a" found expected)
+                      #:newer? (> found expected)))
   library)
 
 (define libs-dir (native-libs-dir))
@@ -57,7 +59,8 @@
                     (load-library libs-dir)
                     #:make-c-id convention:hyphen->underscore
                     #:default-make-fail
-                    (lambda (name) (lambda () (raise-stale libs-dir (format "it has no ~a" name)))))
+                    (lambda (name)
+                      (lambda () (raise-mismatched libs-dir (format "it has no ~a" name)))))
 
 (define-native mlpackrkt-default-threads (_fun -> _int64))
 (define-native mlpackrkt-mlpack-version (_fun -> _string/utf-8))
