@@ -166,6 +166,23 @@ MLPACKRKT_API int mlpackrkt_reconstruct(mlpackrkt_call* call, const double* x,
                                         const double* components, int64_t cols,
                                         const double* mean, double* out);
 
+typedef struct mlpackrkt_tsvd_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t n_components;  // at most min(rows, cols)
+  int64_t n_oversamples;
+  int64_t n_iter;
+  int64_t random_state;
+} mlpackrkt_tsvd_options;
+
+// `components` is n_components x cols, and the rest have n_components elements.
+MLPACKRKT_API int mlpackrkt_tsvd_fit(mlpackrkt_call* call,
+                                     const mlpackrkt_tsvd_options* options,
+                                     const double* x, double* components,
+                                     double* singular_values,
+                                     double* explained_variance,
+                                     double* explained_variance_ratio);
+
 #ifdef __cplusplus
 }
 #endif

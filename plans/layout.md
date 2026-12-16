@@ -111,7 +111,7 @@ Each is a rule for the shim, with a test.
   every pair of rows there, as scikit-learn does, is still to come.
 - **PCA of wide data:** with more columns than rows, mlpack's exact SVD finds a
   component per column and drops most of them. 100 × 3,000 took 3.6 s against
-  scikit-learn's 0.06 on two threads.
+  scikit-learn's 0.06 on two threads. `tsvd-fit` on centred rows took 0.03.
 
 ## Order of work
 
