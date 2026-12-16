@@ -15,6 +15,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `shim/` | the C++ library `libmlpackrkt`, its header and GoogleTests |
 | `mlpack-lib/` | the Racket library |
 | `mlpack-test/` | the Racket tests |
+| `lint/` | `raco review` rules for the repository's macros: add a macro that binds names |
 | `flake.nix` | the platforms, checks and dev shell |
 | `nix/mlpack.nix`, `nix/ensmallen.nix` | the two header-only libraries nixpkgs lacks |
 | `nix/toolchain.cpp` | the program behind the `toolchain-*` checks |
@@ -35,6 +36,10 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
   fails.
 - Use `double` only. Eleven algorithms do not compile for `float`.
 - Seed with `seed_every_thread`, never `mlpack::RandomSeed`.
+- Size the team with `threads_for`. A wide team on a small step is many times
+  slower than one thread when the machine is busy.
+- Add in an order that depends only on the data, so that a seed repeats a result
+  on any number of threads. mlpack's own OpenMP reductions do not.
 - Never pass mlpack non-finite input: k-means aborts the process on a NaN.
   Check it with `require_finite`.
 
@@ -50,6 +55,13 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
    `call-native`, which keeps Racket's other threads running.
 4. Use the arrays inside the procedure passed to `call-native`, which keeps them
    from being collected until the entry returns.
+
+## Tests
+
+- Laws in `<algorithm>-test.rkt`, and agreement with scikit-learn in
+  `<algorithm>-twin-test.rkt`, whose Python side is `python/<algorithm>.py`.
+- Twins run when `MLPACK_TWIN_PYTHON` names a Python with scikit-learn, as the
+  Nix check and shell set it, and are skipped otherwise.
 
 ## Rules
 

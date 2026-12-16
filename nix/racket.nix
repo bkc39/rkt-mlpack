@@ -4,6 +4,7 @@
   stdenvNoCC,
   racket,
   shim,
+  pythonTwins,
 }:
 
 let
@@ -27,7 +28,7 @@ stdenvNoCC.mkDerivation {
     mkdir -p "$HOME" "$PLTADDONDIR"
     raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./*/
     raco setup --jobs 4 --no-docs --check-pkg-deps --unused-pkg-deps --pkgs ${toString packages} 2>&1 | tee setup.log
-    ! grep -A9 "unused dependenc" setup.log
+    if grep -A9 "unused dependenc" setup.log; then exit 1; fi
     runHook postBuild
   '';
   doCheck = true;
@@ -35,6 +36,7 @@ stdenvNoCC.mkDerivation {
   checkPhase = ''
     runHook preCheck
     export OMP_NUM_THREADS=4
+    export MLPACK_TWIN_PYTHON=${pythonTwins}/bin/python3
     raco test --process --timeout 300 --package mlpack-test
     runHook postCheck
   '';

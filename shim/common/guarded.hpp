@@ -2,6 +2,8 @@
 
 #include <omp.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <exception>
 #include <new>
@@ -24,6 +26,15 @@ class thread_count {
  private:
   int before_;
 };
+
+// The threads worth waking for a step of `operations` multiply-adds. Every
+// barrier waits for the last thread, which on a busy machine takes longer than
+// a small step does.
+inline int threads_for(size_t operations) {
+  constexpr size_t kPerThread = 1000000;
+  const size_t most = static_cast<size_t>(omp_get_max_threads());
+  return static_cast<int>(std::min(1 + operations / kPerThread, most));
+}
 
 inline int refuse(mlpackrkt_call* call, const char* message) noexcept {
   std::snprintf(call->message, sizeof call->message, "%s", message);

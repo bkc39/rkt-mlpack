@@ -80,7 +80,7 @@
               '';
             };
 
-          racketPackages = pkgs.callPackage ./nix/racket.nix { inherit shim; };
+          racketPackages = pkgs.callPackage ./nix/racket.nix { inherit pythonTwins shim; };
 
           copyNativeLibs = pkgs.writeShellApplication {
             name = "copy-native-libs";
@@ -108,7 +108,7 @@
           review = pkgs.runCommand "rkt-mlpack-review" { nativeBuildInputs = [ racketTools ]; } ''
             export HOME=$TMPDIR
             cp -r ${self} src && chmod -R u+w src && cd src
-            find mlpack-* -name '*.rkt' -print0 | xargs -0 raco-review
+            find lint mlpack-* -name '*.rkt' -print0 | xargs -0 raco-review
             touch $out
           '';
 
@@ -136,6 +136,7 @@
               pythonTwins
               treefmt.config.build.wrapper
             ];
+            env.MLPACK_TWIN_PYTHON = "${pythonTwins}/bin/python3";
             buildInputs = [ mlpack ] ++ openmp ++ lib.concatMap (b: b.inputs) (lib.attrValues blases);
           };
         in

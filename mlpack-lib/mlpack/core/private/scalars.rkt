@@ -1,0 +1,50 @@
+#lang racket/base
+
+(require (only-in racket/string string-join)
+         (only-in "array.rkt" host-matrix-cols host-matrix?)
+         (only-in "exn.rkt" raise-mlpack))
+
+(provide check-columns
+         check-count
+         check-matrix
+         check-nonnegative
+         choice-code)
+
+(define int64-max (sub1 (expt 2 63)))
+
+(define (check-count who key v #:least [least 1] #:most [most int64-max])
+  (unless (and (exact-integer? v) (<= least v most))
+    (define range
+      (if (= most int64-max)
+          (format "of at least ~a" least)
+          (format "from ~a to ~a" least most)))
+    (raise-mlpack who "~a: expected an exact integer ~a, got ~e" key range v)))
+
+(define (check-nonnegative who key v)
+  (unless (and (real? v) (<= 0 v) (< (real->double-flonum v) +inf.0))
+    (raise-mlpack who "~a: expected a finite real of at least 0, got ~e" key v)))
+
+(define (check-matrix who key v)
+  (unless (host-matrix? v)
+    (raise-mlpack who "~a: expected a host-matrix, got ~e" key v)))
+
+(define (check-columns who key m other-key other)
+  (check-matrix who key m)
+  (check-matrix who other-key other)
+  (unless (= (host-matrix-cols m) (host-matrix-cols other))
+    (raise-mlpack who
+                  "~a: expected the ~a columns of ~a, got ~a"
+                  key
+                  (host-matrix-cols other)
+                  other-key
+                  (host-matrix-cols m))))
+
+(define (choice-code who key codes v)
+  (hash-ref codes
+            v
+            (lambda ()
+              (raise-mlpack who
+                            "~a: expected one of ~a, got ~e"
+                            key
+                            (string-join (sort (map symbol->string (hash-keys codes)) string<?) ", ")
+                            v))))

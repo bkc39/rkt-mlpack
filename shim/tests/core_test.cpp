@@ -76,6 +76,14 @@ TEST(Guarded, RunsTheBodyOnTheCallsThreadsAndRestoresTheCount) {
   EXPECT_EQ(omp_get_max_threads(), before);
 }
 
+TEST(ThreadsFor, GrowsWithTheWorkUpToTheCallsThreads) {
+  const mlpackrkt::thread_count threads(4);
+  EXPECT_EQ(mlpackrkt::threads_for(0), 1);
+  EXPECT_EQ(mlpackrkt::threads_for(999999), 1);
+  EXPECT_EQ(mlpackrkt::threads_for(2500000), 3);
+  EXPECT_EQ(mlpackrkt::threads_for(1000000000), 4);
+}
+
 TEST(BorrowRows, ReadsRacketsRowsAsColumnsWithoutACopy) {
   const std::vector<double> values = {1, 2, 3, 4, 5, 6};
   const arma::mat& points = mlpackrkt::borrow_rows(values.data(), 2, 3).points;

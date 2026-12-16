@@ -27,6 +27,46 @@ MLPACKRKT_API const char* mlpackrkt_mlpack_version(void);
 // number it asks for.
 MLPACKRKT_API int mlpackrkt_team_size(mlpackrkt_call* call, int64_t* size);
 
+enum {
+  MLPACKRKT_KMEANS_PLUS_PLUS = 0,
+  MLPACKRKT_KMEANS_RANDOM = 1,
+  MLPACKRKT_KMEANS_GIVEN = 2
+};
+
+enum {
+  MLPACKRKT_KMEANS_LLOYD = 0,
+  MLPACKRKT_KMEANS_ELKAN = 1,
+  MLPACKRKT_KMEANS_PELLEG_MOORE = 2
+};
+
+typedef struct mlpackrkt_kmeans_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t n_clusters;
+  int64_t init;
+  int64_t n_init;
+  int64_t max_iter;
+  int64_t algorithm;
+  int64_t random_state;
+  double tol;
+} mlpackrkt_kmeans_options;
+
+// Matrices are row-major. `centroids` is also read when `init` is GIVEN.
+MLPACKRKT_API int mlpackrkt_kmeans_fit(mlpackrkt_call* call,
+                                       const mlpackrkt_kmeans_options* options,
+                                       const double* x, double* centroids,
+                                       int64_t* labels, double* inertia,
+                                       int64_t* n_iter);
+MLPACKRKT_API int mlpackrkt_kmeans_predict(mlpackrkt_call* call,
+                                           const double* x, int64_t rows,
+                                           int64_t cols,
+                                           const double* centroids,
+                                           int64_t n_clusters, int64_t* labels,
+                                           double* inertia);
+MLPACKRKT_API int mlpackrkt_kmeans_transform(
+    mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
+    const double* centroids, int64_t n_clusters, double* distances);
+
 #ifdef __cplusplus
 }
 #endif
