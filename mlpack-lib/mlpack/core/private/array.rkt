@@ -34,6 +34,7 @@
          list->host-vector
          matrix-left-columns
          matrix-prefix
+         matrix-transpose
          vector-prefix)
 
 (define (element memory dtype i)
@@ -89,6 +90,15 @@
             cols
             _int64))
   left)
+
+(define (matrix-transpose m)
+  (define rows (host-matrix-rows m))
+  (define cols (host-matrix-cols m))
+  (define flipped (blank-matrix cols rows))
+  (for* ([row (in-range rows)]
+         [col (in-range cols)])
+    (ptr-set! (host-matrix-memory flipped) _double (+ (* col rows) row) (host-matrix-ref m row col)))
+  flipped)
 
 (define (copy-matrix m)
   (matrix-prefix m (host-matrix-rows m)))
