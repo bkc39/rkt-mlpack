@@ -55,8 +55,10 @@ stdenv.mkDerivation {
   '';
   installPhase = ''
     runHook preInstall
-    makeWrapper ${racket}/bin/raco $out/bin/raco-fmt \
-      --set PLTUSERHOME $out/share/racket-home --add-flags fmt
+    for tool in fmt review; do
+      makeWrapper ${racket}/bin/raco $out/bin/raco-$tool \
+        --set PLTUSERHOME $out/share/racket-home --add-flags $tool
+    done
     runHook postInstall
   '';
   passthru = { inherit sources; };

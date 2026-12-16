@@ -34,7 +34,8 @@ Each is usable on its own and stacks on the one before.
 ```
 shim/
   CMakeLists.txt
-  common/                    error slot, guarded entry, input checks, seeding
+  include/mlpackrkt.h        every entry
+  common/                    guarded entries, input checks, seeding
   src/cluster.cpp            one file per family
   tests/                     GoogleTest, also run under ASan and UBSan
 mlpack-lib/mlpack/
@@ -43,26 +44,28 @@ mlpack-lib/mlpack/
   core/private/
     array.rkt                host-matrix, host-vector and their conversions
     native.rkt               loads the library, checks its version, long calls
-    define-who.rkt  hyperparameters.rkt  logic-error.rkt  scalars.rkt
+    exn.rkt  install-native.rkt  print.rkt
+    define-who.rkt  hyperparameters.rkt  scalars.rkt      with k-means
   cluster.rkt
   cluster/private/kmeans.rkt
 mlpack-doc/mlpack/scribblings/
 mlpack-test/mlpack/tests/    laws, twins, and python/ for the scikit-learn side
 mlpack-x86_64-linux/  mlpack-aarch64-macosx/
 mlpack/                      meta package
-lint/  scripts/              the review plugin and the grep gates, from rkt-cuml
 ```
 
 ## The C++ side
 
 One shared library, `libmlpackrkt`, built by CMake. Every entry returns a
-status, and the message comes from a thread-local slot:
+status and takes a `call`, which carries the thread count in and the error
+message out:
 
 ```cpp
-MLPACKRKT_API int mlpackrkt_kmeans_fit(const double* x, size_t n, size_t d,
+MLPACKRKT_API int mlpackrkt_kmeans_fit(mlpackrkt_call* call,
                                        const mlpackrkt_kmeans_options* options,
-                                       double* centroids, int64_t* labels,
-                                       double* inertia, int64_t* n_iter);
+                                       const double* x, double* centroids,
+                                       int64_t* labels, double* inertia,
+                                       int64_t* n_iter);
 ```
 
 - `guarded` wraps each body. It catches every C++ exception, since one that
@@ -94,7 +97,7 @@ only a GPU needs (batches, resources, `#:oversampling-factor`).
 | `#:max-iter` | 300 | |
 | `#:tol` | 1e-4 | scaled by the mean column variance, as scikit-learn does |
 | `#:algorithm` | `'lloyd` | also `'elkan`, `'pelleg-moore` |
-| `#:random-state` | see question 1 | |
+| `#:random-state` | 0 | |
 
 mlpack hides its tolerance, iteration count and inertia, so the shim runs the
 loop itself over mlpack's public `Iterate`. A prototype started from the same
@@ -125,7 +128,7 @@ libraries assign differently. The twin therefore uses data without ties.
 | | Linux x86-64 | macOS arm64 |
 |---|---|---|
 | BLAS | OpenBLAS, linked statically with hidden symbols | Accelerate, part of macOS |
-| OpenMP | libgomp, shipped beside the library | libomp, shipped beside the library |
+| OpenMP | libgomp, shipped beside the library | open, see below |
 | Built in | a manylinux container, for an old glibc | Nix |
 
 On Linux, a test linked k-means, PCA and a random forest this way. The result is
@@ -141,17 +144,15 @@ glmnet's do.
 The first CI run already compiled mlpack on macOS arm64 and passed the
 toolchain checks with both OpenBLAS and Accelerate.
 
-**Main risk:** libomp on macOS can stop the process when a second copy is
-loaded, and xgboost ships its own. S1 tests the two together on macOS, so the
-answer arrives before S4 depends on it.
+**libomp on macOS:** two copies in one process abort it (`OMP: Error #15`), and
+with `KMP_DUPLICATE_LIB_OK=TRUE` they crash it. Tested on 2026-12-15 on macOS
+arm64, with two libraries that each brought their own copy of LLVM 21's. So S4
+cannot ship libomp beside the library and expect another library that ships its
+own to work in the same process. The fallback is a macOS build without OpenMP,
+which is safe but runs each fit on one core. S4 decides.
 
-## Questions
+## Settled on the proposal (2026-12-15)
 
-1. **What is the default `#:random-state`?** I recommend 0, as in rkt-cuml:
-   repeatable by default. scikit-learn's default draws a fresh seed each time.
-2. **Copy or share the parameter macros?** `define/who`,
-   `define-hyperparameters` and two helpers are about 500 lines in
-   cuml-core-lib, and none of them needs raft. I recommend copying them now and
-   moving them to a small shared package when the wrapper starts, which needs
-   one anyway (rkt-cuml #14). Sharing now means a new package and a rkt-cuml
-   release first.
+- `#:random-state` defaults to 0, so results repeat from run to run.
+- Functionality first: each leg copies from rkt-cuml only the macros it needs.
+  Sharing them in a package comes later, with other refactoring.

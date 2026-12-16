@@ -56,8 +56,9 @@ encoding and data splits belong to the wrapper, in Racket.
 - **Long calls:** a `#:blocking? #t` foreign call in a parallel thread
   (`thread #:pool 'own`). On Racket 9.3 a one-second forest fit paused the main
   thread for at most 8 ms. A running fit cannot be interrupted.
-- **Seeds:** `#:random-state` seeds every OpenMP thread. 24 forest fits, four
-  at a time, each matched their sequential result without a lock. Other
+- **Seeds:** `#:random-state` seeds every OpenMP thread and defaults to 0. 24
+  forest fits, four at a time, each matched their sequential result without a
+  lock. Other
   algorithms are untested. Results can depend on the number of threads.
 - **Labels:** integers, strings or symbols, encoded to 0 … k−1.
 - **Models:** plain structs of arrays where the model is small; a native handle
@@ -73,6 +74,7 @@ Each is a rule for the shim, with a test.
 | mlpack 4.8.0 | Rule |
 |---|---|
 | k-means aborts the process on NaN; kNN and DBSCAN accept it | Refuse non-finite input |
+| `RandomSeed` seeds one thread, by a position fixed at its first draw, and keeps a cached normal draw | Seed every thread's generators directly |
 | A wrong column count at prediction returns garbage | Check the shape against the model |
 | More clusters than rows returns silently | Refuse it |
 | Softmax accepts labels out of range | Encode labels in Racket |

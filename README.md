@@ -6,14 +6,18 @@ nearest neighbours, density estimation, mixtures and hidden Markov models,
 naive Bayes, trees and ensembles, linear models, metric learning and
 recommenders.
 
-**Status:** the Nix toolchain is in place; there is no Racket package yet.
-[`plans/layout.md`](plans/layout.md) has the design.
+**Status:** early. `mlpack/core` has the arrays every algorithm will use; no
+algorithm is bound yet. [`plans/layout.md`](plans/layout.md) has the design and
+[`plans/scaffold.md`](plans/scaffold.md) the current work.
 
 ## Development
 
 ```bash
 nix develop                               # Racket, mlpack, a C++ toolchain, scikit-learn and SciPy
 nix fmt                                   # format everything
+nix run .#copy-native-libs                # build libmlpackrkt and stage it
+raco pkg install --link --no-docs ./mlpack-lib ./mlpack-test
+raco test mlpack-test
 nix flake check --max-jobs 1 --cores 4    # what CI runs
 ```
 

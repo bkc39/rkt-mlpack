@@ -43,6 +43,7 @@
               flags = "-framework Accelerate";
             };
           };
+          shim = pkgs.callPackage ./nix/shim.nix { inherit mlpack; };
           openmp = lib.optional isDarwin pkgs.llvmPackages.openmp;
           compileFlags = lib.concatStringsSep " " (
             [
@@ -79,6 +80,22 @@
               '';
             };
 
+          racketPackages = pkgs.callPackage ./nix/racket.nix { inherit shim; };
+
+          copyNativeLibs = pkgs.writeShellApplication {
+            name = "copy-native-libs";
+            text = ''
+              dest=mlpack-lib/mlpack/native-libs
+              [ -d mlpack-lib ] || { echo "run this from the repository root" >&2; exit 1; }
+              mkdir -p "$dest"
+              for lib in ${shim}/lib/libmlpackrkt.*; do
+                install -m 755 "$lib" "$dest/.staging"
+                mv "$dest/.staging" "$dest/$(basename "$lib")"
+              done
+              ls -l "$dest"
+            '';
+          };
+
           pythonTwins = pkgs.python3.withPackages (p: [
             p.numpy
             p.scikit-learn
@@ -87,6 +104,13 @@
 
           racketTools = pkgs.callPackage ./nix/racket-tools.nix { };
           treefmt = treefmt-nix.lib.evalModule pkgs (import ./nix/treefmt.nix { inherit racketTools; });
+
+          review = pkgs.runCommand "rkt-mlpack-review" { nativeBuildInputs = [ racketTools ]; } ''
+            export HOME=$TMPDIR
+            cp -r ${self} src && chmod -R u+w src && cd src
+            find mlpack-* -name '*.rkt' -print0 | xargs -0 raco-review
+            touch $out
+          '';
 
           lineCount = pkgs.runCommand "rkt-mlpack-line-count" { src = self; } ''
             failed=0
@@ -117,14 +141,20 @@
         in
         {
           packages = {
-            default = mlpack;
-            inherit ensmallen mlpack;
+            default = shim;
+            copy-native-libs = copyNativeLibs;
+            inherit ensmallen mlpack shim;
             python-twins = pythonTwins;
           };
           checks = {
             dev-shell = devShell;
             formatting = treefmt.config.build.check self;
             line-count = lineCount;
+            racket = racketPackages;
+            inherit review shim;
+          }
+          // lib.optionalAttrs (!isDarwin) {
+            shim-sanitizers = shim.override { sanitize = "address,undefined"; };
           }
           // lib.mapAttrs' (
             name: blas: lib.nameValuePair "toolchain-${name}" (toolchainCheck name blas)
