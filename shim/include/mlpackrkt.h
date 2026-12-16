@@ -119,8 +119,8 @@ MLPACKRKT_API int mlpackrkt_single_linkage_fit(
     int64_t n_clusters, double threshold, int64_t* labels, int64_t* children,
     double* distances);
 
-// Each scaler writes one element per column. The transforms are the two entries
-// after them.
+// Each scaler writes one element per column. The standard scaler's `scale` may
+// be null. The transforms are the two entries after them.
 MLPACKRKT_API int mlpackrkt_standard_scaler_fit(mlpackrkt_call* call,
                                                 const double* x, int64_t rows,
                                                 int64_t cols, double* mean,

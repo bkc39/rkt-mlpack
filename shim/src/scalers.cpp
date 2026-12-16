@@ -12,11 +12,7 @@ namespace {
 using mlpackrkt::borrow_rows;
 using mlpackrkt::require;
 
-constexpr char kSpread[] =
-    "X: a column's spread is too large or too small to scale";
-
 void write(const arma::vec& values, double* out) {
-  require(values.is_finite(), kSpread);
   std::copy(values.begin(), values.end(), out);
 }
 
@@ -37,7 +33,7 @@ void change_columns(const double* x, int64_t rows, int64_t cols, double* out,
   arma::mat changed(out, cols, rows, false, true);
   changed = data.points;
   change(changed);
-  require(changed.is_finite(), "X: the scaled values are too large");
+  require(changed.is_finite(), "X: the scaled values are not finite");
 }
 
 arma::vec borrow(const double* values, int64_t size) {
@@ -52,6 +48,10 @@ int mlpackrkt_standard_scaler_fit(mlpackrkt_call* call, const double* x,
   return mlpackrkt::guarded(call, [&] {
     const auto scaler = fitted(mlpack::StandardScaler(), x, rows, cols);
     write(scaler.ItemMean(), mean);
+    if (!scale)
+      return;
+    require(scaler.ItemStdDev().is_finite(),
+            "X: the values are too large for their squares");
     write(scaler.ItemStdDev(), scale);
   });
 }
@@ -63,7 +63,8 @@ int mlpackrkt_min_max_scaler_fit(mlpackrkt_call* call, const double* x,
   return mlpackrkt::guarded(call, [&] {
     const auto scaler = fitted(mlpack::MinMaxScaler(low, high), x, rows, cols);
     // mlpack gives a range that overflows a scale of 0.
-    require(arma::all(scaler.Scale() > 0), kSpread);
+    require(scaler.Scale().is_finite() && arma::all(scaler.Scale() > 0),
+            "X: a column's range is too large or too small for feature-range");
     write(scaler.ItemMin(), data_min);
     write(scaler.ItemMax(), data_max);
     write(scaler.Scale(), scale);

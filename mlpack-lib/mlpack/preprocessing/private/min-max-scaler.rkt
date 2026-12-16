@@ -42,14 +42,11 @@
                      _pointer
                      -> _int))
 
-(define (finite-real? v)
-  (and (real? v) (< -inf.0 (real->double-flonum v) +inf.0)))
-
 (define (range-ends who feature-range)
   (match feature-range
-    [(list (? finite-real? low) (? finite-real? high))
-     #:when (< low high)
-     (values (real->double-flonum low) (real->double-flonum high))]
+    [(list (? real? (app real->double-flonum low)) (? real? (app real->double-flonum high)))
+     #:when (< 0.0 (- high low) +inf.0)
+     (values low high)]
     [_
      (raise-mlpack who
                    "feature-range: expected a list of two finite reals, the lower first, got ~e"

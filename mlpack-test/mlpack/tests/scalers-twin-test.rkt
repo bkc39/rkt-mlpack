@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require mlpack/core
+(require (only-in json json-null)
+         mlpack/core
          mlpack/preprocessing
          (only-in racket/match match-define)
          ;; whole-module: define-runtime-path needs bindings only-in strips
@@ -35,7 +36,7 @@
     theirs)
   (for ([ours (in-list fitted)]
         [want (in-list their-fitted)]
-        #:when ours)
+        #:unless (eq? want (json-null)))
     (check-close (host-vector->list ours) want 1e-12))
   (check-close (host-matrix->list* scaled) their-scaled 1e-11)
   (check-close (host-matrix->list* restored) their-restored 1e-11))
@@ -49,7 +50,7 @@
    (lambda (even all options theirs)
      (match-define (hash* ['with-mean with-mean] ['with-std with-std]) options)
      (define fit (standard-scaler-fit even #:with-mean with-mean #:with-std with-std))
-     (match-define (standard-scaler-result mean scale) fit)
+     (match-define (standard-scaler-result mean scale _) fit)
      (define scaled (standard-scaler-transform fit all))
      (check-answer theirs (list mean scale) scaled (standard-scaler-inverse-transform fit scaled)))))
 

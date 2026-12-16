@@ -12,7 +12,8 @@
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars check-float64-vector check-matrix))
 
-(provide multiply-add
+(provide check-fitted
+         multiply-add
          subtract-divide)
 
 (define-native mlpackrkt-multiply-add

@@ -113,24 +113,28 @@ TEST(Scalers, NonFiniteValuesAreRefused) {
             1);
   EXPECT_EQ(std::string(call.message),
             "X: expected finite values, got +nan.0 at row 0, column 0");
-  const std::string spread =
-      "X: a column's spread is too large or too small to scale";
   const values wide = {-1.7e308, 1.7e308};
   EXPECT_EQ(mlpackrkt_standard_scaler_fit(&call, wide.data(), 2, 1, mean.data(),
                                           scale.data()),
             1);
-  EXPECT_EQ(std::string(call.message), spread);
+  EXPECT_EQ(std::string(call.message),
+            "X: the values are too large for their squares");
+  EXPECT_EQ(mlpackrkt_standard_scaler_fit(&call, wide.data(), 2, 1, mean.data(),
+                                          nullptr),
+            0);
+  EXPECT_EQ(mean[0], 0);
   values high(1), min(1);
   EXPECT_EQ(
       mlpackrkt_min_max_scaler_fit(&call, wide.data(), 2, 1, 0, 1, mean.data(),
                                    high.data(), scale.data(), min.data()),
       1);
-  EXPECT_EQ(std::string(call.message), spread);
+  EXPECT_EQ(std::string(call.message),
+            "X: a column's range is too large or too small for feature-range");
   const double small = 1e-300, large = 1e300;
   double out = 0;
   EXPECT_EQ(
       mlpackrkt_subtract_divide(&call, &large, 1, 1, nullptr, &small, &out), 1);
-  EXPECT_EQ(std::string(call.message), "X: the scaled values are too large");
+  EXPECT_EQ(std::string(call.message), "X: the scaled values are not finite");
 }
 
 }  // namespace

@@ -17,7 +17,7 @@
 
 (test-case "a standard scaler centres, then divides by the standard deviation"
   (define-values (fit scaled) (standard-scaler-fit-transform pair))
-  (match-define (standard-scaler-result mean scale) fit)
+  (match-define (standard-scaler-result mean scale _) fit)
   (check-vectors (list mean scale) '((2.0 5.0) (1.0 1.0)))
   (check-equal? (rows scaled) '((-1.0 0.0) (1.0 0.0))))
 
@@ -25,8 +25,8 @@
   (define Y (list*->host-matrix '((1) (5))))
   (define (scaled with-mean with-std)
     (define fit (standard-scaler-fit Y #:with-mean with-mean #:with-std with-std))
-    (match-define (standard-scaler-result mean scale) fit)
-    (check-equal? (list (and mean #t) (and scale #t)) (list with-mean with-std))
+    (check-vectors (list (standard-scaler-result-mean fit)) '((3.0)))
+    (check-equal? (and (standard-scaler-result-scale fit) #t) with-std)
     (define there (standard-scaler-transform fit Y))
     (check-equal? (rows (standard-scaler-inverse-transform fit there)) (rows Y))
     (rows there))
@@ -60,6 +60,11 @@
   (check-inverse (min-max-scaler-fit seen) min-max-scaler-transform min-max-scaler-inverse-transform)
   (check-inverse (max-abs-scaler-fit seen) max-abs-scaler-transform max-abs-scaler-inverse-transform))
 
+(test-case "centring alone takes values whose squares overflow"
+  (define-values (_ centred)
+    (standard-scaler-fit-transform (list*->host-matrix '((3e160) (1e160))) #:with-std #f))
+  (check-close (rows centred) '((1e160) (-1e160))))
+
 (test-case "a transform leaves its input alone"
   (define before (rows X))
   (standard-scaler-transform (standard-scaler-fit X) X)
@@ -84,16 +89,19 @@
    ["standard-scaler-fit: X: expected a host-matrix, got 5" (standard-scaler-fit 5)]
    ["max-abs-scaler-fit: X: expected finite values, got +nan.0 at row 1, column 0"
     (max-abs-scaler-fit (list*->host-matrix '((1) (+nan.0))))]
-   ["standard-scaler-fit: X: a column's spread is too large or too small to scale"
-    (standard-scaler-fit huge)]
-   ["min-max-scaler-fit: X: a column's spread is too large or too small to scale"
+   ["standard-scaler-fit: X: the values are too large for their squares" (standard-scaler-fit huge)]
+   ["min-max-scaler-fit: X: a column's range is too large or too small for feature-range"
     (min-max-scaler-fit huge)]
-   ["min-max-scaler-fit: X: a column's spread is too large or too small to scale"
+   ["min-max-scaler-fit: X: a column's range is too large or too small for feature-range"
     (min-max-scaler-fit close)]
    ["min-max-scaler-fit: feature-range: expected a list of two finite reals, the lower first, got '(1 0)"
     (min-max-scaler-fit X #:feature-range '(1 0))]
    ["min-max-scaler-fit: feature-range: expected a list of two finite reals, the lower first, got '(0 +inf.0)"
     (min-max-scaler-fit X #:feature-range '(0 +inf.0))]
+   ["min-max-scaler-fit: feature-range: expected a list of two finite reals, the lower first, got '(1 100000000000000000001/100000000000000000000)"
+    (min-max-scaler-fit X #:feature-range (list 1 (+ 1 (expt 10 -20))))]
+   ["min-max-scaler-fit: feature-range: expected a list of two finite reals, the lower first, got '(-1e+308 1e+308)"
+    (min-max-scaler-fit X #:feature-range '(-1e308 1e308))]
    ["min-max-scaler-fit-transform: feature-range: expected a list of two finite reals, the lower first, got 1"
     (min-max-scaler-fit-transform X #:feature-range 1)]
    ["min-max-scaler-transform: result: expected a min-max-scaler-result, got 5"
@@ -101,9 +109,11 @@
    ["standard-scaler-transform: X: expected a host-matrix, got 5" (standard-scaler-transform fit 5)]
    ["standard-scaler-transform: X: expected the 3 columns of the fit, got 2"
     (standard-scaler-transform fit pair)]
+   ["standard-scaler-transform: X: expected the 3 columns of the fit, got 2"
+    (standard-scaler-transform (standard-scaler-fit X #:with-mean #f #:with-std #f) pair)]
    ["standard-scaler-inverse-transform: result: expected a float64 host-vector, got '(1 2 3)"
-    (standard-scaler-inverse-transform (standard-scaler-result '(1 2 3) #f) X)]
+    (standard-scaler-inverse-transform (standard-scaler-result '(1 2 3) #f #t) X)]
    ["max-abs-scaler-transform: X: expected finite values, got +inf.0 at row 0, column 0"
     (max-abs-scaler-transform tiny (list*->host-matrix '((+inf.0))))]
-   ["max-abs-scaler-transform: X: the scaled values are too large"
+   ["max-abs-scaler-transform: X: the scaled values are not finite"
     (max-abs-scaler-transform tiny (list*->host-matrix '((1e300))))]))

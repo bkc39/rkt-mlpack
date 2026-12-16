@@ -11,8 +11,7 @@
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars check-matrix check-result)
-         (only-in racket/match match-define)
-         (only-in "columnwise.rkt" multiply-add subtract-divide))
+         (only-in "columnwise.rkt" check-fitted multiply-add subtract-divide))
 
 (provide standard-scaler-fit
          standard-scaler-fit-transform
@@ -21,7 +20,7 @@
          (struct-out standard-scaler-result)
          standard-scaler-transform)
 
-(struct standard-scaler-result (mean scale))
+(struct standard-scaler-result (mean scale with-mean))
 
 (define-hyperparameters standard-scaler-params
   [with-mean #t]
@@ -34,7 +33,7 @@
   (check-matrix who 'X X)
   (define cols (host-matrix-cols X))
   (define mean (blank-vector cols 'float64))
-  (define scale (blank-vector cols 'float64))
+  (define scale (and with-std (blank-vector cols 'float64)))
   (call-native who
                (lambda (call)
                  (mlpackrkt-standard-scaler-fit call
@@ -42,13 +41,19 @@
                                                 (host-matrix-rows X)
                                                 cols
                                                 (host-vector-memory mean)
-                                                (host-vector-memory scale))))
-  (standard-scaler-result (and with-mean mean) (and with-std scale)))
+                                                (and scale (host-vector-memory scale)))))
+  (standard-scaler-result mean scale (and with-mean #t)))
+
+(define (checked-shift who result X)
+  (check-result who 'standard-scaler-result standard-scaler-result? result)
+  (check-matrix who 'X X)
+  (define mean (standard-scaler-result-mean result))
+  (check-fitted who mean X)
+  (and (standard-scaler-result-with-mean result) mean))
 
 (define (transform who result X)
-  (check-result who 'standard-scaler-result standard-scaler-result? result)
-  (match-define (standard-scaler-result mean scale) result)
-  (subtract-divide who X mean scale))
+  (define shift (checked-shift who result X))
+  (subtract-divide who X shift (standard-scaler-result-scale result)))
 
 (define/who (standard-scaler-fit who X #:hyperparameters standard-scaler-params)
   (fit who X with-mean with-std))
@@ -56,9 +61,8 @@
 (define/who (standard-scaler-transform who result X) (transform who result X))
 
 (define/who (standard-scaler-inverse-transform who result X)
-  (check-result who 'standard-scaler-result standard-scaler-result? result)
-  (match-define (standard-scaler-result mean scale) result)
-  (multiply-add who X scale mean))
+  (define shift (checked-shift who result X))
+  (multiply-add who X (standard-scaler-result-scale result) shift))
 
 (define/who (standard-scaler-fit-transform who X #:hyperparameters standard-scaler-params)
   (define result (fit who X with-mean with-std))

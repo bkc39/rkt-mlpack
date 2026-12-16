@@ -78,12 +78,14 @@ The parameters for @racket[#:params], as from @racket[kmeans-params].
 (standard-scaler-params #:with-mean #f)
 ]}
 
-@defstruct*[standard-scaler-result ([mean (or/c #f host-vector?)]
-                                    [scale (or/c #f host-vector?)])]{
+@defstruct*[standard-scaler-result ([mean host-vector?]
+                                    [scale (or/c #f host-vector?)]
+                                    [with-mean boolean?])]{
 
-A fit, with an element per column. @racket[mean] is @racket[#f] without
-@racket[#:with-mean], and @racket[scale] without @racket[#:with-std]. The scale
-of a constant column is 1.}
+A fit, with an element per column. @racket[scale] is @racket[#f] without
+@racket[#:with-std], and 1 for a column whose values are all equal. Values that
+differ only by rounding are not equal, and scaling makes their differences as
+large as any column's.}
 
 @section[#:tag "min-max-scaler"]{Scaling to a range}
 
@@ -93,8 +95,8 @@ of a constant column is 1.}
          min-max-scaler-result?]{
 
 The scaling that moves the least value of each column of @racket[X] to the first
-end of @racket[feature-range] and the greatest to the second. A constant column
-moves to the first.
+end of @racket[feature-range] and the greatest to the second. The ends are finite,
+the lower one first. A column whose values are all equal moves to the first.
 
 @examples[#:eval ev #:label #f
 (define min-max (min-max-scaler-fit X))
