@@ -16,6 +16,7 @@
          check-matrix
          check-nonnegative
          check-positive
+         check-result
          choice-code)
 
 (define int64-max (sub1 (expt 2 63)))
@@ -39,6 +40,10 @@
 (define (check-fraction who key v)
   (unless (and (real? v) (<= 0 v 1))
     (raise-mlpack who "~a: expected a real from 0 to 1, got ~e" key v)))
+
+(define (check-result who kind expected? v)
+  (unless (expected? v)
+    (raise-mlpack who "result: expected a ~a, got ~e" kind v)))
 
 (define (check-length who key v n)
   (unless (host-vector? v)

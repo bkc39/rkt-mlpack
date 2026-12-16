@@ -119,6 +119,33 @@ MLPACKRKT_API int mlpackrkt_single_linkage_fit(
     int64_t n_clusters, double threshold, int64_t* labels, int64_t* children,
     double* distances);
 
+// Each scaler writes one element per column. The transforms are the two entries
+// after them.
+MLPACKRKT_API int mlpackrkt_standard_scaler_fit(mlpackrkt_call* call,
+                                                const double* x, int64_t rows,
+                                                int64_t cols, double* mean,
+                                                double* scale);
+MLPACKRKT_API int mlpackrkt_min_max_scaler_fit(mlpackrkt_call* call,
+                                               const double* x, int64_t rows,
+                                               int64_t cols, double low,
+                                               double high, double* data_min,
+                                               double* data_max, double* scale,
+                                               double* min);
+MLPACKRKT_API int mlpackrkt_max_abs_scaler_fit(mlpackrkt_call* call,
+                                               const double* x, int64_t rows,
+                                               int64_t cols, double* scale);
+
+// x * factor + term and (x - term) / divisor, with an element of `factor`,
+// `divisor` and `term` per column. Each may be null, and its step is left out.
+MLPACKRKT_API int mlpackrkt_multiply_add(mlpackrkt_call* call, const double* x,
+                                         int64_t rows, int64_t cols,
+                                         const double* factor,
+                                         const double* term, double* out);
+MLPACKRKT_API int mlpackrkt_subtract_divide(mlpackrkt_call* call,
+                                            const double* x, int64_t rows,
+                                            int64_t cols, const double* term,
+                                            const double* divisor, double* out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -84,6 +84,52 @@ The centroids are all that @racket[kmeans-predict] needs to label new flowers:
                                       (6.6 3.0 5.6 2.0))))
 ]
 
+@section[#:tag "scaling"]{Scaling features}
+
+The wine data (S. Aeberhard and M. Forina, 1991, from the same repository,
+@hyperlink["https://doi.org/10.24432/C5PC7J"]{doi:10.24432/C5PC7J}, under
+CC BY 4.0) measures 178 wines from three cultivars in thirteen columns, whose
+units have nothing to do with each other:
+
+@examples[#:eval ev #:label #f
+(define wine (load-dataset-table 'wine))
+(define measured (remove "cultivar" (dataset-table-names wine)))
+(define wines (table->host-matrix wine #:columns measured))
+(define-values (scaler scaled-wines) (standard-scaler-fit-transform wines))
+(for/list ([name (in-list measured)]
+           [deviation (in-list (host-vector->list (standard-scaler-result-scale scaler)))]
+           #:when (or (< deviation 0.2) (> deviation 10)))
+  (list name deviation))
+]
+
+A distance between two wines is hardly more than their difference in proline.
+Here are the wines of each cultivar, a row each, in three clusters. Without
+scaling the clusters mix the cultivars, and with it they nearly are the
+cultivars:
+
+@examples[#:eval ev #:label #f
+(define cultivars (vector->list (dataset-table-column wine "cultivar")))
+(define (wines-per-cluster X)
+  (define fit (kmeans-fit X #:n-clusters 3 #:n-init 10))
+  (define labels (host-vector->list (kmeans-result-labels fit)))
+  (for/list ([cultivar (in-list '("1" "2" "3"))])
+    (for/list ([cluster (in-range 3)])
+      (count (lambda (c l) (and (equal? c cultivar) (= l cluster))) cultivars labels))))
+(wines-per-cluster wines)
+(wines-per-cluster scaled-wines)
+]
+
+Give a fitted scaler the rows to predict too, so that they are in the units of
+the fit:
+
+@examples[#:eval ev #:label #f
+(define scaled-fit (kmeans-fit scaled-wines #:n-clusters 3 #:n-init 10))
+(define new-wine
+  (list*->host-matrix '((13.7 1.8 2.4 17.5 103 2.8 3.0 0.28 2.0 5.6 1.1 3.2 1100))))
+(kmeans-predict (kmeans-result-centroids scaled-fit)
+                (standard-scaler-transform scaler new-wine))
+]
+
 @section[#:tag "choosing-k"]{Choosing the number of clusters}
 
 The @deftech{inertia} is the sum of the squared distances from the samples to
