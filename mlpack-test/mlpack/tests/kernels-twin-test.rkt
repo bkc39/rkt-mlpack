@@ -3,7 +3,7 @@
 (require (only-in json json-null)
          mlpack/core
          mlpack/decomposition
-         (only-in racket/list take)
+         (only-in racket/list flatten take)
          (only-in racket/match match-define)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
@@ -57,7 +57,12 @@
                 (match-define (kernel-pca-result eigenvalues eigenvectors) fit)
                 (check-close (host-vector->list eigenvalues) their-values)
                 (check-close (host-matrix->list* eigenvectors) their-vectors)
-                (check-close (host-matrix->list* scores) their-scores))))
+                ;; A score rounds as the greatest ones do.
+                (define greatest (apply max (map abs (flatten their-scores))))
+                (define (shares table)
+                  (for/list ([row (in-list table)])
+                    (map (lambda (score) (/ score greatest)) row)))
+                (check-close (shares (host-matrix->list* scores)) (shares their-scores)))))
 
 (define (products features)
   (for/list ([a (in-list features)])

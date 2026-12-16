@@ -42,10 +42,11 @@ struct nystroem {
                                             n_components, features.data())) {}
 };
 
-void expect_near(const values& got, const values& want) {
+void expect_near(const values& got, const values& want,
+                 double tolerance = 1e-12) {
   ASSERT_EQ(got.size(), want.size());
   for (size_t i = 0; i < got.size(); ++i)
-    EXPECT_NEAR(got[i], want[i], 1e-12) << "element " << i;
+    EXPECT_NEAR(got[i], want[i], tolerance) << "element " << i;
 }
 
 // The inner products of the rows.
@@ -109,7 +110,9 @@ TEST(Nystroem, EqualRows) {
        {MLPACKRKT_NYSTROEM_RANDOM, MLPACKRKT_NYSTROEM_KMEANS}) {
     nystroem fit({1, 2, 1, 2, 1, 2}, 3, 2, 2, selection, kLinear);
     ASSERT_EQ(fit.status, 0) << fit.call.message;
-    expect_near(gram(fit.features, 3), values(9, 5));
+    // The components' kernel is singular, so the square root of the rounding
+    // stays. It depends on the processor.
+    expect_near(gram(fit.features, 3), values(9, 5), 1e-6);
   }
 }
 

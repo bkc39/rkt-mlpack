@@ -58,7 +58,9 @@
     (define-values (fit features) (nystroem-fit-transform X #:n-components 20 #:kernel kernel))
     (parameterize ([current-thread-count 3])
       (check-equal? (rows (nystroem-transform fit X)) (rows features)))
-    (check-close (rows (nystroem-transform fit seventh)) (list (list-ref (rows features) 7)))))
+    ;; The components' kernel can be singular, so the square root of the rounding
+    ;; stays. It depends on the processor.
+    (check-close (rows (nystroem-transform fit seventh)) (list (list-ref (rows features) 7)) 1e-6)))
 
 (test-case "the components are different rows, or every row when there are fewer"
   (define table (rows X))
