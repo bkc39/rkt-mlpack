@@ -77,6 +77,31 @@ outcome nearest(const model& fitted, const matrix* x, int64_t rows, int64_t k,
   return ranked(fitted, x, rows, k, threads, false);
 }
 
+// The rows within a radius, and in `starts`, where those of each query begin.
+struct region {
+  outcome found;
+  std::vector<int64_t> starts;
+};
+
+region within(const model& fitted, const matrix* x, int64_t rows, double radius,
+              int64_t threads = 1) {
+  mlpackrkt_call call = {threads, {}};
+  region result;
+  const double* queries = x ? x->data() : nullptr;
+  result.starts.assign(rows + 1, -1);
+  result.found.status = mlpackrkt_neighbors_count_within(
+      &call, fitted.get(), queries, rows, radius, result.starts.data());
+  if (result.found.status == 0) {
+    result.found.distances.assign(result.starts.back(), -1);
+    result.found.indices.assign(result.starts.back(), -1);
+    result.found.status = mlpackrkt_neighbors_within(
+        &call, fitted.get(), queries, rows, radius, result.starts.data(),
+        result.found.distances.data(), result.found.indices.data());
+  }
+  result.found.message = call.message;
+  return result;
+}
+
 double distance(const double* a, const double* b, int64_t cols,
                 int64_t metric) {
   double total = 0, most = 0, squares = 0, dot = 0, aa = 0, bb = 0;
@@ -180,6 +205,70 @@ TEST(Neighbors, EqualRowsAreEachOthersNeighbours) {
                 MLPACKRKT_EUCLIDEAN, true, true);
   expect_ranked(ranked(fitted, &x, 30, 30, 1, true), x, x, 2, 30,
                 MLPACKRKT_EUCLIDEAN, false, true);
+}
+
+TEST(Neighbors, WithinAgreesWithEveryDistance) {
+  for (const int64_t metric : {MLPACKRKT_EUCLIDEAN, MLPACKRKT_MANHATTAN,
+                               MLPACKRKT_CHEBYSHEV, MLPACKRKT_COSINE})
+    for (const int64_t cols : {2, 12})
+      for (const double radius : {0.0, 0.1, 1.5, 100.0})
+        for (const bool self : {false, true}) {
+          SCOPED_TRACE(testing::Message() << metric << " " << cols << " "
+                                          << radius << " " << self);
+          const matrix x = normal(400, cols, 1);
+          const matrix queries = self ? x : normal(200, cols, 2);
+          const int64_t rows = queries.size() / cols;
+          const region got = within(fit(x, cols, metric),
+                                    self ? nullptr : &queries, rows, radius, 3);
+          ASSERT_EQ(got.found.status, 0) << got.found.message;
+          for (int64_t query = 0; query < rows; ++query) {
+            std::vector<std::pair<double, int64_t>> all;
+            for (int64_t row = 0; row < 400; ++row) {
+              const double apart = distance(&queries[query * cols],
+                                            &x[row * cols], cols, metric);
+              if (apart <= radius && !(self && row == query))
+                all.emplace_back(apart, row);
+            }
+            std::sort(all.begin(), all.end());
+            ASSERT_EQ(got.starts[query + 1] - got.starts[query],
+                      int64_t(all.size()));
+            for (size_t i = 0; i < all.size(); ++i) {
+              ASSERT_NEAR(got.found.distances[got.starts[query] + i],
+                          all[i].first, 1e-12 * (1 + all[i].first));
+              ASSERT_EQ(got.found.indices[got.starts[query] + i],
+                        all[i].second);
+            }
+          }
+        }
+}
+
+TEST(Neighbors, WithinCountsTheLimitAndEquals) {
+  const matrix x = {3, 0, 0, 0, 0, 0, 0, 4};
+  const region got = within(fit(x, 2), nullptr, 4, 3);
+  EXPECT_EQ(got.starts, (std::vector<int64_t>{0, 2, 4, 6, 6}));
+  EXPECT_EQ(got.found.indices, (std::vector<int64_t>{1, 2, 2, 0, 1, 0}));
+  EXPECT_EQ(got.found.distances, (matrix{3, 3, 0, 3, 0, 3}));
+}
+
+TEST(Neighbors, WithinRefusesOtherCounts) {
+  const matrix x = {0, 1, 2, 9};
+  const model fitted = fit(x, 1);
+  for (const int64_t fewer : {0, 2}) {
+    mlpackrkt_call call = {1, {}};
+    std::vector<int64_t> starts = within(fitted, nullptr, 4, 1).starts;
+    ASSERT_EQ(starts, (std::vector<int64_t>{0, 1, 3, 4, 4}));
+    for (size_t row = fewer + 1; row < starts.size(); ++row)
+      --starts[row];
+    matrix distances(4, -1);
+    std::vector<int64_t> indices(4, -1);
+    EXPECT_EQ(mlpackrkt_neighbors_within(&call, fitted.get(), nullptr, 4, 1,
+                                         starts.data(), distances.data(),
+                                         indices.data()),
+              1);
+    EXPECT_STREQ(call.message, "X: changed during the search");
+    EXPECT_EQ(distances.back(), -1);
+    EXPECT_EQ(indices.back(), -1);
+  }
 }
 
 TEST(Neighbors, ThreadsShareAModel) {

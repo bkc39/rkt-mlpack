@@ -14,6 +14,7 @@
 
 @defproc[(nearest-neighbors-fit [X host-matrix?]
                                 [#:n-neighbors n-neighbors exact-positive-integer? 5]
+                                [#:radius radius (and/c (>=/c 0) (</c +inf.0)) 1.0]
                                 [#:metric metric (or/c 'euclidean 'manhattan 'chebyshev 'cosine)
                                  'euclidean]
                                 [#:params params (or/c #f hash?) #f])
@@ -41,6 +42,7 @@ about 15 columns it visits nearly all of them, and scikit-learn is faster.}
 
 @defproc[(nearest-neighbors-params [params (or/c #f hash?) #f]
                                    [#:n-neighbors n-neighbors exact-positive-integer? 5]
+                                   [#:radius radius (and/c (>=/c 0) (</c +inf.0)) 1.0]
                                    [#:metric metric (or/c 'euclidean 'manhattan 'chebyshev 'cosine)
                                     'euclidean])
          (hash/c symbol? any/c)]{
@@ -95,5 +97,26 @@ first.
 @examples[#:eval ev #:label #f
 (nearest-neighbors-kfurthest fitted #:n-neighbors 1)
 ]}
+
+@defproc[(nearest-neighbors-radius-neighbors [result nearest-neighbors-result?]
+                                             [X (or/c #f host-matrix?) #f]
+                                             [#:radius radius
+                                              (or/c #f (and/c (>=/c 0) (</c +inf.0))) #f])
+         (values (vectorof host-vector?) (vectorof host-vector?))]{
+
+The distances to every fitted row at most @racket[radius] from each row of
+@racket[X], nearest first, and the indices of those rows. Both have a vector per
+row of @racket[X], and it can be empty. The @racket[radius] is by default the one
+that the fit was given. Without @racket[X], the neighbours of each fitted row,
+which leave out the row itself.
+
+@examples[#:eval ev #:label #f
+(define-values (near-distances near)
+  (nearest-neighbors-radius-neighbors fitted #:radius 4))
+near
+]
+
+A row whose distance differs from the @racket[radius] only by rounding may be in or
+out.}
 
 @(close-eval ev)

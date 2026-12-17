@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <mlpack/core.hpp>
 #include <mlpack/methods/neighbor_search/neighbor_search.hpp>
+#include <mlpack/methods/range_search/range_search.hpp>
 #include <numeric>
 #include <stdexcept>
 #include <string>
@@ -18,6 +20,11 @@ struct mlpackrkt_neighbors {
   virtual ~mlpackrkt_neighbors() = default;
   virtual void ranked(bool furthest, const double* x, size_t rows,
                       size_t n_neighbors, double* distances,
+                      int64_t* indices) const = 0;
+  virtual void count_within(const double* x, size_t rows, double radius,
+                            int64_t* starts) const = 0;
+  virtual void within(const double* x, size_t rows, double radius,
+                      const int64_t* starts, double* distances,
                       int64_t* indices) const = 0;
 };
 
@@ -94,8 +101,8 @@ class without_self : public Rules {
   size_t self_;
 };
 
-// One of mlpack's trees, searched by its rules without its NeighborSearch,
-// which runs on one thread and cannot be shared between threads.
+// One of mlpack's trees, searched by its rules without its NeighborSearch and
+// RangeSearch, which run on one thread and cannot be shared between threads.
 template <class Metric, template <class, class, class> class Tree>
 class search_tree : public mlpackrkt_neighbors {
  public:
@@ -108,6 +115,31 @@ class search_tree : public mlpackrkt_neighbors {
       ranked<furthest_first>(x, rows, n_neighbors, distances, indices);
     else
       ranked<mlpack::NearestNS>(x, rows, n_neighbors, distances, indices);
+  }
+
+  void count_within(const double* x, size_t rows, double radius,
+                    int64_t* starts) const override {
+    starts[0] = 0;
+    each_within(x, rows, radius, [&](size_t row, const auto& found) {
+      starts[row + 1] = static_cast<int64_t>(found.size());
+    });
+    std::partial_sum(starts, starts + rows + 1, starts);
+  }
+
+  void within(const double* x, size_t rows, double radius,
+              const int64_t* starts, double* distances,
+              int64_t* indices) const override {
+    each_within(x, rows, radius, [&](size_t row, auto& found) {
+      require(
+          starts[row + 1] - starts[row] == static_cast<int64_t>(found.size()),
+          "X: changed during the search");
+      std::sort(found.begin(), found.end());
+      int64_t next = starts[row];
+      for (const auto& [distance, index] : found) {
+        distances[next] = distance;
+        indices[next++] = static_cast<int64_t>(index);
+      }
+    });
   }
 
  private:
@@ -187,6 +219,30 @@ class search_tree : public mlpackrkt_neighbors {
     });
   }
 
+  // Calls body(row, found) with the distance and index of each fitted row near
+  // enough to the query of that row.
+  template <class Body>
+  void each_within(const double* x, size_t rows, double radius,
+                   Body&& body) const {
+    const mlpack::Range range(0, cosine_ ? std::sqrt(2 * radius) : radius);
+    each_block(x, rows, 64, [&](const block& queries) {
+      std::vector<std::vector<size_t>> found(queries.rows.size());
+      std::vector<std::vector<double>> lengths(queries.rows.size());
+      Metric metric;
+      mlpack::RangeSearchRules<Metric, tree> near(
+          points(), queries.points, range, found, lengths, metric);
+      search(near, queries);
+      for (size_t query = 0; query < queries.rows.size(); ++query) {
+        std::vector<std::pair<double, size_t>> others;
+        for (size_t i = 0; i < found[query].size(); ++i)
+          if (found[query][i] != queries.self + query)
+            others.emplace_back(reported(lengths[query][i]),
+                                rows_[found[query][i]]);
+        body(queries.rows[query], others);
+      }
+    });
+  }
+
   const bool cosine_;
   std::vector<size_t> rows_;
   tree tree_;
@@ -243,5 +299,25 @@ int mlpackrkt_neighbors_ranked(mlpackrkt_call* call,
   return mlpackrkt::guarded(call, [&] {
     fitted->ranked(furthest != 0, x, static_cast<size_t>(rows),
                    static_cast<size_t>(n_neighbors), distances, indices);
+  });
+}
+
+int mlpackrkt_neighbors_count_within(mlpackrkt_call* call,
+                                     const mlpackrkt_neighbors* fitted,
+                                     const double* x, int64_t rows,
+                                     double radius, int64_t* starts) {
+  return mlpackrkt::guarded(call, [&] {
+    fitted->count_within(x, static_cast<size_t>(rows), radius, starts);
+  });
+}
+
+int mlpackrkt_neighbors_within(mlpackrkt_call* call,
+                               const mlpackrkt_neighbors* fitted,
+                               const double* x, int64_t rows, double radius,
+                               const int64_t* starts, double* distances,
+                               int64_t* indices) {
+  return mlpackrkt::guarded(call, [&] {
+    fitted->within(x, static_cast<size_t>(rows), radius, starts, distances,
+                   indices);
   });
 }

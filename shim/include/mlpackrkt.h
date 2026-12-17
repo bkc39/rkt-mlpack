@@ -294,6 +294,18 @@ MLPACKRKT_API int mlpackrkt_neighbors_ranked(
     int64_t rows, int64_t n_neighbors, int64_t furthest, double* distances,
     int64_t* indices);
 
+// The fitted rows at most `radius` from each row of `x`, nearest first. Those
+// of row i fill the elements from starts[i] up to starts[i + 1]. The first
+// entry finds the rows + 1 elements of `starts`, whose last is the length of
+// the second's results.
+MLPACKRKT_API int mlpackrkt_neighbors_count_within(
+    mlpackrkt_call* call, const mlpackrkt_neighbors* fitted, const double* x,
+    int64_t rows, double radius, int64_t* starts);
+MLPACKRKT_API int mlpackrkt_neighbors_within(
+    mlpackrkt_call* call, const mlpackrkt_neighbors* fitted, const double* x,
+    int64_t rows, double radius, const int64_t* starts, double* distances,
+    int64_t* indices);
+
 #ifdef __cplusplus
 }
 #endif

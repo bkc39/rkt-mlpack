@@ -18,9 +18,21 @@ def kneighbors(request):
     }
 
 
+def radius_neighbors(request):
+    x = data(request["data"])
+    model = NearestNeighbors(radius=request["radius"], metric=request["metric"]).fit(x)
+    queries = x[::-3] + 0.25 if request["queries"] else None
+    distances, indices = model.radius_neighbors(queries, sort_results=True)
+    return {
+        "queries": queries.tolist() if request["queries"] else None,
+        "distances": [row.tolist() for row in distances],
+        "indices": [sorted(row.tolist()) for row in indices],
+    }
+
+
 def params(_request):
     return NearestNeighbors().get_params()
 
 
 if __name__ == "__main__":
-    answer(kneighbors, params)
+    answer(kneighbors, radius_neighbors, params)
