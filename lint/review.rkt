@@ -30,7 +30,9 @@
                                 #:attr table #f))
 
 (define-syntax-class reviewed-form
-  #:datum-literals (define-cstruct define-hyperparameters
+  #:datum-literals (define-cstruct define-forest-classifier
+                     define-forest-regressor
+                     define-hyperparameters
                      define-splicing-syntax-class
                      define-syntax-class
                      define-syntax-parse-rule
@@ -75,6 +77,17 @@
                     (recur #'head)
                     (recur #'result)
                     (for-each track-binding (attribute accessor))))
+  (pattern ((~and head (~or* define-forest-classifier define-forest-regressor)) model:id _ ...)
+    #:do
+    [(define suffixes
+       (append (if (eq? (syntax-e #'head) 'define-forest-classifier)
+                   '("-predict-proba" "-result-classes")
+                   '())
+               '("-fit" "-params" "-predict" "-result?" "-result-n-features-in" "-result-tree")))]
+    #:attr review (lambda ()
+                    (recur #'head)
+                    (for ([suffix (in-list suffixes)])
+                      (track-binding #'model (string-append "~a" suffix)))))
   (pattern ((~and head (~or* test-case test-twin)) name body ...)
     #:attr review (lambda ()
                     (recur #'head)
