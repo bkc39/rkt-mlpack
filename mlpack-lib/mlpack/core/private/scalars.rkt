@@ -20,6 +20,7 @@
          check-nonnegative
          check-positive
          check-result
+         check-width
          choice-code)
 
 (define int64-max (sub1 (expt 2 63)))
@@ -77,6 +78,11 @@
                   (host-matrix-cols other)
                   other-key
                   (host-matrix-cols m))))
+
+(define (check-width who key m cols)
+  (check-matrix who key m)
+  (unless (= (host-matrix-cols m) cols)
+    (raise-mlpack who "~a: expected ~a columns, got ~a" key cols (host-matrix-cols m))))
 
 (define (choice-code who key codes v)
   (hash-ref codes

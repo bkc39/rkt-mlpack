@@ -11,10 +11,10 @@
          check-threads-agree
          noise)
 
-(define (noise rows cols)
+(define (noise rows cols #:seed [seed 1])
   (define generator (make-pseudo-random-generator))
   (parameterize ([current-pseudo-random-generator generator])
-    (random-seed 1)
+    (random-seed seed)
     (flvector->host-matrix
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows

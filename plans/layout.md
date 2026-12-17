@@ -34,15 +34,16 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/mixture` | Gaussian mixtures (full, diagonal), hidden Markov models | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
-| `mlpack/neighbors` | nearest, furthest and range search, LSH; later kernel search | `rml-knn`, a small classifier |
+| `mlpack/neighbors` | nearest, furthest and range search, and votes and averages of neighbours; later kernel search | `rml-knn`, a small classifier |
 | `mlpack/density` | KDE; later density trees | `plot/utils`, one dimension |
 | `mlpack/tree` | decision trees, random forest, extra trees, AdaBoost, Hoeffding trees | xgboost; `rml-decisiontrees`, a small classifier |
 | `mlpack/linear-model` | least squares, ridge, lasso, elastic net, Bayesian ridge, logistic, softmax, linear SVM, perceptron | glmnet for most |
 
 Not ported: neural networks, reinforcement learning, image, audio and text
 processing, file loading, the approximate searches (RANN, approximate furthest
-neighbours) and QUIC-SVD. Cross-validation, scores, imputation, one-hot
-encoding and data splits belong to the wrapper, in Racket.
+neighbours) and QUIC-SVD. LSH is not ported yet, as its default width misses most
+neighbours (#41). Cross-validation, scores, imputation, one-hot encoding and data
+splits belong to the wrapper, in Racket.
 
 ## API
 
@@ -70,7 +71,9 @@ encoding and data splits belong to the wrapper, in Racket.
   algorithms are untested. Results can depend on the number of threads.
 - **Labels:** integers, strings or symbols, encoded to 0 … k−1.
 - **Models:** plain structs of arrays where the model is small; a native handle
-  with a finalizer for trees, forests and search trees.
+  with a finalizer for trees, forests and search trees (`native-model.rkt`).
+  Phantom bytes tell the collector its size: without them, all 1,500 of a run of
+  4 MB models were alive at once, and with them 2.
 - **Save and load:** mlpack's own serializer, behind a header naming the
   algorithm and mlpack version.
 - **Errors:** every failure is `exn:fail:mlpack`, named after the procedure.
@@ -106,6 +109,10 @@ Each is a rule for the shim, with a test.
 | Ridge penalizes the intercept | Centre the data first |
 | The lasso penalty is not divided by the row count | Pass rows × alpha |
 | KDE allows 5% relative error by default | Default to exact |
+| `NeighborSearch`, `RangeSearch` and `KDE` run on one thread and write to themselves during a search | Give each block of rows mlpack's rules of its own, which only read the tree |
+| A kd-tree raises Chebyshev distances to the power `INT_MAX` in its boxes, and so misses near rows | Use a ball tree for that distance |
+| A search for the furthest rows ranks boxes by 1 over their distance: it returns no row at a distance of 0, and wrong ones below 5.6e-309 | Rank them by the negative distance |
+| LSH takes the root of a distance for its default width, which found 0.4% of the digits' neighbours | Do not bind it (#41) |
 | DBSCAN marks core samples as noise when border samples they share leave their cluster with fewer than `min-samples`: 4 of 300 random sets | Label the clusters ourselves, after scikit-learn |
 | Range search holds every pair of neighbours in memory, and a searcher cannot be shared between threads | Search mlpack's kd-tree ourselves (`radius_search.hpp`) |
 | The spanning tree's distances can differ from scikit-learn's in the last bit, which moved 10 of 110 single-linkage cuts on iris | Give its tree our own distance, added up in column order |
@@ -117,7 +124,8 @@ Each is a rule for the shim, with a test.
 - **Wide data:** DBSCAN and single linkage search a kd-tree, which saves little
   above about 15 columns. On the digits (1,797 × 64) with one thread, DBSCAN took
   213 ms against scikit-learn's 7, and single linkage 521 against 78. Comparing
-  every pair of rows there, as scikit-learn does, is still to come.
+  every pair of rows there, as scikit-learn does, is still to come. The nearest
+  neighbours of the digits took 100 ms against 18 (#38).
 - **PCA of wide data:** with more columns than rows, mlpack's exact SVD finds a
   component per column and drops most of them. 100 × 3,000 took 3.6 s against
   scikit-learn's 0.06 on two threads. `tsvd-fit` on centred rows took 0.03.
@@ -135,7 +143,7 @@ Each is a rule for the shim, with a test.
 2. Clustering: DBSCAN, mean shift, single linkage, each a pull request. Euclidean
    distance only: rkt-cuml's cosine and precomputed distances are still to come.
 3. Tables, scaling and decomposition (#27).
-4. Neighbours and density.
+4. Neighbours and density (#42).
 5. Naive Bayes, mixtures and hidden Markov models.
 6. Trees, with save and load. Release 0.1.
 7. Linear models.

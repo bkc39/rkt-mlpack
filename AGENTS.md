@@ -80,12 +80,15 @@ word. The first change to the library after a release raises `native-version` in
    rest in an options struct. Changing an existing entry raises
    `MLPACKRKT_ABI_VERSION`, and `abi-version` in `native.rkt`.
 2. Wrap the body in `guarded`. Throw before any OpenMP region, since an
-   exception inside one ends the process.
+   exception inside one ends the process, or use `for_blocks`.
 3. Bind it with `define-native` and `#:blocking? #t`, and run it through
    `call-native`, which keeps Racket's other threads running.
-4. Use the arrays inside the procedure passed to `call-native`, which keeps them
+4. A model that stays in mlpack's memory is made by `fit-native-model` and has an
+   entry that frees it. Its other entries take it as `const`, since threads share
+   it.
+5. Use the arrays inside the procedure passed to `call-native`, which keeps them
    from being collected until the entry returns.
-5. Document every export in `mlpack-doc/`, with an example. The `docs` check
+6. Document every export in `mlpack-doc/`, with an example. The `docs` check
    fails on one that is missing, on an example that raises, and on a dead link.
 
 ## Tests

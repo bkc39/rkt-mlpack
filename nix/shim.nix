@@ -26,8 +26,7 @@ stdenv.mkDerivation {
   # Nix's _FORTIFY_SOURCE hides overflows from AddressSanitizer.
   hardeningDisable = lib.optional (sanitize != "") "all";
   doCheck = true;
-  # Leaks come from gtest's and libgomp's globals; nothing here frees memory
-  # that Racket must.
+  # Leaks come from gtest's and libgomp's globals.
   env = lib.optionalAttrs (sanitize != "") {
     ASAN_OPTIONS = "detect_leaks=0";
   };
