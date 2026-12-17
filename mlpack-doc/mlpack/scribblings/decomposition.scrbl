@@ -196,4 +196,98 @@ magnitude is positive; the variance of each column of @tech{scores} over the
 number of rows, and its share of the variance of @racket[X]; and the singular
 values, in decreasing order.}
 
+@section[#:tag "nmf"]{Non-negative matrix factorization}
+
+Each sample is a sum of the components in different amounts. Neither the
+components nor the amounts are ever negative, so the components are often parts
+that can be named: a topic, or a stroke of a digit. The samples cannot be
+negative either.
+
+@defproc[(nmf-fit [X host-matrix?]
+                  [#:n-components n-components (or/c #f exact-positive-integer?) #f]
+                  [#:init init (or/c 'random (list/c host-matrix? host-matrix?)) 'random]
+                  [#:solver solver (or/c 'mu 'als) 'mu]
+                  [#:beta-loss beta-loss (or/c 'frobenius 'kullback-leibler) 'frobenius]
+                  [#:tol tol (>=/c 0) 1e-4]
+                  [#:max-iter max-iter exact-nonnegative-integer? 200]
+                  [#:random-state random-state exact-nonnegative-integer? 0]
+                  [#:params params (or/c #f hash?) #f])
+         nmf-result?]{
+
+@racket[n-components] @tech{components} of @racket[X], at most as many as it has
+rows or columns, whichever is more. There is one per column for @racket[#f].
+
+@examples[#:eval ev #:label #f
+(define X (list*->host-matrix '((1 2 0) (2 4 0) (0 1 3) (1 3 3) (0 2 6))))
+(define fit (nmf-fit X #:n-components 2 #:max-iter 2000 #:tol 0))
+(nmf-result-components fit)
+(nmf-result-reconstruction-err fit)
+(eval:error (nmf-fit (list*->host-matrix '((1 2) (3 -4)))))
+]
+
+The fit starts from random numbers and improves them @racket[max-iter] times, or
+until ten more take less than the share @racket[tol] of the first error off the
+error. Different starts can end in different components, so compare
+@racket[nmf-result-reconstruction-err] over a few values of
+@racket[random-state]. To start elsewhere, or to go on from an earlier fit, pass
+the list of @tech{scores} and components as @racket[init].
+
+The solver @racket['mu] multiplies by factors that never make the fit worse. It
+minimizes the squared differences from @racket[X], or with
+@racket['kullback-leibler] the divergence that suits counts. The solver
+@racket['als] solves for each matrix in turn and sets what is negative to 0. It
+often needs fewer iterations, but it can get worse from one to the next, and it
+minimizes squared differences only.}
+
+@defproc[(nmf-fit-transform [X host-matrix?]
+                            [#:n-components n-components (or/c #f exact-positive-integer?) #f]
+                            [#:init init (or/c 'random (list/c host-matrix? host-matrix?)) 'random]
+                            [#:solver solver (or/c 'mu 'als) 'mu]
+                            [#:beta-loss beta-loss (or/c 'frobenius 'kullback-leibler) 'frobenius]
+                            [#:tol tol (>=/c 0) 1e-4]
+                            [#:max-iter max-iter exact-nonnegative-integer? 200]
+                            [#:random-state random-state exact-nonnegative-integer? 0]
+                            [#:params params (or/c #f hash?) #f])
+         (values nmf-result? host-matrix?)]{
+
+The fit of @racket[X] and the @tech{scores} of its rows: the amount of each
+component in each. There is no @racketidfont{nmf-transform} for other rows.
+
+@examples[#:eval ev #:label #f
+(define-values (parts amounts) (nmf-fit-transform X #:n-components 2 #:max-iter 2000 #:tol 0))
+amounts
+]}
+
+@defproc[(nmf-inverse-transform [result nmf-result?] [X host-matrix?]) host-matrix?]{
+
+The rows whose @tech{scores} are @racket[X].
+
+@examples[#:eval ev #:label #f
+(nmf-inverse-transform parts amounts)
+]}
+
+@defproc[(nmf-params [params (or/c #f hash?) #f]
+                     [#:n-components n-components (or/c #f exact-positive-integer?) #f]
+                     [#:init init (or/c 'random (list/c host-matrix? host-matrix?)) 'random]
+                     [#:solver solver (or/c 'mu 'als) 'mu]
+                     [#:beta-loss beta-loss (or/c 'frobenius 'kullback-leibler) 'frobenius]
+                     [#:tol tol (>=/c 0) 1e-4]
+                     [#:max-iter max-iter exact-nonnegative-integer? 200]
+                     [#:random-state random-state exact-nonnegative-integer? 0])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[#:params], as from @racket[kmeans-params].
+
+@examples[#:eval ev #:label #f
+(hash-ref (nmf-params #:n-components 2) 'solver)
+]}
+
+@defstruct*[nmf-result ([components host-matrix?]
+                        [reconstruction-err flonum?]
+                        [n-iter exact-nonnegative-integer?])]{
+
+A fit: a row per component; how far the restored rows are from @racket[X], as the
+square root of the sum of the squared differences or of twice the divergence; and
+the number of iterations.}
+
 @(close-eval ev)

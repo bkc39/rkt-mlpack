@@ -183,6 +183,32 @@ MLPACKRKT_API int mlpackrkt_tsvd_fit(mlpackrkt_call* call,
                                      double* explained_variance,
                                      double* explained_variance_ratio);
 
+enum { MLPACKRKT_NMF_INIT_RANDOM = 0, MLPACKRKT_NMF_INIT_GIVEN = 1 };
+enum {
+  MLPACKRKT_NMF_MU_FROBENIUS = 0,
+  MLPACKRKT_NMF_MU_DIVERGENCE = 1,
+  MLPACKRKT_NMF_ALS = 2
+};
+
+typedef struct mlpackrkt_nmf_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t n_components;
+  int64_t init;
+  int64_t update;
+  int64_t max_iter;
+  int64_t random_state;
+  double tol;
+} mlpackrkt_nmf_options;
+
+// `components` is n_components x cols and `scores` is rows x n_components. Both
+// are also read when `init` is GIVEN.
+MLPACKRKT_API int mlpackrkt_nmf_fit(mlpackrkt_call* call,
+                                    const mlpackrkt_nmf_options* options,
+                                    const double* x, double* components,
+                                    double* scores, int64_t* n_iter,
+                                    double* reconstruction_err);
+
 #ifdef __cplusplus
 }
 #endif
