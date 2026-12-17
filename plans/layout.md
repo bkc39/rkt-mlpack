@@ -100,6 +100,8 @@ Each is a rule for the shim, with a test.
 | `NystroemMethod` multiplies by `V` where the formula has its transpose, which turns the features without changing their inner products | Compute the features of fitted and new rows the same way, on one thread |
 | Its random selection can draw a row twice | Draw different rows |
 | RADICAL runs one sweep per row by default | Pass the sweep count, columns − 1 |
+| RADICAL never turns its unmixing matrix, so it returns the whitening matrix instead | Solve for the matrix that gives the sources, which are right |
+| RADICAL divides by 0 when the columns are linearly dependent | Refuse them |
 | LMNN's default optimizer can make the metric worse | Use L-BFGS |
 | Ridge penalizes the intercept | Centre the data first |
 | The lasso penalty is not divided by the row count | Pass rows × alpha |
@@ -123,6 +125,9 @@ Each is a rule for the shim, with a test.
 - **Kernel PCA:** mlpack finds every component of the full kernel matrix. On the
   digits it took 7 s against scikit-learn's 3 on two threads. `nystroem-fit` and
   `pca-fit` took 0.2.
+
+- **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
+  1,000 × 3. FastICA is to come (#26).
 
 ## Order of work
 

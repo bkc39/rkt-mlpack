@@ -456,3 +456,5 @@ A fit: the points that samples are compared with, a row each, and the
 @tech{kernel}.}
 
 @(close-eval ev)
+
+@include-section["radical.scrbl"]

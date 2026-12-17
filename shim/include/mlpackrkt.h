@@ -253,6 +253,22 @@ MLPACKRKT_API int mlpackrkt_nystroem_transform(
     int64_t rows, int64_t cols, const double* components, int64_t n_components,
     double* out);
 
+typedef struct mlpackrkt_radical_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t replicates;
+  int64_t angles;
+  int64_t sweeps;
+  int64_t random_state;
+  double noise_std_dev;
+} mlpackrkt_radical_options;
+
+// (x - mean) * components^T are the sources. `mixing` is the inverse of
+// `components`, and both are cols x cols.
+MLPACKRKT_API int mlpackrkt_radical_fit(
+    mlpackrkt_call* call, const mlpackrkt_radical_options* options,
+    const double* x, double* components, double* mixing, double* mean);
+
 #ifdef __cplusplus
 }
 #endif

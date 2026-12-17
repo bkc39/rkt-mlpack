@@ -44,7 +44,8 @@ endif()
 
 add_library(mlpackrkt SHARED src/core.cpp src/dbscan.cpp src/kernel_pca.cpp
   src/kmeans.cpp src/mean_shift.cpp src/nmf.cpp src/nystroem.cpp src/pca.cpp
-  src/projection.cpp src/scalers.cpp src/single_linkage.cpp src/tsvd.cpp)
+  src/projection.cpp src/radical.cpp src/scalers.cpp src/single_linkage.cpp
+  src/tsvd.cpp)
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
@@ -67,8 +68,8 @@ if(BUILD_TESTING)
   add_executable(mlpackrkt_tests
     tests/core_test.cpp tests/dbscan_test.cpp tests/kernel_test.cpp
     tests/kmeans_test.cpp tests/mean_shift_test.cpp tests/nmf_test.cpp
-    tests/pca_test.cpp tests/scalers_test.cpp tests/single_linkage_test.cpp
-    tests/tsvd_test.cpp tests/turns_test.cpp)
+    tests/pca_test.cpp tests/radical_test.cpp tests/scalers_test.cpp
+    tests/single_linkage_test.cpp tests/tsvd_test.cpp tests/turns_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   # The tests add up distances as common/ordered_distance.hpp does.
