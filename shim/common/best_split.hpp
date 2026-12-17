@@ -38,26 +38,28 @@ struct best_split {
     const size_t m = std::max<size_t>(minimum, 1);
     if ((!aux.found && -parent <= DBL_EPSILON) || m > n / 2)
       return DBL_MAX;
-    const arma::uvec order = arma::stable_sort_index(data);
-    if (data[order[0]] == data[order[n - 1]])
+    const arma::rowvec column(data);
+    if (column.min() == column.max())
       return DBL_MAX;
-    double total = 0;
-    for (size_t i = 0; i < n; ++i)
-      total += weights[order[i]];
+    const arma::uvec order = arma::stable_sort_index(column);
     bool improved = false;
     gain.start(order, m);
     for (size_t index = m; index <= n - m; ++index) {
-      const double scaled = gain.step(order, index - 1);
-      const double a = data[order[index - 1]];
-      const double b = data[order[index]];
-      if (a == b || (aux.found && !(scaled > aux.best)))
+      gain.step(order, index - 1);
+      const double a = column[order[index - 1]];
+      const double b = column[order[index]];
+      if (a == b)
+        continue;
+      const double scaled = gain.value();
+      if (aux.found && !(scaled > aux.best))
         continue;
       aux = {threshold_between(a, b), scaled, true};
       splitInfo.set_size(1);
       splitInfo[0] = aux.threshold;
       improved = true;
     }
-    return improved ? std::min(aux.best / total, -DBL_MIN) : DBL_MAX;
+    return improved ? std::min(aux.best / arma::accu(weights), -DBL_MIN)
+                    : DBL_MAX;
   }
 
   template <bool UseWeights, class Data, class Weights>
@@ -83,10 +85,12 @@ struct best_split {
         for (size_t i = 0; i < order.n_elem; ++i)
           move(order[i], i + 1 < m ? 0 : 1);
       }
-      double step(const arma::uvec& order, size_t i) {
+      void step(const arma::uvec& order, size_t i) {
         sums(labels[order[i]], 1) -= weights[order[i]];
         sides[1] -= weights[order[i]];
         move(order[i], 0);
+      }
+      double value() const {
         return sides[0] * Fitness::template EvaluatePtr<true>(sums.colptr(0), k,
                                                               sides[0]) +
                sides[1] * Fitness::template EvaluatePtr<true>(sums.colptr(1), k,
@@ -105,6 +109,8 @@ struct best_split {
                               double, arma::vec& splitInfo,
                               AuxiliarySplitInfo& aux, Fitness& fitness) {
     static_assert(UseWeights);
+    if (responses.min() == responses.max())
+      return DBL_MAX;
     struct {
       const Responses& responses;
       const Weights& weights;
@@ -124,10 +130,12 @@ struct best_split {
         }
         fitness.template BinaryScanInitialize<true>(y, w, m);
       }
-      double step(const arma::uvec&, size_t i) {
+      void step(const arma::uvec&, size_t i) {
         fitness.template BinaryStep<true>(y, w, i);
         sides[0] += w[i];
         sides[1] -= w[i];
+      }
+      double value() const {
         const auto [left, right] = fitness.BinaryGains();
         return sides[0] * left + sides[1] * right;
       }

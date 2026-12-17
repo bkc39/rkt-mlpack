@@ -1,6 +1,5 @@
 """scikit-learn's side of decision-tree-twin-test.rkt."""
 
-import math
 from fractions import Fraction
 
 import numpy
@@ -189,9 +188,15 @@ def resolved(request):
     x = numpy.random.default_rng(0).normal(size=(rows, cols))
     model = DecisionTreeClassifier(max_features=request["max_features"], max_depth=1)
     model.fit(x, numpy.arange(rows) % 2)
+    # The fewer rows beside the one of its class, the better the split, so the
+    # left side holds as few as min_samples_leaf allows.
+    line = numpy.arange(rows)
+    leaf = DecisionTreeClassifier(
+        min_samples_leaf=request["min_samples_leaf"], max_depth=1
+    ).fit(line.reshape(-1, 1), line == 0)
     return {
         "max_features_": int(model.max_features_),
-        "min_samples_leaf": math.ceil(request["min_samples_leaf"] * rows),
+        "min_samples_leaf": int(leaf.tree_.n_node_samples[1]),
     }
 
 

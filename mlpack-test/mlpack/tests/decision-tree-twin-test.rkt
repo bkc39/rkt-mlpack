@@ -45,11 +45,12 @@
                                                                ("line" "none" (3 20) "entropy")
                                                                ("wide" "none" (#f 5) "gini")
                                                                ("wide" "none" (#f 5) "entropy"))))
+    (match-define (list depth leaf) shape)
     (tree-request data
                   (if (equal? criterion "squared_error") "regress" "classify")
                   criterion
-                  #:max-depth (car shape)
-                  #:leaf (cadr shape)
+                  #:max-depth depth
+                  #:leaf leaf
                   #:weights weights)))
 
 (define (rows-and-labels request)
@@ -57,25 +58,29 @@
 
 (define (fit-ours request data)
   (match-define (hash* ['X X] ['y y] ['weights weights]) data)
+  (match-define (hash* ['task task]
+                       ['criterion criterion]
+                       ['max_depth depth]
+                       ['min_samples_leaf leaf])
+    request)
   (define matrix (list*->host-matrix X))
   (define sample-weight (and (list? weights) (list->host-vector weights #:dtype 'float64)))
-  (define depth (and (number? (hash-ref request 'max_depth)) (hash-ref request 'max_depth)))
-  (define leaf (hash-ref request 'min_samples_leaf))
-  (if (equal? (hash-ref request 'task) "classify")
+  (if (equal? task "classify")
       (decision-tree-classifier-fit matrix
                                     y
-                                    #:criterion (string->symbol (hash-ref request 'criterion))
-                                    #:max-depth depth
+                                    #:criterion (string->symbol criterion)
+                                    #:max-depth (and (number? depth) depth)
                                     #:min-samples-leaf leaf
                                     #:sample-weight sample-weight)
       (decision-tree-regressor-fit matrix
                                    (list->host-vector y #:dtype 'float64)
-                                   #:max-depth depth
+                                   #:max-depth (and (number? depth) depth)
                                    #:min-samples-leaf leaf
                                    #:sample-weight sample-weight)))
 
 (define (check-within-root ours theirs)
-  (check-close ours theirs (* 1e-12 (max 1.0 (abs (car theirs))))))
+  (match-define (cons root _) theirs)
+  (check-close ours theirs (* 1e-12 (max 1.0 (abs root)))))
 
 (test-twin "where no two splits tie, the trees are scikit-learn's"
   (check-twin
@@ -116,12 +121,11 @@
    (list (tree-request "alternating" "classify" "gini") (tree-request "digits" "classify" "gini"))
    (lambda (request theirs)
      (define data (rows-and-labels request))
+     (match-define (hash* ['X X] ['y y] ['queries queries]) data)
      (define fitted (fit-ours request data))
-     (define X (list*->host-matrix (hash-ref data 'X)))
-     (check-equal? (decision-tree-classifier-predict fitted X) (hash-ref data 'y))
-     (check-equal? (hash-ref theirs 'train_predict) (hash-ref data 'y))
-     (define found
-       (decision-tree-classifier-predict fitted (list*->host-matrix (hash-ref data 'queries))))
+     (check-equal? (decision-tree-classifier-predict fitted (list*->host-matrix X)) y)
+     (check-equal? (hash-ref theirs 'train_predict) y)
+     (define found (decision-tree-classifier-predict fitted (list*->host-matrix queries)))
      (cond
        [(equal? (hash-ref request 'data) "alternating")
         (check-equal? (hash-ref (classifier-arrays fitted) 'feature) (hash-ref theirs 'feature))

@@ -1,11 +1,10 @@
 #lang racket/base
 
-(require (only-in mlpack/core/private/array host-matrix-cols host-matrix-ref host-matrix-rows)
+(require (only-in mlpack/core/private/array host-matrix-cols host-matrix-rows)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes labels-codes)
+         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codes shares->labels)
          (only-in mlpack/core/private/scalars check-matrix check-result)
-         (only-in racket/list argmax range)
          (only-in "averages.rkt" fit-averages neighbor-averages))
 
 (provide kneighbors-classifier-fit
@@ -48,7 +47,4 @@
 
 (define/who (kneighbors-classifier-predict who result [X #f])
   (define votes (proportions who result X))
-  (define places (range (host-matrix-cols votes)))
-  (decode-labels (kneighbors-classifier-result-labels result)
-                 (for/list ([row (in-range (host-matrix-rows votes))])
-                   (argmax (lambda (place) (host-matrix-ref votes row place)) places))))
+  (shares->labels (kneighbors-classifier-result-labels result) votes))

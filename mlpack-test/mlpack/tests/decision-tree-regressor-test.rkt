@@ -2,15 +2,19 @@
 
 (require mlpack/core
          mlpack/tree
+         (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
+         (only-in mlpack/tree/private/flat-tree tree-values)
          (only-in racket/flonum fl* fl+ fl/)
          (only-in racket/list make-list range)
+         (only-in racket/match match match-define)
          (only-in racket/math pi)
          rackunit
          (only-in "private/laws.rkt" check-refusals check-threads-agree noise)
          (only-in "private/tree-oracle.rkt"
-                  best-split-gain
-                  chosen-split-gain
-                  inner-nodes
+                  check-greedy
+                  kept
+                  leaves
+                  node-field
                   node-rows
                   regressor-arrays
                   variance-impurity))
@@ -35,7 +39,8 @@
 (define rows (host-matrix->list* small))
 (define targets
   (for/list ([row (in-list rows)])
-    (+ (* 3 (car row)) (sin (* 9 (cadr row))) (* 0.1 (caddr row)))))
+    (match-define (list a b c) row)
+    (+ (* 3 a) (sin (* 9 b)) (* 0.1 c))))
 
 (test-case "predictions are a float64 host-vector, and a full tree predicts distinct rows back"
   (define fitted (decision-tree-regressor-fit small (list->host-vector targets)))
@@ -51,19 +56,30 @@
       (* 0.5 (add1 (modulo (* 5 i) 7)))))
   (define arrays (grown small targets #:min-samples-leaf 9 #:sample-weight weights))
   (define reached (node-rows arrays rows))
-  (for ([leaf (in-range (length (hash-ref arrays 'left)))]
-        #:when (= -1 (list-ref (hash-ref arrays 'left) leaf)))
+  (for ([leaf (in-list (leaves arrays))])
     (define-values (weighted total)
       (for/fold ([weighted 0.0]
                  [total 0.0])
                 ([i (in-list (vector-ref reached leaf))])
         (values (fl+ weighted (fl* (list-ref weights i) (list-ref targets i)))
                 (fl+ total (list-ref weights i)))))
-    (check-equal? (list-ref (hash-ref arrays 'value) leaf) (list (fl/ weighted total)))))
+    (check-equal? (node-field arrays 'value leaf) (list (fl/ weighted total)))))
 
-(test-case "a node is a leaf where its variance is at most machine epsilon"
+(test-case "a node is a leaf where its targets are equal or their variance is at most machine epsilon"
   (define four (list*->host-matrix '((0) (1) (2) (3))))
   (check-equal? (length (hash-ref (grown four '(7 7 7 7)) 'left)) 1)
+  (define far 123456789.123)
+  (check-equal? (length (hash-ref (grown small (make-list 300 far)) 'left)) 1)
+  (define X (noise 2000 2))
+  (define stepped
+    (grown X
+           (for/list ([row (in-list (host-matrix->list* X))])
+             (match row
+               [(list a _)
+                #:when (>= a 0.5)
+                (+ far 1)]
+               [_ far]))))
+  (check-equal? (length (leaves stepped)) 2)
   (check-equal? (length (hash-ref (grown four '(0 1e-9 0 1e-9)) 'left)) 1)
   (define xor (list*->host-matrix '((0 0) (0 1) (1 0) (1 1))))
   (check-equal? (decision-tree-regressor-result-n-leaves
@@ -88,49 +104,83 @@
 (test-case "targets far from 0 split as those near it"
   (define noisy
     (for/list ([row (in-list rows)])
-      (* (sqrt (* -2 (log (car row)))) (cos (* 2 pi (cadr row))))))
+      (match-define (list a b _) row)
+      (* (sqrt (* -2 (log a))) (cos (* 2 pi b)))))
   (define near (predictions small noisy small #:max-depth 6))
   (define far (predictions small (map (lambda (y) (+ 1e6 y)) noisy) small #:max-depth 6))
   (for ([a (in-list near)]
         [b (in-list far)])
-    (check-within (- b 1e6) a 1e-6)))
+    (check-within (- b 1e6) a 1e-6))
+  (define arrays (grown small noisy #:max-depth 5))
+  (define shifted (grown small (map (lambda (y) (+ 1e8 y)) noisy) #:max-depth 5))
+  (check-equal? (hash-ref shifted 'feature) (hash-ref arrays 'feature))
+  (for ([a (in-list (hash-ref arrays 'impurity))]
+        [b (in-list (hash-ref shifted 'impurity))])
+    (check-within b a 1e-6)))
 
 (test-case "each split is the best of every column and place"
   (define X (noise 60 3))
-  (define exact-rows (map (lambda (row) (map inexact->exact row)) (host-matrix->list* X)))
   (define y
     (for/list ([i (in-range 60)])
-      (exact->inexact (modulo (* i i) 11))))
-  (define arrays (grown X y))
-  (define reached (node-rows arrays exact-rows))
-  (for ([node (in-list (inner-nodes arrays))])
-    (define here (vector-ref reached node))
-    (define node-rows*
-      (for/list ([i (in-list here)])
-        (list-ref exact-rows i)))
-    (define pairs
-      (for/list ([i (in-list here)])
-        (cons (inexact->exact (list-ref y i)) 1)))
-    (define best (best-split-gain variance-impurity node-rows* pairs 1))
-    (check-true (>= (chosen-split-gain variance-impurity arrays node node-rows* pairs)
-                    (- best (* 1e-12 (abs best))))
-                (format "node ~a" node))))
+      (modulo (* i i) 11)))
+  (check-greedy (grown X (map exact->inexact y)) X y variance-impurity))
 
 (test-case "weights act as copies of rows, and a weight of 0 as no row"
-  (define arrays (grown small targets #:max-depth 6))
-  (check-equal? (grown small targets #:max-depth 6 #:sample-weight (make-list 300 1.0)) arrays)
-  (check-equal?
-   (grown small targets #:max-depth 6 #:sample-weight (make-list 300 4.0))
-   (hash-update arrays 'weighted-n-node-samples (lambda (ws) (map (lambda (w) (* 4 w)) ws))))
-  (define kept (remove 17 (range 300)))
+  (for ([leaf (in-list '(1 5))])
+    (define arrays (grown small targets #:max-depth 6 #:min-samples-leaf leaf))
+    (for ([scale (in-list (list 1.0 4.0 (expt 2.0 -40)))])
+      (check-equal?
+       (grown small
+              targets
+              #:max-depth 6
+              #:min-samples-leaf leaf
+              #:sample-weight (make-list 300 scale))
+       (hash-update arrays 'weighted-n-node-samples (lambda (ws) (map (lambda (w) (* scale w)) ws)))
+       (format "scale ~a, min-samples-leaf ~a" scale leaf))))
+  (define (dropped? i)
+    (= i 17))
   (check-equal? (grown small
                        targets
                        #:max-depth 6
                        #:sample-weight (for/list ([i (in-range 300)])
-                                         (if (= i 17) 0.0 1.0)))
-                (grown (list*->host-matrix (map (lambda (i) (list-ref rows i)) kept))
-                       (map (lambda (i) (list-ref targets i)) kept)
+                                         (if (dropped? i) 0.0 1.0)))
+                (grown (list*->host-matrix (kept rows (lambda (i) (not (dropped? i)))))
+                       (kept targets (lambda (i) (not (dropped? i))))
                        #:max-depth 6)))
+
+(define chain-rows 4000)
+(define chain
+  (decision-tree-regressor-fit (list*->host-matrix (for/list ([i (in-range chain-rows)])
+                                                     (list (- i))))
+                               (list->host-vector (for/list ([i (in-range chain-rows)])
+                                                    (exact->inexact (modulo i 2))))))
+
+(test-case "a chain as deep as its rows grows"
+  (check-equal? (decision-tree-regressor-result-depth chain) (sub1 chain-rows))
+  (check-equal? (decision-tree-regressor-result-n-leaves chain) chain-rows)
+  (check-equal? (host-vector->list (decision-tree-regressor-predict
+                                    chain
+                                    (list*->host-matrix '((0) (-1) (-2000) (-3999)))))
+                '(0.0 1.0 0.0 1.0)))
+
+(test-case "a prediction keeps its tree while it runs"
+  (define tree (make-weak-box (decision-tree-regressor-result-tree chain)))
+  (set! chain #f)
+  (define emptied #f)
+  (define watcher
+    (thread (lambda ()
+              (let loop ()
+                (collect-garbage 'major)
+                (if (weak-box-value tree)
+                    (loop)
+                    (set! emptied (current-inexact-monotonic-milliseconds)))))))
+  (define found
+    (parameterize ([current-thread-count 1])
+      (tree-values 'test (weak-box-value tree) (list*->host-matrix (make-list 40000 '(-2000))))))
+  (define returned (current-inexact-monotonic-milliseconds))
+  (thread-wait watcher)
+  (check-true (>= emptied (- returned 20)) (format "collected ~a ms early" (- returned emptied)))
+  (check-equal? (host-matrix->list* found) (make-list 40000 '(0.0))))
 
 (test-case "fits and predictions agree on any number of threads"
   (define X (noise 3000 4))

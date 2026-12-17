@@ -2,13 +2,26 @@
 
 #include <pthread.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <exception>
 #include <new>
 
+#include "mlpackrkt.h"
 #include "threads.hpp"
 
 namespace mlpackrkt {
+
+constexpr size_t kMebibyte = size_t{1} << 20;
+
+// Enough stack for mlpack to grow and destroy a tree of `levels`, each about
+// 1.5 KiB.
+inline size_t stack_for(const mlpackrkt_tree_options& options, size_t rows) {
+  size_t levels = rows / static_cast<size_t>(options.min_samples_leaf);
+  if (options.max_depth > 0)
+    levels = std::min(levels, static_cast<size_t>(options.max_depth));
+  return std::clamp(kMebibyte + 4096 * levels, 8 * kMebibyte, 1024 * kMebibyte);
+}
 
 // Runs body on a thread of its own with a stack of `bytes`, rounded up to a
 // mebibyte, and throws what it threw. mlpack grows and destroys a tree by
@@ -30,7 +43,6 @@ void on_stack(size_t bytes, Body&& body) {
     }
     return nullptr;
   };
-  constexpr size_t kMebibyte = size_t{1} << 20;
   pthread_attr_t attributes;
   pthread_t thread;
   const bool started =

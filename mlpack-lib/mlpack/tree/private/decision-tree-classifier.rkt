@@ -1,23 +1,13 @@
 #lang racket/base
 
 (require (only-in ffi/unsafe _fun _int _pointer)
-         (only-in mlpack/core/private/array
-                  host-matrix-cols
-                  host-matrix-ref
-                  host-matrix-rows
-                  list->host-vector)
+         (only-in mlpack/core/private/array host-matrix-rows list->host-vector)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes labels-codes)
+         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codes shares->labels)
          (only-in mlpack/core/private/native define-native)
-         (only-in mlpack/core/private/scalars check-matrix check-result choice-code)
-         (only-in racket/list argmax range)
-         (only-in "flat-tree.rkt"
-                  flat-tree-n-features
-                  grow-tree
-                  tree-depth
-                  tree-n-leaves
-                  tree-values))
+         (only-in mlpack/core/private/scalars check-matrix choice-code)
+         (only-in "flat-tree.rkt" define-tree-accessors grow-tree tree-values))
 
 (provide decision-tree-classifier-fit
          decision-tree-classifier-params
@@ -59,36 +49,27 @@
                                               (list->host-vector (vector->list (labels-codes labels))
                                                                  #:dtype 'int64)
                                               sample-weight
-                                              (length (labels-classes labels))
-                                              code
+                                              #:width (length (labels-classes labels))
+                                              #:criterion code
                                               #:max-depth max-depth
                                               #:min-samples-leaf min-samples-leaf
                                               #:max-features max-features
                                               #:random-state random-state)
                                    labels))
 
-(define (fitted-tree who result)
-  (check-result who 'decision-tree-classifier-result decision-tree-classifier-result? result)
-  (decision-tree-classifier-result-tree result))
+(define-tree-accessors decision-tree-classifier-result
+                       #:fitted fitted-tree
+                       #:n-features-in decision-tree-classifier-result-n-features-in
+                       #:depth decision-tree-classifier-result-depth
+                       #:n-leaves decision-tree-classifier-result-n-leaves)
 
 (define/who (decision-tree-classifier-result-classes who result)
   (fitted-tree who result)
   (labels-classes (decision-tree-classifier-result-labels result)))
-
-(define/who (decision-tree-classifier-result-n-features-in who result)
-  (flat-tree-n-features (fitted-tree who result)))
-
-(define/who (decision-tree-classifier-result-depth who result) (tree-depth (fitted-tree who result)))
-
-(define/who (decision-tree-classifier-result-n-leaves who result)
-  (tree-n-leaves (fitted-tree who result)))
 
 (define/who (decision-tree-classifier-predict-proba who result X)
   (tree-values who (fitted-tree who result) X))
 
 (define/who (decision-tree-classifier-predict who result X)
   (define shares (tree-values who (fitted-tree who result) X))
-  (define places (range (host-matrix-cols shares)))
-  (decode-labels (decision-tree-classifier-result-labels result)
-                 (for/list ([row (in-range (host-matrix-rows shares))])
-                   (argmax (lambda (place) (host-matrix-ref shares row place)) places))))
+  (shares->labels (decision-tree-classifier-result-labels result) shares))

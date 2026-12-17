@@ -5,16 +5,19 @@
          (only-in mlpack/tree/private/flat-tree resolve-max-features resolve-min-samples-leaf)
          (only-in racket/flonum fl+ fl/)
          (only-in racket/function negate)
-         (only-in racket/list argmax first make-list range remove-duplicates shuffle split-at)
+         (only-in racket/list argmax make-list range remove-duplicates shuffle split-at)
+         (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-refusals check-threads-agree noise)
          (only-in "private/tree-oracle.rkt"
-                  best-split-gain
-                  chosen-split-gain
+                  check-greedy
                   classifier-arrays
                   entropy-impurity
                   gini-impurity
                   inner-nodes
+                  kept
+                  leaves
+                  node-field
                   node-rows))
 
 (define (grown X
@@ -36,12 +39,6 @@
 
 (define (rows-of X)
   (host-matrix->list* X))
-
-(define (kept xs keep?)
-  (for/list ([x (in-list xs)]
-             [i (in-naturals)]
-             #:when (keep? i))
-    x))
 
 (define (map-rows f X)
   (list*->host-matrix (map f (rows-of X))))
@@ -95,11 +92,10 @@
   (check-equal? found '("z" "b"))
   (check-true (andmap immutable? found)))
 
-(define (leaf-shares arrays X y weights)
+(define (check-leaf-shares arrays X y weights)
   (define reached (node-rows arrays (rows-of X)))
   (define classes (sort (remove-duplicates y) <))
-  (for/list ([leaf (in-list (range (length (hash-ref arrays 'left))))]
-             #:when (= -1 (list-ref (hash-ref arrays 'left) leaf)))
+  (for ([leaf (in-list (leaves arrays))])
     (define rows (vector-ref reached leaf))
     (define (fold-weights keep?)
       (for/fold ([sum 0.0])
@@ -107,20 +103,22 @@
                  #:when (keep? row))
         (fl+ sum (list-ref weights row))))
     (define total (fold-weights (lambda (_) #t)))
-    (cons leaf
-          (for/list ([class (in-list classes)])
-            (fl/ (fold-weights (lambda (row) (equal? (list-ref y row) class))) total)))))
+    (check-equal? (node-field arrays 'value leaf)
+                  (for/list ([class (in-list classes)])
+                    (fl/ (fold-weights (lambda (row) (equal? (list-ref y row) class))) total)))))
 
-(test-case "a leaf's shares are those of the weight of its fitted rows in each class"
-  (define ones (make-list 300 1.0))
-  (define weights
+(test-case "a leaf's shares are those of the weight of its fitted rows in each class, added in row order"
+  (define (weights unit)
     (for/list ([i (in-range 300)])
-      (* 0.25 (add1 (modulo (* 7 i) 9)))))
-  (for ([w (in-list (list ones weights))]
-        [given (in-list (list #f (list->host-vector weights)))])
-    (define arrays (grown small small-labels #:min-samples-leaf 7 #:sample-weight given))
-    (for ([shares (in-list (leaf-shares arrays small small-labels w))])
-      (check-equal? (list-ref (hash-ref arrays 'value) (car shares)) (cdr shares))))
+      (* unit (add1 (modulo (* 7 i) 9)))))
+  (check-leaf-shares (grown small small-labels #:min-samples-leaf 7)
+                     small
+                     small-labels
+                     (make-list 300 1.0))
+  (for ([w (in-list (list (make-list 300 1.0) (weights 0.25) (weights 0.1) (weights (/ 1.0 3))))])
+    (define arrays
+      (grown small small-labels #:min-samples-leaf 7 #:sample-weight (list->host-vector w)))
+    (check-leaf-shares arrays small small-labels w))
   (define fitted (decision-tree-classifier-fit small small-labels #:max-depth 3))
   (for ([row (in-list (rows-of (decision-tree-classifier-predict-proba fitted
                                                                        (noise 50 4 #:seed 3))))])
@@ -144,10 +142,9 @@
     (define fitted
       (decision-tree-classifier-fit small small-labels #:min-samples-leaf m #:max-depth depth))
     (define arrays (classifier-arrays fitted))
-    (define left (hash-ref arrays 'left))
-    (define nodes (length left))
+    (define nodes (length (hash-ref arrays 'left)))
     (define (at key i)
-      (list-ref (hash-ref arrays key) i))
+      (node-field arrays key i))
     (check-equal? (decision-tree-classifier-result-n-leaves fitted) (/ (add1 nodes) 2))
     (check-equal? (hash-ref arrays 'starts) (list 0 nodes))
     (define depths (make-vector nodes 0))
@@ -177,8 +174,8 @@
   (define rows (rows-of X))
   (define reached (node-rows arrays rows))
   (for ([node (in-list (inner-nodes arrays))])
-    (define column (list-ref (hash-ref arrays 'feature) node))
-    (define t (list-ref (hash-ref arrays 'threshold) node))
+    (define column (node-field arrays 'feature node))
+    (define t (node-field arrays 'threshold node))
     (define values
       (for/list ([row (in-list (vector-ref reached node))])
         (list-ref (list-ref rows row) column)))
@@ -188,26 +185,11 @@
     (check-equal? t (if (= halfway b) a halfway))
     (check-true (and (<= a t) (< t b)))))
 
-(define (check-greedy criterion impurity labels)
-  (define X (noise 60 3))
-  (define rows (map (lambda (row) (map inexact->exact row)) (rows-of X)))
-  (define arrays (grown X labels #:criterion criterion))
-  (define reached (node-rows arrays rows))
-  (for ([node (in-list (inner-nodes arrays))])
-    (define here (vector-ref reached node))
-    (define node-rows*
-      (for/list ([i (in-list here)])
-        (list-ref rows i)))
-    (define pairs
-      (for/list ([i (in-list here)])
-        (cons (list-ref labels i) 1)))
-    (define best (best-split-gain impurity node-rows* pairs 1))
-    (define chosen (chosen-split-gain impurity arrays node node-rows* pairs))
-    (check-true (>= chosen (- best (* 1e-12 (abs best)))) (format "node ~a" node))))
-
 (test-case "each split is the best of every column and place"
-  (check-greedy 'gini gini-impurity (squares-mod 60 3))
-  (check-greedy 'entropy entropy-impurity (squares-mod 60 3)))
+  (define X (noise 60 3))
+  (define y (squares-mod 60 3))
+  (check-greedy (grown X y #:criterion 'gini) X y gini-impurity)
+  (check-greedy (grown X y #:criterion 'entropy) X y entropy-impurity))
 
 (test-case "of equally good columns, the first wins"
   (define arrays (grown small small-labels))
@@ -235,7 +217,10 @@
                 arrays)
   (for ([k (in-list '(-3 5))])
     (define scaled
-      (grown (map-rows (lambda (row) (cons (* (expt 2.0 k) (car row)) (cdr row))) small)
+      (grown (map-rows (lambda (row)
+                         (match-define (cons x others) row)
+                         (cons (* (expt 2.0 k) x) others))
+                       small)
              small-labels))
     (check-equal? (hash-ref scaled 'threshold)
                   (for/list ([t (in-list (hash-ref arrays 'threshold))]
@@ -250,9 +235,11 @@
   (define (weighted ws)
     (grown small small-labels #:max-depth 6 #:sample-weight (list->host-vector ws)))
   (check-equal? (weighted (make-list 300 1.0)) arrays)
-  (check-equal?
-   (weighted (make-list 300 4.0))
-   (hash-update arrays 'weighted-n-node-samples (lambda (ws) (map (lambda (w) (* 4 w)) ws))))
+  (for ([scale (in-list (list 4.0 (expt 2.0 520) (expt 2.0 -560)))])
+    (check-equal?
+     (weighted (make-list 300 scale))
+     (hash-update arrays 'weighted-n-node-samples (lambda (ws) (map (lambda (w) (* scale w)) ws)))
+     (format "scale ~a" scale)))
   (define (dropped? i)
     (= 3 (modulo i 7)))
   (check-equal? (weighted (for/list ([i (in-range 300)])
@@ -293,12 +280,12 @@
     (check-equal? (grown small small-labels #:random-state seed) all-columns))
   (check-equal? (grown six six-labels #:max-features 2 #:random-state 5)
                 (grown six six-labels #:max-features 2 #:random-state 5))
-  (check-true
-   (>= (length (remove-duplicates
-                (for/list ([seed (in-range 20)])
-                  (first (hash-ref (grown six six-labels #:max-features 1 #:random-state seed)
-                                   'feature)))))
-       2))
+  (check-true (>= (length (remove-duplicates
+                           (for/list ([seed (in-range 20)])
+                             (node-field (grown six six-labels #:max-features 1 #:random-state seed)
+                                         'feature
+                                         0))))
+                  2))
   (define golden (grown six six-labels #:max-features 2 #:random-state 7))
   (check-equal? (hash-ref golden 'feature)
                 '(2 5 1 2 -2 4 -2 -2 -2 0 0 5 3 2 1 -2 -2 -2 -2 5 -2 -2 -2 -2 -2))

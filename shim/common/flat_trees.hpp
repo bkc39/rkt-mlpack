@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <mlpack/core.hpp>
@@ -103,16 +102,6 @@ arma::mat tally(mlpackrkt_trees& set, const arma::mat& points,
     sums.col(node) = sums.col(left) + sums.col(right);
   }
   return sums;
-}
-
-// Enough stack for mlpack to grow and destroy a tree of `levels`, each about
-// 1.5 KiB.
-inline size_t stack_for(const mlpackrkt_tree_options& options, size_t rows) {
-  size_t levels = rows / static_cast<size_t>(options.min_samples_leaf);
-  if (options.max_depth > 0)
-    levels = std::min(levels, static_cast<size_t>(options.max_depth));
-  constexpr size_t kMebibyte = size_t{1} << 20;
-  return std::clamp(kMebibyte + 4096 * levels, 8 * kMebibyte, 1024 * kMebibyte);
 }
 
 }  // namespace mlpackrkt

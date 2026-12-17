@@ -1,16 +1,21 @@
 #lang racket/base
 
-(require (only-in mlpack/tree/private/decision-tree-classifier decision-tree-classifier-result-tree)
+(require (only-in mlpack/core host-matrix->list*)
+         (only-in mlpack/tree/private/decision-tree-classifier decision-tree-classifier-result-tree)
          (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
          (only-in mlpack/tree/private/flat-tree flat-tree->hash)
-         (only-in racket/list remove-duplicates))
+         (only-in racket/list remove-duplicates)
+         (only-in racket/match match-define)
+         (only-in rackunit check-true))
 
-(provide best-split-gain
+(provide check-greedy
          classifier-arrays
-         chosen-split-gain
          entropy-impurity
          gini-impurity
          inner-nodes
+         kept
+         leaves
+         node-field
          node-rows
          regressor-arrays
          variance-impurity)
@@ -21,35 +26,48 @@
 (define (regressor-arrays result)
   (flat-tree->hash (decision-tree-regressor-result-tree result)))
 
-(define (inner-nodes arrays)
+(define (node-field arrays key node)
+  (list-ref (hash-ref arrays key) node))
+
+(define (nodes-where arrays leaf?)
   (for/list ([l (in-list (hash-ref arrays 'left))]
              [i (in-naturals)]
-             #:unless (= l -1))
+             #:when (eq? leaf? (= l -1)))
     i))
 
-(define (next-node arrays node row)
-  (if (<= (list-ref row (list-ref (hash-ref arrays 'feature) node))
-          (list-ref (hash-ref arrays 'threshold) node))
-      (list-ref (hash-ref arrays 'left) node)
-      (list-ref (hash-ref arrays 'right) node)))
+(define (inner-nodes arrays)
+  (nodes-where arrays #f))
 
-;; For each node, the indices of the rows, lists, that reach it, in order.
+(define (leaves arrays)
+  (nodes-where arrays #t))
+
+(define (kept xs keep?)
+  (for/list ([x (in-list xs)]
+             [i (in-naturals)]
+             #:when (keep? i))
+    x))
+
+(define (next-node arrays node row)
+  (if (<= (list-ref row (node-field arrays 'feature node)) (node-field arrays 'threshold node))
+      (node-field arrays 'left node)
+      (node-field arrays 'right node)))
+
 (define (node-rows arrays rows)
-  (define left (list->vector (hash-ref arrays 'left)))
-  (define reached (make-vector (vector-length left) '()))
+  (define reached (make-vector (length (hash-ref arrays 'left)) '()))
   (for ([row (in-list rows)]
         [i (in-naturals)])
     (let walk ([node 0])
       (vector-set! reached node (cons i (vector-ref reached node)))
-      (unless (= (vector-ref left node) -1)
+      (unless (= (node-field arrays 'left node) -1)
         (walk (next-node arrays node row)))))
   (for/vector ([found (in-vector reached)])
     (reverse found)))
 
-;; Impurities of (target . weight) pairs, exact where the inputs are.
+;; Impurities of (target . weight) pairs, exact where the inputs are. Rows are lists.
 (define (class-weights pairs)
   (for/fold ([sums (hash)]) ([pair (in-list pairs)])
-    (hash-update sums (car pair) (lambda (w) (+ w (cdr pair))) 0)))
+    (match-define (cons class weight) pair)
+    (hash-update sums class (lambda (w) (+ w weight)) 0)))
 
 (define (total pairs)
   (for/sum ([pair (in-list pairs)]) (cdr pair)))
@@ -69,7 +87,6 @@
   (define mean (/ (for/sum ([pair (in-list pairs)]) (* (car pair) (cdr pair))) w))
   (/ (for/sum ([pair (in-list pairs)]) (* (cdr pair) (expt (- (car pair) mean) 2))) w))
 
-;; The decrease of the weighted impurity: W i(node) - W_l i(left) - W_r i(right).
 (define (split-gain impurity pairs left?)
   (define-values (left right)
     (for/fold ([left '()]
@@ -83,19 +100,29 @@
      (* (total left) (impurity left))
      (* (total right) (impurity right))))
 
-;; rows: lists of exact numbers. pairs: (target . weight) for each row.
-(define (best-split-gain impurity rows pairs min-leaf)
-  (define n (length rows))
+(define (best-split-gain impurity rows pairs)
   (for*/fold ([best -inf.0])
              ([column (in-range (length (car rows)))]
               [cut (in-list (remove-duplicates (map (lambda (row) (list-ref row column)) rows)))])
     (define left? (map (lambda (row) (<= (list-ref row column) cut)) rows))
-    (define on-left (for/sum ([l? (in-list left?)]) (if l? 1 0)))
-    (if (and (>= on-left min-leaf) (>= (- n on-left) min-leaf))
+    (if (and (memq #t left?) (memq #f left?))
         (max best (split-gain impurity pairs left?))
         best)))
 
 (define (chosen-split-gain impurity arrays node rows pairs)
-  (define column (list-ref (hash-ref arrays 'feature) node))
-  (define cut (inexact->exact (list-ref (hash-ref arrays 'threshold) node)))
+  (define column (node-field arrays 'feature node))
+  (define cut (inexact->exact (node-field arrays 'threshold node)))
   (split-gain impurity pairs (map (lambda (row) (<= (list-ref row column) cut)) rows)))
+
+;; For a tree grown with min-samples-leaf 1.
+(define (check-greedy arrays X targets impurity)
+  (define rows (map (lambda (row) (map inexact->exact row)) (host-matrix->list* X)))
+  (define reached (node-rows arrays rows))
+  (for ([node (in-list (inner-nodes arrays))])
+    (define here (vector-ref reached node))
+    (define node-rows* (map (lambda (i) (list-ref rows i)) here))
+    (define pairs (map (lambda (i) (cons (list-ref targets i) 1)) here))
+    (define best (best-split-gain impurity node-rows* pairs))
+    (check-true (>= (chosen-split-gain impurity arrays node node-rows* pairs)
+                    (- best (* 1e-12 (abs best))))
+                (format "node ~a" node))))

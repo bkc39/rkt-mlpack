@@ -1,10 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mlpack/core.hpp>
 #include <mlpack/methods/decision_tree.hpp>
-#include <type_traits>
 
 #include "best_split.hpp"
 #include "big_stack.hpp"
@@ -32,11 +32,14 @@ using regressor =
     mlpack::DecisionTreeRegressor<Fitness, best_split,
                                   mlpack::AllCategoricalSplit, column_draw>;
 
+// mlpack squares sums of weights and ignores a side of weight below 1e-9, so
+// the fit sees the weights scaled by a power of two to a mean near 1.
 struct fit {
   const mlpackrkt_tree_options& options;
   arma::mat points;  // the caller's rows, as mlpack's columns
   arma::rowvec weights;
   arma::uvec kept;  // the rows of weight above 0, which mlpack is given
+  int exponent = 0;
   std::unique_ptr<mlpackrkt_trees> set = std::make_unique<mlpackrkt_trees>();
 
   fit(const mlpackrkt_tree_options& options, const double* x,
@@ -45,10 +48,15 @@ struct fit {
         points(borrow_rows(x, static_cast<size_t>(options.rows),
                            static_cast<size_t>(options.cols))
                    .points),
-        weights(sample_weight ? arma::rowvec(sample_weight, points.n_cols)
-                              : arma::ones<arma::rowvec>(points.n_cols)),
-        kept(arma::find(weights > 0)) {
+        weights(arma::ones<arma::rowvec>(points.n_cols)) {
     require_finite(points, "X");
+    if (sample_weight) {
+      weights = arma::rowvec(sample_weight, points.n_cols);
+      require_finite(weights, "sample-weight");
+      exponent = std::ilogb(arma::mean(weights));
+      weights.transform([&](double w) { return std::ldexp(w, -exponent); });
+    }
+    kept = arma::find(weights > 0);
   }
 
   // mlpack's tree is built, copied out and destroyed on a stack of its own.
@@ -67,6 +75,8 @@ struct fit {
   }
 
   void finish(mlpackrkt_trees** grown, int64_t* n_nodes) {
+    for (double& weight : set->weighted_n_node_samples)
+      weight = std::ldexp(weight, exponent);
     *n_nodes = static_cast<int64_t>(set->feature.size());
     *grown = set.release();
   }
@@ -83,18 +93,10 @@ void classify(fit& fitting, const arma::Row<size_t>& codes, size_t k) {
                                });
   for (size_t node = 0; node < sums.n_cols; ++node) {
     const double total = set.weighted_n_node_samples[node];
-    double squares = 0;
-    double entropy = 0;
-    for (size_t c = 0; c < k; ++c) {
-      const double share = sums(c, node) / total;
-      set.value.push_back(share);
-      squares += sums(c, node) * sums(c, node);
-      if (share > 0)
-        entropy -= share * std::log2(share);
-    }
-    set.impurity.push_back(std::is_same_v<Fitness, mlpack::GiniGain>
-                               ? 1 - squares / (total * total)
-                               : entropy);
+    for (size_t c = 0; c < k; ++c)
+      set.value.push_back(sums(c, node) / total);
+    set.impurity.push_back(std::max(0.0, -Fitness::template EvaluatePtr<true>(
+                                             sums.colptr(node), k, total)));
   }
 }
 
@@ -134,17 +136,21 @@ int mlpackrkt_tree_regressor_fit(mlpackrkt_call* call,
     fitting.grow<regressor<mlpack::MSEGain>, mlpack::MSEGain>(targets);
     mlpackrkt_trees& set = *fitting.set;
     set.width = 1;
-    const arma::mat sums = tally(set, fitting.points, fitting.weights, 2,
+    const double root =
+        arma::accu(fitting.weights % targets) / arma::accu(fitting.weights);
+    const arma::mat sums = tally(set, fitting.points, fitting.weights, 3,
                                  [&](size_t row, double weight, double* node) {
+                                   const double centred = targets[row] - root;
                                    node[0] += weight * targets[row];
-                                   node[1] +=
-                                       weight * targets[row] * targets[row];
+                                   node[1] += weight * centred;
+                                   node[2] += weight * centred * centred;
                                  });
     for (size_t node = 0; node < sums.n_cols; ++node) {
       const double total = set.weighted_n_node_samples[node];
-      const double mean = sums(0, node) / total;
-      set.value.push_back(mean);
-      set.impurity.push_back(sums(1, node) / total - mean * mean);
+      const double shift = sums(1, node) / total;
+      set.value.push_back(sums(0, node) / total);
+      set.impurity.push_back(
+          std::max(0.0, sums(2, node) / total - shift * shift));
     }
     fitting.finish(grown, n_nodes);
   });

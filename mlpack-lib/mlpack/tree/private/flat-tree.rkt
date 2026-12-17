@@ -1,6 +1,9 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _int64 _pointer _void define-cstruct)
+(require (for-syntax racket/base
+                     (only-in racket/syntax format-id)
+                     syntax/parse/pre)
+         (only-in ffi/unsafe _fun _int _int64 _pointer _void define-cstruct void/reference-sink)
          (only-in mlpack/core/private/array
                   blank-matrix
                   blank-vector
@@ -10,9 +13,11 @@
                   host-matrix-rows
                   host-vector->float64
                   host-vector->list
+                  host-vector-length
                   host-vector-memory
                   host-vector-ref
                   vector->column)
+         (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model fit-native-model native-model-pointer)
@@ -20,19 +25,18 @@
                   check-count
                   check-finite-matrix
                   check-length
+                  check-result
                   check-width)
          (only-in racket/flonum ->fl fl* fl+)
-         (only-in racket/list count)
          (only-in racket/match match-define)
-         (only-in racket/math exact-ceiling exact-floor))
+         (only-in racket/math exact-ceiling exact-floor)
+         (only-in syntax/parse/define define-syntax-parse-rule))
 
-(provide flat-tree->hash
-         flat-tree-n-features
+(provide define-tree-accessors
+         flat-tree->hash
          grow-tree
          resolve-max-features
          resolve-min-samples-leaf
-         tree-depth
-         tree-n-leaves
          tree-values)
 
 ;; The nodes in pre-order, as in mlpackrkt_tree_arrays, and value is a matrix
@@ -41,10 +45,10 @@
         (n-features width
                     starts
                     feature
-                    threshold
                     left
                     right
                     n-node-samples
+                    threshold
                     weighted-n-node-samples
                     impurity
                     value))
@@ -128,15 +132,13 @@
     (raise-mlpack who "sample-weight: expected a finite sum of more than 0"))
   weight)
 
-;; Grows a tree with `fit`, mlpackrkt_tree_classifier_fit or its regressor's,
-;; and copies it out of mlpack.
 (define (grow-tree who
                    fit
                    X
                    y
                    sample-weight
-                   width
-                   criterion
+                   #:width width
+                   #:criterion [criterion 0]
                    #:max-depth max-depth
                    #:min-samples-leaf min-samples-leaf
                    #:max-features max-features
@@ -180,24 +182,27 @@
                width
                (blank-vector 2 'int64)
                (int64s)
+               (int64s)
+               (int64s)
+               (int64s)
                (float64s)
-               (int64s)
-               (int64s)
-               (int64s)
                (float64s)
                (float64s)
                (blank-matrix nodes width)))
   (define arrays (flat-tree->arrays tree))
-  (call-native who (lambda (call) (mlpackrkt-trees-copy call (native-model-pointer grown) arrays)))
+  (call-native who
+               (lambda (call)
+                 (begin0 (mlpackrkt-trees-copy call (native-model-pointer grown) arrays)
+                   (void/reference-sink tree))))
   tree)
 
+;; The addresses in the struct do not keep the tree from being collected.
 (define (flat-tree->arrays tree)
-  (match-define (flat-tree _ _ starts feature threshold left right n weight impurity value) tree)
+  (match-define (flat-tree _ _ starts feature left right n threshold weight impurity value) tree)
   (apply make-arrays
          (append (map host-vector-memory (list starts feature left right n threshold weight impurity))
                  (list (host-matrix-memory value)))))
 
-;; A row per row of X: the value of the leaf it reaches.
 (define (tree-values who tree X)
   (check-width who 'X X (flat-tree-n-features tree))
   (define width (flat-tree-width tree))
@@ -205,35 +210,47 @@
   (define arrays (flat-tree->arrays tree))
   (call-native who
                (lambda (call)
-                 (mlpackrkt-trees-predict call
-                                          arrays
-                                          1
-                                          width
-                                          (host-matrix-memory X)
-                                          (host-matrix-rows X)
-                                          (host-matrix-cols X)
-                                          (host-matrix-memory out))))
+                 (begin0 (mlpackrkt-trees-predict call
+                                                  arrays
+                                                  1
+                                                  width
+                                                  (host-matrix-memory X)
+                                                  (host-matrix-rows X)
+                                                  (host-matrix-cols X)
+                                                  (host-matrix-memory out))
+                   (void/reference-sink tree))))
   out)
 
 (define (tree-n-leaves tree)
-  (count (lambda (l) (= l -1)) (host-vector->list (flat-tree-left tree))))
+  (quotient (add1 (host-vector-length (flat-tree-left tree))) 2))
 
-;; A child's index is above its parent's.
 (define (tree-depth tree)
-  (define left (list->vector (host-vector->list (flat-tree-left tree))))
-  (define right (list->vector (host-vector->list (flat-tree-right tree))))
-  (define depths (make-vector (vector-length left) 0))
-  (for ([l (in-vector left)]
-        [r (in-vector right)]
-        [d (in-vector depths)]
-        #:unless (= l -1))
-    (vector-set! depths l (add1 d))
-    (vector-set! depths r (add1 d)))
-  (for/fold ([deepest 0]) ([d (in-vector depths)])
-    (max deepest d)))
+  (define left (flat-tree-left tree))
+  (define right (flat-tree-right tree))
+  (let depth ([node 0])
+    (define l (host-vector-ref left node))
+    (if (= l -1)
+        0
+        (add1 (max (depth l) (depth (host-vector-ref right node)))))))
+
+;; For a model's result struct, whose tree field holds a flat-tree.
+(define-syntax-parse-rule (define-tree-accessors result:id
+                                                 #:fitted fitted:id
+                                                 #:n-features-in n-features-in:id
+                                                 #:depth depth:id
+                                                 #:n-leaves n-leaves:id)
+  #:with result? (format-id #'result "~a?" #'result)
+  #:with result-tree (format-id #'result "~a-tree" #'result)
+  (begin
+    (define (fitted who v)
+      (check-result who 'result result? v)
+      (result-tree v))
+    (define/who (n-features-in who v) (flat-tree-n-features (fitted who v)))
+    (define/who (depth who v) (tree-depth (fitted who v)))
+    (define/who (n-leaves who v) (tree-n-leaves (fitted who v)))))
 
 (define (flat-tree->hash tree)
-  (match-define (flat-tree _ _ starts feature threshold left right n w impurity value) tree)
+  (match-define (flat-tree _ _ starts feature left right n threshold w impurity value) tree)
   (hasheq 'starts (host-vector->list starts)
           'feature (host-vector->list feature)
           'threshold (host-vector->list threshold)
