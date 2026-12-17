@@ -6,7 +6,9 @@ nearest neighbours, density estimation, mixtures and hidden Markov models,
 naive Bayes, trees and ensembles, linear models, metric learning and
 recommenders.
 
-**Status:** early. It has k-means, DBSCAN, mean shift and single linkage:
+**Status:** early. It has k-means, DBSCAN, mean shift and single linkage; PCA,
+truncated SVD, NMF, kernel PCA and RADICAL; scalers; nearest neighbours, with a
+classifier and a regressor; and kernel density:
 
 ```racket
 (require mlpack)
@@ -19,6 +21,9 @@ recommenders.
 (kmeans-predict (kmeans-result-centroids fit) X)       ; the same for any rows
 
 (dbscan-result-labels (dbscan-fit X #:eps 3 #:min-samples 3))   ; -1 for noise
+
+(define model (kneighbors-classifier-fit X '(a a a a b b b b) #:n-neighbors 3))
+(kneighbors-classifier-predict model (list*->host-matrix '((1 1) (9 9))))   ; '(a b)
 ```
 
 [`plans/layout.md`](plans/layout.md) has the design and

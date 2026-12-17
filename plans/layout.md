@@ -112,6 +112,7 @@ Each is a rule for the shim, with a test.
 | `NeighborSearch`, `RangeSearch` and `KDE` run on one thread and write to themselves during a search | Give each block of rows mlpack's rules of its own, which only read the tree |
 | A kd-tree raises Chebyshev distances to the power `INT_MAX` in its boxes, and so misses near rows | Use a ball tree for that distance |
 | A search for the furthest rows ranks boxes by 1 over their distance: it returns no row at a distance of 0, and wrong ones below 5.6e-309 | Rank them by the negative distance |
+| `KDERules` takes the triangular kernel as (1 − distance) / bandwidth | Give the rules our own kernels, which also keep far rows' densities from rounding to 0 |
 | LSH takes the root of a distance for its default width, which found 0.4% of the digits' neighbours | Do not bind it (#41) |
 | DBSCAN marks core samples as noise when border samples they share leave their cluster with fewer than `min-samples`: 4 of 300 random sets | Label the clusters ourselves, after scikit-learn |
 | Range search holds every pair of neighbours in memory, and a searcher cannot be shared between threads | Search mlpack's kd-tree ourselves (`radius_search.hpp`) |
