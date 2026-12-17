@@ -4,6 +4,8 @@
          (only-in "array.rkt"
                   check-float64
                   host-matrix-cols
+                  host-matrix-ref
+                  host-matrix-rows
                   host-matrix?
                   host-vector-dtype
                   host-vector-length
@@ -13,6 +15,7 @@
 (provide check-columns
          check-count
          check-finite
+         check-finite-matrix
          check-float64-vector
          check-fraction
          check-length
@@ -67,6 +70,13 @@
   (unless (host-matrix? v)
     (raise-mlpack who "~a: expected a host-matrix, got ~e" key v))
   (check-float64 who (format "~a: " key) v))
+
+(define (check-finite-matrix who key m)
+  (for* ([row (in-range (host-matrix-rows m))]
+         [column (in-range (host-matrix-cols m))])
+    (define v (host-matrix-ref m row column))
+    (unless (< -inf.0 v +inf.0)
+      (raise-mlpack who "~a: expected finite values, got ~a at row ~a, column ~a" key v row column))))
 
 (define (check-columns who key m other-key other)
   (check-matrix who key m)

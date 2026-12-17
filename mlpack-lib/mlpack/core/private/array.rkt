@@ -10,6 +10,7 @@
 (provide blank-matrix
          blank-vector
          check-float64
+         column->vector
          copy-matrix
          float-of
          flvector->host-matrix
@@ -35,6 +36,7 @@
          matrix-left-columns
          matrix-prefix
          matrix-transpose
+         vector->column
          vector-prefix
          vector-slice)
 
@@ -115,6 +117,12 @@
                  i
                  (real->double-flonum (ptr-ref (host-vector-memory v) _int64 i))))
      converted]))
+
+(define (vector->column v)
+  (host-matrix (host-vector-length v) 1 (host-vector-dtype v) (host-vector-memory v)))
+
+(define (column->vector m)
+  (host-vector (host-matrix-rows m) (host-matrix-dtype m) (host-matrix-memory m)))
 
 (define (vector-slice v start n)
   (define slice (blank-vector n (host-vector-dtype v)))

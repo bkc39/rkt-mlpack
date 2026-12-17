@@ -246,6 +246,34 @@ A cut at any distance between them finds the crescents and the sample apart:
   (single-linkage-fit crescents #:distance-threshold 0.2)))
 ]
 
+@section[#:tag "nearest-samples"]{Classes of the nearest samples}
+
+A new wine is probably of the same cultivar as the wines most like it.
+@racket[kneighbors-classifier-fit] keeps the wines and their cultivars, and the
+five nearest vote on a new one:
+
+@examples[#:eval ev #:label #f
+(define by-neighbors (kneighbors-classifier-fit scaled-wines cultivars))
+(define scaled-new-wine (standard-scaler-transform scaler new-wine))
+(kneighbors-classifier-predict by-neighbors scaled-new-wine)
+(kneighbors-classifier-predict-proba by-neighbors scaled-new-wine)
+]
+
+Without a new wine, the others vote on each fitted one. The share of right answers
+helps to choose the number of neighbours, and shows again what scaling does:
+
+@examples[#:eval ev #:label #f
+(define (share-right X k)
+  (define fitted (kneighbors-classifier-fit X cultivars #:n-neighbors k))
+  (/ (count equal? (kneighbors-classifier-predict fitted) cultivars)
+     (length cultivars)
+     1.0))
+(for/list ([k (in-list '(1 5 45 120))])
+  (list k (share-right wines k) (share-right scaled-wines k)))
+]
+
+@racket[nearest-neighbors-fit] finds the neighbours themselves.
+
 @section[#:tag "sharing-parameters"]{Sharing parameters}
 
 @racket[kmeans-params] makes a set of parameters to give to several fits. A

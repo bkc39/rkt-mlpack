@@ -4,7 +4,8 @@
          (only-in "native.rkt" call-native))
 
 (provide fit-native-model
-         native-model-pointer)
+         native-model-pointer
+         search-tree-bytes)
 
 (struct native-model (cell))
 
@@ -27,3 +28,7 @@
                  (begin0 (fit call cell)
                    (void/reference-sink model))))
   model)
+
+;; The rows and their order, and a box per column for every seven rows or so.
+(define (search-tree-bytes rows cols)
+  (* 16 rows (+ cols 3)))
