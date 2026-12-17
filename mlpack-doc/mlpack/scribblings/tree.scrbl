@@ -40,13 +40,13 @@ the classes in bits. A node is split until it holds one class, is at
 that share of the rows, rounded up. A split that lowers nothing is still made, so a
 tree can learn that exactly one of two columns is 1.
 
-Each split tries @racket[max-features] columns: all, their square root or base-2
+Each node tries @racket[max-features] columns: all, their square root or base-2
 logarithm, a number of them (@racket[1] is one column), or a share (@racket[1.0] is
-all of them), rounded down but at least 1. @racket[random-state] draws them, and
-does nothing when all are tried. Of equally good splits, the same one is made every
-time. A threshold is halfway between the two values it separates. scikit-learn rounds
-@racket[X] to 32 bits first, so its thresholds can differ after about the seventh
-digit.
+all of them), rounded down but at least 1, and more until one of them varies in the
+node. @racket[random-state] draws the order in which it tries them. Of equally good
+splits the first tried wins, so the seed settles ties. A threshold is halfway
+between the two values it separates. scikit-learn rounds @racket[X] to 32 bits
+first, so its thresholds can differ after about the seventh digit.
 
 @racket[sample-weight] weighs each row in the criterion and in the shares at the
 leaves, but not in @racket[min-samples-leaf]. Its values are at least 0, with a sum

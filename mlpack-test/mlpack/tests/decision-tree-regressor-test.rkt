@@ -137,16 +137,16 @@
               #:sample-weight (make-list 300 scale))
        (hash-update arrays 'weighted-n-node-samples (lambda (ws) (map (lambda (w) (* scale w)) ws)))
        (format "scale ~a, min-samples-leaf ~a" scale leaf))))
-  (define (dropped? i)
-    (= i 17))
-  (check-equal? (grown small
-                       targets
-                       #:max-depth 6
-                       #:sample-weight (for/list ([i (in-range 300)])
-                                         (if (dropped? i) 0.0 1.0)))
-                (grown (list*->host-matrix (kept rows (lambda (i) (not (dropped? i)))))
-                       (kept targets (lambda (i) (not (dropped? i))))
-                       #:max-depth 6)))
+  (for ([dropped (in-range 0 300 7)])
+    (define (kept? i)
+      (not (= i dropped)))
+    (check-equal? (grown small
+                         targets
+                         #:max-depth 6
+                         #:sample-weight (for/list ([i (in-range 300)])
+                                           (if (kept? i) 1.0 0.0)))
+                  (grown (list*->host-matrix (kept rows kept?)) (kept targets kept?) #:max-depth 6)
+                  (format "row ~a" dropped))))
 
 (define chain-rows 4000)
 (define chain

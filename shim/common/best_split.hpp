@@ -4,7 +4,10 @@
 #include <cfloat>
 #include <cstddef>
 #include <mlpack/core.hpp>
+#include <numeric>
 #include <tuple>
+
+#include "column_draw.hpp"
 
 namespace mlpackrkt {
 
@@ -36,11 +39,14 @@ struct best_split {
                      AuxiliarySplitInfo& aux, Gain&& gain) {
     const size_t n = data.n_elem;
     const size_t m = std::max<size_t>(minimum, 1);
-    if ((!aux.found && -parent <= DBL_EPSILON) || m > n / 2)
+    if ((!aux.found && -parent <= DBL_EPSILON) || m > n / 2) {
+      this_tree.varied = true;  // a leaf, whatever the columns
       return DBL_MAX;
+    }
     const arma::rowvec column(data);
     if (column.min() == column.max())
       return DBL_MAX;
+    this_tree.varied = true;
     const arma::uvec order = arma::stable_sort_index(column);
     bool improved = false;
     gain.start(order, m);
@@ -109,8 +115,10 @@ struct best_split {
                               double, arma::vec& splitInfo,
                               AuxiliarySplitInfo& aux, Fitness& fitness) {
     static_assert(UseWeights);
-    if (responses.min() == responses.max())
+    if (responses.min() == responses.max()) {
+      this_tree.varied = true;
       return DBL_MAX;
+    }
     struct {
       const Responses& responses;
       const Weights& weights;
@@ -120,7 +128,9 @@ struct best_split {
 
       void start(const arma::uvec& order, size_t m) {
         const double mean =
-            arma::accu(weights % responses) / arma::accu(weights);
+            std::inner_product(weights.begin(), weights.end(),
+                               responses.begin(), 0.0) /
+            std::accumulate(weights.begin(), weights.end(), 0.0);
         y.set_size(order.n_elem);
         w.set_size(order.n_elem);
         for (size_t i = 0; i < order.n_elem; ++i) {

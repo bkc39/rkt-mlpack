@@ -9,6 +9,7 @@
          (only-in rackunit check-true))
 
 (provide check-greedy
+         check-no-ties
          classifier-arrays
          entropy-impurity
          gini-impurity
@@ -115,14 +116,39 @@
   (split-gain impurity pairs (map (lambda (row) (<= (list-ref row column) cut)) rows)))
 
 ;; For a tree grown with min-samples-leaf 1.
-(define (check-greedy arrays X targets impurity)
+(define (for-inner-nodes arrays X targets check)
   (define rows (map (lambda (row) (map inexact->exact row)) (host-matrix->list* X)))
   (define reached (node-rows arrays rows))
   (for ([node (in-list (inner-nodes arrays))])
     (define here (vector-ref reached node))
-    (define node-rows* (map (lambda (i) (list-ref rows i)) here))
-    (define pairs (map (lambda (i) (cons (list-ref targets i) 1)) here))
-    (define best (best-split-gain impurity node-rows* pairs))
-    (check-true (>= (chosen-split-gain impurity arrays node node-rows* pairs)
-                    (- best (* 1e-12 (abs best))))
-                (format "node ~a" node))))
+    (check node
+           (map (lambda (i) (list-ref rows i)) here)
+           (map (lambda (i) (cons (list-ref targets i) 1)) here))))
+
+(define (check-greedy arrays X targets impurity)
+  (for-inner-nodes arrays
+                   X
+                   targets
+                   (lambda (node rows pairs)
+                     (define best (best-split-gain impurity rows pairs))
+                     (check-true (>= (chosen-split-gain impurity arrays node rows pairs)
+                                     (- best (* 1e-12 (abs best))))
+                                 (format "node ~a" node)))))
+
+;; The best split of the column chosen at each node beats every other column's by more than rounding.
+(define (check-no-ties arrays X targets impurity)
+  (for-inner-nodes
+   arrays
+   X
+   targets
+   (lambda (node rows pairs)
+     (define column (node-field arrays 'feature node))
+     (define gains
+       (for/list ([j (in-range (length (car rows)))])
+         (best-split-gain impurity (map (lambda (row) (list (list-ref row j))) rows) pairs)))
+     (define chosen (list-ref gains column))
+     (check-true (for/and ([gain (in-list gains)]
+                           [j (in-naturals)]
+                           #:unless (= j column))
+                   (< gain (- chosen (* 1e-9 (abs chosen)))))
+                 (format "node ~a" node)))))

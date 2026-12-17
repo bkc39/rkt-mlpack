@@ -5,7 +5,7 @@
          (only-in mlpack/tree/private/flat-tree resolve-max-features resolve-min-samples-leaf)
          (only-in racket/flonum fl+ fl/)
          (only-in racket/function negate)
-         (only-in racket/list argmax make-list range remove-duplicates shuffle split-at)
+         (only-in racket/list argmax make-list range remove-duplicates shuffle)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-refusals check-threads-agree noise)
@@ -26,7 +26,6 @@
                #:max-depth [max-depth #f]
                #:min-samples-leaf [min-samples-leaf 1]
                #:max-features [max-features #f]
-               #:random-state [random-state 0]
                #:sample-weight [sample-weight #f])
   (classifier-arrays (decision-tree-classifier-fit X
                                                    y
@@ -34,7 +33,6 @@
                                                    #:max-depth max-depth
                                                    #:min-samples-leaf min-samples-leaf
                                                    #:max-features max-features
-                                                   #:random-state random-state
                                                    #:sample-weight sample-weight)))
 
 (define (rows-of X)
@@ -191,23 +189,6 @@
   (check-greedy (grown X y #:criterion 'gini) X y gini-impurity)
   (check-greedy (grown X y #:criterion 'entropy) X y entropy-impurity))
 
-(test-case "of equally good columns, the first wins"
-  (define arrays (grown small small-labels))
-  (define (with-copy X j at)
-    (map-rows (lambda (row)
-                (define-values (before after) (split-at row at))
-                (append before (list (list-ref row j)) after))
-              X))
-  (check-equal? (grown (with-copy small 2 4) small-labels) arrays)
-  (define inserted (grown (with-copy small 2 2) small-labels))
-  (check-equal? (hash-ref inserted 'feature)
-                (map (lambda (f)
-                       (if (> f 2)
-                           (add1 f)
-                           f))
-                     (hash-ref arrays 'feature)))
-  (check-equal? (hash-remove inserted 'feature) (hash-remove arrays 'feature)))
-
 (test-case "the order of the rows and the scale of a column change nothing else"
   (define arrays (grown small small-labels))
   (define order (shuffle (range 300)))
@@ -270,50 +251,6 @@
                  (decision-tree-classifier-fit small small-labels #:min-samples-leaf (expt 2 62)))
                 1)
   (check-equal? (grown small small-labels #:max-depth (expt 2 62)) (grown small small-labels)))
-
-(define six (noise 40 6 #:seed 3))
-(define six-labels (squares-mod 40 2))
-
-(test-case "a seed draws the columns, and does nothing when every column is tried"
-  (define all-columns (grown small small-labels))
-  (for ([seed (in-list (list 1 7 (expt 2 40)))])
-    (check-equal? (grown small small-labels #:random-state seed) all-columns))
-  (check-equal? (grown six six-labels #:max-features 2 #:random-state 5)
-                (grown six six-labels #:max-features 2 #:random-state 5))
-  (check-true (>= (length (remove-duplicates
-                           (for/list ([seed (in-range 20)])
-                             (node-field (grown six six-labels #:max-features 1 #:random-state seed)
-                                         'feature
-                                         0))))
-                  2))
-  (define golden (grown six six-labels #:max-features 2 #:random-state 7))
-  (check-equal? (hash-ref golden 'feature)
-                '(2 5 1 2 -2 4 -2 -2 -2 0 0 5 3 2 1 -2 -2 -2 -2 5 -2 -2 -2 -2 -2))
-  (check-equal? (hash-ref golden 'threshold)
-                '(0.9075910010791683 0.40510890476001715
-                                     0.6809830216561604
-                                     0.12517392589621634
-                                     -2.0
-                                     0.09021083201837099
-                                     -2.0
-                                     -2.0
-                                     -2.0
-                                     0.9532121293638189
-                                     0.41574824053692494
-                                     0.7102784872376187
-                                     0.8346567424267072
-                                     0.3942895905376028
-                                     0.2581290305105127
-                                     -2.0
-                                     -2.0
-                                     -2.0
-                                     -2.0
-                                     0.9762967152217676
-                                     -2.0
-                                     -2.0
-                                     -2.0
-                                     -2.0
-                                     -2.0)))
 
 (test-case "max-features and min-samples-leaf resolve as scikit-learn's do"
   (for ([given (in-list '(sqrt log2 0.25 0.29 1.0 0.01 1 10))]

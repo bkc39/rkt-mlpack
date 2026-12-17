@@ -7,6 +7,7 @@
 #include <mlpack/core.hpp>
 #include <mlpack/methods/decision_tree.hpp>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "best_split.hpp"
@@ -65,40 +66,66 @@ TEST(TreeSplit, TheSplitInfoHoldsTheThreshold) {
   EXPECT_EQ(leaves(t), 2u);
 }
 
-std::vector<size_t> drawn(column_draw& draw) {
+// The columns a node tries, with `varied` set once the first is tried.
+std::vector<size_t> drawn(column_draw& draw, bool varies = false) {
   std::vector<size_t> columns;
-  for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next())
+  for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next()) {
     columns.push_back(c);
+    mlpackrkt::this_tree.varied = varies;
+  }
   return columns;
 }
 
-TEST(TreeSplit, EveryColumnIsTriedInOrderWithoutADraw) {
-  column_draw all(5, 7), more(9, 7), fresh(5, 7);
+TEST(TreeSplit, EveryColumnIsTriedInADrawnOrder) {
+  mlpackrkt::seed_tree(mlpackrkt::this_tree.generator, 7, 0, 0);
+  column_draw all(5), more(9);
   all.Dimensions() = more.Dimensions() = 5;
-  EXPECT_EQ(drawn(all), (std::vector<size_t>{0, 1, 2, 3, 4}));
-  EXPECT_EQ(drawn(more), (std::vector<size_t>{0, 1, 2, 3, 4}));
-  all.Dimensions() = fresh.Dimensions() = 9;
-  EXPECT_EQ(drawn(all), drawn(fresh));
+  std::set<std::vector<size_t>> orders;
+  for (int node = 0; node < 200; ++node) {
+    for (column_draw* draw : {&all, &more}) {
+      std::vector<size_t> columns = drawn(*draw, true);
+      orders.insert(columns);
+      std::sort(columns.begin(), columns.end());
+      EXPECT_EQ(columns, (std::vector<size_t>{0, 1, 2, 3, 4}));
+    }
+  }
+  EXPECT_GT(orders.size(), 50u);
 }
 
-TEST(TreeSplit, DrawnColumnsAreDistinctSortedAndRepeat) {
-  column_draw draw(3, 11), again(3, 11), other(3, 12);
-  draw.Dimensions() = again.Dimensions() = other.Dimensions() = 10;
+TEST(TreeSplit, DrawnColumnsAreDistinctAndRepeat) {
+  column_draw draw(3);
+  draw.Dimensions() = 10;
+  std::vector<std::vector<size_t>> first, again, other;
+  for (auto [seed, draws] :
+       {std::pair{11, &first}, std::pair{11, &again}, std::pair{12, &other}}) {
+    mlpackrkt::seed_tree(mlpackrkt::this_tree.generator, seed, 0, 0);
+    for (int node = 0; node < 10000; ++node)
+      draws->push_back(drawn(draw, true));
+  }
+  EXPECT_EQ(first, again);
+  EXPECT_NE(first, other);
   std::vector<size_t> counts(10);
-  bool differs = false;
-  for (int node = 0; node < 10000; ++node) {
-    const std::vector<size_t> columns = drawn(draw);
+  for (const std::vector<size_t>& columns : first) {
     ASSERT_EQ(columns.size(), 3u);
-    EXPECT_TRUE(std::is_sorted(columns.begin(), columns.end()));
     EXPECT_EQ(std::set<size_t>(columns.begin(), columns.end()).size(), 3u);
-    EXPECT_EQ(drawn(again), columns);
-    differs = differs || drawn(other) != columns;
     for (size_t c : columns)
       ++counts[c];
   }
-  EXPECT_TRUE(differs);
   for (size_t count : counts)
     EXPECT_NEAR(count / 10000.0, 0.3, 0.05);
+}
+
+TEST(TreeSplit, ANodeGoesOnUntilAColumnVaries) {
+  column_draw draw(3);
+  draw.Dimensions() = 10;
+  EXPECT_EQ(drawn(draw, false).size(), 10u);
+  EXPECT_EQ(drawn(draw, true).size(), 3u);
+  std::vector<size_t> columns;
+  for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next()) {
+    columns.push_back(c);
+    mlpackrkt::this_tree.varied = columns.size() == 5;
+  }
+  EXPECT_EQ(columns.size(), 5u);
 }
 
 void* chain(void* fitted) {

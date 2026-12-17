@@ -121,9 +121,9 @@ Each is a rule for the shim, with a test.
 | The spanning tree's distances can differ from scikit-learn's in the last bit, which moved 10 of 110 single-linkage cuts on iris | Give its tree our own distance, added up in column order |
 | A decision tree never tries the last place to split a column that `min-samples-leaf` allows | Split with our own rule (`best_split.hpp`), through mlpack's hook for one |
 | A decision tree splits a node only when the split lowers the criterion, so it cannot learn that exactly one of two columns is 1 | Make a node a leaf only when it is pure, as scikit-learn does |
-| A split must beat the column before it by the minimum gain, so a negative one, the only way to split without a gain, lets a worse column win | Keep the best split so far in our rule's own state |
+| A split must beat the column before it by the minimum gain, so a negative one, the only way to split without a gain, lets a worse column win, and of equal ones the last wins | Keep the best split so far in our rule's own state; the first tried wins, so ties follow the draw |
 | `DecisionTreeRegressor` keeps its split's threshold private | Read it from our rule's state, which the node inherits |
-| `MultipleRandomDimensionSelect` draws from mlpack's generator, in the order drawn, and turns a count above the columns into their square root | Draw with our own generator, seeded by the tree, try the columns in order, and refuse such a count |
+| `MultipleRandomDimensionSelect` draws from mlpack's generator, turns a count above the columns into their square root, and gives up on a node when the columns drawn are constant | Draw with our own generator, seeded by the tree, one column at a time in the order tried, also when all are, going on until one varies, as scikit-learn does; refuse such a count |
 | Growing a tree recurses once per level, and each level keeps an array of its rows: a chain of 10,000 rows took 0.4 GB | Grow on a thread whose stack fits the depth (`big_stack.hpp`); the memory is a known limit |
 | `MADGain` measures the absolute error from the mean, not the median | Do not bind `'absolute-error` |
 | `MSEGain` takes the variance as the mean square less the squared mean, which cancels for targets far from 0 | Centre the targets |

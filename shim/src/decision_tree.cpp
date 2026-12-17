@@ -5,6 +5,7 @@
 #include <memory>
 #include <mlpack/core.hpp>
 #include <mlpack/methods/decision_tree.hpp>
+#include <numeric>
 
 #include "best_split.hpp"
 #include "big_stack.hpp"
@@ -22,6 +23,7 @@ using mlpackrkt::column_draw;
 using mlpackrkt::require;
 using mlpackrkt::require_finite;
 using mlpackrkt::tally;
+using mlpackrkt::this_tree;
 
 template <class Fitness>
 using classifier =
@@ -63,13 +65,14 @@ struct fit {
   template <class Tree, class Fitness, class Targets, class... Arguments>
   void grow(const Targets& targets, Arguments... arguments) {
     mlpackrkt::on_stack(mlpackrkt::stack_for(options, kept.n_elem), [&] {
+      mlpackrkt::seed_tree(this_tree.generator,
+                           static_cast<uint64_t>(options.random_state), 0, 0);
       const auto depth = static_cast<size_t>(options.max_depth);
       const Tree tree(arma::mat(points.cols(kept)), Targets(targets.cols(kept)),
                       arguments..., arma::rowvec(weights.cols(kept)),
                       static_cast<size_t>(options.min_samples_leaf), 0.0,
                       depth == 0 ? 0 : depth + 1,
-                      column_draw(static_cast<size_t>(options.max_features),
-                                  static_cast<uint64_t>(options.random_state)));
+                      column_draw(static_cast<size_t>(options.max_features)));
       mlpackrkt::flatten<best_split<Fitness>>(tree, *set);
     });
   }
@@ -131,14 +134,18 @@ int mlpackrkt_tree_regressor_fit(mlpackrkt_call* call,
     const arma::rowvec targets(y, fitting.points.n_cols);
     require_finite(borrow_rows(y, targets.n_elem, 1).points, "y");
     const double widest = 2 * arma::abs(targets).max();
-    require(std::isfinite(widest * widest * arma::accu(fitting.weights)),
+    // In row order, so that a row of weight 0 adds exactly nothing.
+    const arma::rowvec& weights = fitting.weights;
+    const double sum = std::accumulate(weights.begin(), weights.end(), 0.0);
+    require(std::isfinite(widest * widest * sum),
             "y: the values are too large for their squares");
     fitting.grow<regressor<mlpack::MSEGain>, mlpack::MSEGain>(targets);
     mlpackrkt_trees& set = *fitting.set;
     set.width = 1;
-    const double root =
-        arma::accu(fitting.weights % targets) / arma::accu(fitting.weights);
-    const arma::mat sums = tally(set, fitting.points, fitting.weights, 3,
+    const double root = std::inner_product(weights.begin(), weights.end(),
+                                           targets.begin(), 0.0) /
+                        sum;
+    const arma::mat sums = tally(set, fitting.points, weights, 3,
                                  [&](size_t row, double weight, double* node) {
                                    const double centred = targets[row] - root;
                                    node[0] += weight * targets[row];
