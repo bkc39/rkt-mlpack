@@ -92,6 +92,7 @@ Each is a rule for the shim, with a test.
 | k-means++ draws every centre after the first from the first eighth of the rows | Use our own, after scikit-learn's |
 | Mean shift climbs on one thread, drops the seeds that reach the iteration limit and keeps centroids in row order, not by density | Climb ourselves, after scikit-learn |
 | Pelleg-Moore assigns no point when its tree is a single leaf (20 rows or fewer, or equal rows) | Run the Lloyd step there |
+| OpenBLAS 0.3.33 keeps one thread count and one set of buffers for the process, and changes them while other calls run: with mixed counts, one truncated SVD in nine was wrong and some never returned | Calls with different counts take turns (`turns.hpp`) |
 | RADICAL runs one sweep per row by default | Pass the sweep count, columns − 1 |
 | LMNN's default optimizer can make the metric worse | Use L-BFGS |
 | Ridge penalizes the intercept | Centre the data first |
@@ -111,7 +112,7 @@ Each is a rule for the shim, with a test.
   every pair of rows there, as scikit-learn does, is still to come.
 - **PCA of wide data:** with more columns than rows, mlpack's exact SVD finds a
   component per column and drops most of them. 100 × 3,000 took 3.6 s against
-  scikit-learn's 0.06 on two threads.
+  scikit-learn's 0.06 on two threads. `tsvd-fit` on centred rows took 0.03.
 
 ## Order of work
 

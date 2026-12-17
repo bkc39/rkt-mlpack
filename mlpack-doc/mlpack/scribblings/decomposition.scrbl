@@ -44,7 +44,8 @@ takes to explain more than that share of the variance.
 
 A column counts by its variance, so scale columns that are not comparable, as
 with @racket[standard-scaler-fit]. With more columns than rows, the fit needs
-room for a number per pair of columns, and time to match.}
+room for a number per pair of columns, and time to match;
+@racket[tsvd-fit] on centred rows does not.}
 
 @defproc[(pca-transform [result pca-result?] [X host-matrix?]) host-matrix?]{
 
@@ -102,5 +103,97 @@ A fit: a unit vector per row of @racket[components], whose entry of largest
 magnitude is positive; the variance along each, in decreasing order, and its
 share of the total; the singular values of @racket[X] less the @racket[mean] of
 its rows; and the mean of the variances that were not kept, or 0.}
+
+@section[#:tag "tsvd"]{Truncated singular value decomposition}
+
+The components are the directions that account for most of the samples' squared
+lengths, at right angles to each other. Unlike those of @racket[pca-fit], they
+are directions from the origin and not from the mean.
+
+@defproc[(tsvd-fit [X host-matrix?]
+                   [#:n-components n-components exact-positive-integer? 2]
+                   [#:n-iter n-iter exact-nonnegative-integer? 5]
+                   [#:n-oversamples n-oversamples exact-nonnegative-integer? 10]
+                   [#:random-state random-state exact-nonnegative-integer? 0]
+                   [#:params params (or/c #f hash?) #f])
+         tsvd-result?]{
+
+The first @racket[n-components] @tech{components} of @racket[X], at most as many
+as it has rows or columns.
+
+@examples[#:eval ev #:label #f
+(define X (list*->host-matrix '((5 4 0) (4 5 1) (1 0 3) (0 2 5))))
+(define fit (tsvd-fit X))
+(tsvd-result-components fit)
+(tsvd-result-singular-values fit)
+]
+
+The fit starts from @racket[n-components] and @racket[n-oversamples] random
+directions and improves them @racket[n-iter] times, so it costs little when few
+components are wanted from many columns. It comes closer with more of either, and
+is exact when the two counts add up to the rows or columns of @racket[X].
+
+The components of centred rows are the principal ones:
+
+@examples[#:eval ev #:label #f
+(define-values (_ centred) (standard-scaler-fit-transform X #:with-std #f))
+(tsvd-result-components (tsvd-fit centred))
+(pca-result-components (pca-fit X #:n-components 2))
+]}
+
+@defproc[(tsvd-transform [result tsvd-result?] [X host-matrix?]) host-matrix?]{
+
+The @tech{scores} of the rows of @racket[X], one column per component.
+
+@examples[#:eval ev #:label #f
+(tsvd-transform fit X)
+]}
+
+@defproc[(tsvd-inverse-transform [result tsvd-result?] [X host-matrix?]) host-matrix?]{
+
+The rows whose @tech{scores} are @racket[X]. With fewer components than columns,
+they are as close to the originals as the components allow.
+
+@examples[#:eval ev #:label #f
+(tsvd-inverse-transform fit (tsvd-transform fit X))
+]}
+
+@defproc[(tsvd-fit-transform [X host-matrix?]
+                             [#:n-components n-components exact-positive-integer? 2]
+                             [#:n-iter n-iter exact-nonnegative-integer? 5]
+                             [#:n-oversamples n-oversamples exact-nonnegative-integer? 10]
+                             [#:random-state random-state exact-nonnegative-integer? 0]
+                             [#:params params (or/c #f hash?) #f])
+         (values tsvd-result? host-matrix?)]{
+
+The fit of @racket[X] and the @tech{scores} of its rows.
+
+@examples[#:eval ev #:label #f
+(define-values (one scores) (tsvd-fit-transform X #:n-components 1))
+scores
+]}
+
+@defproc[(tsvd-params [params (or/c #f hash?) #f]
+                      [#:n-components n-components exact-positive-integer? 2]
+                      [#:n-iter n-iter exact-nonnegative-integer? 5]
+                      [#:n-oversamples n-oversamples exact-nonnegative-integer? 10]
+                      [#:random-state random-state exact-nonnegative-integer? 0])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[#:params], as from @racket[kmeans-params].
+
+@examples[#:eval ev #:label #f
+(hash-ref (tsvd-params #:n-components 1) 'n-iter)
+]}
+
+@defstruct*[tsvd-result ([components host-matrix?]
+                         [explained-variance host-vector?]
+                         [explained-variance-ratio host-vector?]
+                         [singular-values host-vector?])]{
+
+A fit: a unit vector per row of @racket[components], whose entry of largest
+magnitude is positive; the variance of each column of @tech{scores} over the
+number of rows, and its share of the variance of @racket[X]; and the singular
+values, in decreasing order.}
 
 @(close-eval ev)

@@ -8,6 +8,7 @@
 
 #include "mlpackrkt.h"
 #include "threads.hpp"
+#include "turns.hpp"
 
 namespace mlpackrkt {
 
@@ -46,6 +47,7 @@ template <class Body>
 int guarded(mlpackrkt_call* call, Body&& body) noexcept {
   try {
     const thread_count threads(static_cast<int>(call->threads));
+    const blas_turn turn(most_threads());
     body();
     return 0;
   } catch (const std::bad_alloc&) {
