@@ -32,6 +32,7 @@
          host-vector?
          list*->host-matrix
          list->host-vector
+         matrix-left-columns
          matrix-prefix
          vector-prefix)
 
@@ -77,6 +78,17 @@
   (define prefix (blank-matrix rows (host-matrix-cols m) (host-matrix-dtype m)))
   (memcpy (host-matrix-memory prefix) (host-matrix-memory m) (* 8 rows (host-matrix-cols m)))
   prefix)
+
+(define (matrix-left-columns m cols)
+  (define left (blank-matrix (host-matrix-rows m) cols (host-matrix-dtype m)))
+  (for ([row (in-range (host-matrix-rows m))])
+    (memcpy (host-matrix-memory left)
+            (* cols row)
+            (host-matrix-memory m)
+            (* (host-matrix-cols m) row)
+            cols
+            _int64))
+  left)
 
 (define (copy-matrix m)
   (matrix-prefix m (host-matrix-rows m)))
