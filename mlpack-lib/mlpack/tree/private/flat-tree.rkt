@@ -16,12 +16,15 @@
                   host-vector-length
                   host-vector-memory
                   host-vector-ref
+                  list->host-vector
                   vector->column)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/labels labels-codes)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model fit-native-model native-model-pointer)
          (only-in mlpack/core/private/scalars
+                  check-boolean
                   check-count
                   check-finite-matrix
                   check-length
@@ -29,13 +32,17 @@
                   check-width)
          (only-in racket/flonum ->fl fl* fl+)
          (only-in racket/match match-define)
-         (only-in racket/math exact-ceiling exact-floor)
+         (only-in racket/math exact-ceiling exact-floor exact-round)
          (only-in syntax/parse/define define-syntax-parse-rule))
 
 (provide define-tree-accessors
          flat-tree->hash
          grow-tree
+         labels->codes
+         mlpackrkt-tree-classifier-fit
+         mlpackrkt-tree-regressor-fit
          resolve-max-features
+         resolve-max-samples
          resolve-min-samples-leaf
          tree-values)
 
@@ -61,7 +68,11 @@
    [max-depth _int64]
    [min-samples-leaf _int64]
    [max-features _int64]
-   [random-state _int64])
+   [random-state _int64]
+   [n-estimators _int64]
+   [bootstrap _int64]
+   [max-samples _int64]
+   [splitter _int64])
   #:malloc-mode 'atomic-interior)
 
 (define-cstruct _arrays
@@ -75,6 +86,14 @@
    [impurity _pointer]
    [value _pointer])
   #:malloc-mode 'atomic-interior)
+
+(define-native mlpackrkt-tree-classifier-fit
+               (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer
+                     -> _int))
+
+(define-native mlpackrkt-tree-regressor-fit
+               (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer
+                     -> _int))
 
 (define-native mlpackrkt-trees-copy (_fun #:blocking? #t _pointer _pointer _arrays-pointer -> _int))
 
@@ -101,6 +120,21 @@
                                   "to ~a, or a real of more than 0 and at most 1, got ~e")
                    cols
                    max-features)]))
+
+(define (resolve-max-samples who max-samples bootstrap rows)
+  (cond
+    [(not max-samples) rows]
+    [(not bootstrap)
+     (raise-mlpack who "max-samples: expected #f without bootstrap, got ~e" max-samples)]
+    [(and (exact-integer? max-samples) (<= 1 max-samples rows)) max-samples]
+    [(and (real? max-samples) (not (exact-integer? max-samples)) (< 0 max-samples) (<= max-samples 1))
+     (max 1 (exact-round (fl* (real->double-flonum max-samples) (->fl rows))))]
+    [else
+     (raise-mlpack who
+                   (string-append "max-samples: expected #f, an exact integer from 1 to ~a, or a "
+                                  "real of more than 0 and at most 1, got ~e")
+                   rows
+                   max-samples)]))
 
 (define (resolve-min-samples-leaf who min-samples-leaf rows)
   (cond
@@ -132,6 +166,11 @@
     (raise-mlpack who "sample-weight: expected a finite sum of more than 0"))
   weight)
 
+(define (labels->codes labels)
+  (list->host-vector (vector->list (labels-codes labels)) #:dtype 'int64))
+
+(define splitter-codes (hasheq 'best 0 'random 1))
+
 (define (grow-tree who
                    fit
                    X
@@ -139,15 +178,22 @@
                    sample-weight
                    #:width width
                    #:criterion [criterion 0]
+                   #:n-estimators [n-estimators 1]
                    #:max-depth max-depth
                    #:min-samples-leaf min-samples-leaf
                    #:max-features max-features
-                   #:random-state random-state)
+                   #:bootstrap [bootstrap #f]
+                   #:max-samples [max-samples #f]
+                   #:random-state random-state
+                   #:splitter [splitter 'best])
   (define rows (host-matrix-rows X))
   (define cols (host-matrix-cols X))
+  (check-count who 'n-estimators n-estimators)
   (check-max-depth who max-depth)
   (define leaf (resolve-min-samples-leaf who min-samples-leaf rows))
   (define features (resolve-max-features who max-features cols))
+  (check-boolean who 'bootstrap bootstrap)
+  (define samples (resolve-max-samples who max-samples bootstrap rows))
   (check-count who 'random-state random-state #:least 0)
   (define weight (and sample-weight (sample-weight->float64 who sample-weight rows)))
   (define options
@@ -158,12 +204,16 @@
                   (min (or max-depth 0) rows)
                   (min leaf rows)
                   features
-                  random-state))
+                  random-state
+                  n-estimators
+                  (if bootstrap 1 0)
+                  samples
+                  (hash-ref splitter-codes splitter)))
   (define n-nodes (blank-vector 1 'int64))
   (define grown
     (fit-native-model who
                       mlpackrkt-trees-free
-                      (* 16 rows (+ 8 width))
+                      (* n-estimators 16 rows (+ 8 width))
                       (lambda (call cell)
                         (fit call
                              options
@@ -180,7 +230,7 @@
   (define tree
     (flat-tree cols
                width
-               (blank-vector 2 'int64)
+               (blank-vector (add1 n-estimators) 'int64)
                (int64s)
                (int64s)
                (int64s)
@@ -212,7 +262,7 @@
                (lambda (call)
                  (begin0 (mlpackrkt-trees-predict call
                                                   arrays
-                                                  1
+                                                  (sub1 (host-vector-length (flat-tree-starts tree)))
                                                   width
                                                   (host-matrix-memory X)
                                                   (host-matrix-rows X)
@@ -237,8 +287,8 @@
 (define-syntax-parse-rule (define-tree-accessors result:id
                                                  #:fitted fitted:id
                                                  #:n-features-in n-features-in:id
-                                                 #:depth depth:id
-                                                 #:n-leaves n-leaves:id)
+                                                 (~optional (~seq #:depth depth:id))
+                                                 (~optional (~seq #:n-leaves n-leaves:id)))
   #:with result? (format-id #'result "~a?" #'result)
   #:with result-tree (format-id #'result "~a-tree" #'result)
   (begin
@@ -246,8 +296,8 @@
       (check-result who 'result result? v)
       (result-tree v))
     (define/who (n-features-in who v) (flat-tree-n-features (fitted who v)))
-    (define/who (depth who v) (tree-depth (fitted who v)))
-    (define/who (n-leaves who v) (tree-n-leaves (fitted who v)))))
+    (~? (define/who (depth who v) (tree-depth (fitted who v))))
+    (~? (define/who (n-leaves who v) (tree-n-leaves (fitted who v))))))
 
 (define (flat-tree->hash tree)
   (match-define (flat-tree _ _ starts feature left right n threshold w impurity value) tree)

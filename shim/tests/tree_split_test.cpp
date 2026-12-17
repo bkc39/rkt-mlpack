@@ -47,11 +47,11 @@ TEST(TreeSplit, TheLastClassificationSplitIsTried) {
 }
 
 TEST(TreeSplit, ThresholdsLieHalfwayButNeverOnTheUpperValue) {
-  EXPECT_EQ(split::threshold_between(-1.7e308, 1.7e308), 0);
-  EXPECT_EQ(split::threshold_between(1.5e308, 1.7e308), 1.6e308);
+  EXPECT_EQ(mlpackrkt::threshold_between(-1.7e308, 1.7e308), 0);
+  EXPECT_EQ(mlpackrkt::threshold_between(1.5e308, 1.7e308), 1.6e308);
   EXPECT_TRUE(std::isinf((1.5e308 + 1.7e308) / 2));
   const double a = 0.1;
-  EXPECT_EQ(split::threshold_between(a, std::nextafter(a, 1.0)), a);
+  EXPECT_EQ(mlpackrkt::threshold_between(a, std::nextafter(a, 1.0)), a);
 }
 
 TEST(TreeSplit, TheSplitInfoHoldsTheThreshold) {
@@ -136,8 +136,8 @@ void* chain(void* fitted) {
     x[i] = static_cast<double>(i);
     y[i] = i % 2;
   }
-  const mlpackrkt_tree_options options = {rows, 1, MLPACKRKT_GINI, 2, 0, 1,
-                                          1,    0};
+  const mlpackrkt_tree_options options = {
+      rows, 1, MLPACKRKT_GINI, 2, 0, 1, 1, 0, 1, 0, rows, MLPACKRKT_BEST};
   mlpackrkt_call call = {1, {}};
   mlpackrkt_trees* grown = nullptr;
   int64_t nodes = 0;

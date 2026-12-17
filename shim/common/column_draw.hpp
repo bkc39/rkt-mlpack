@@ -18,7 +18,7 @@ struct tree_draws {
 };
 inline thread_local tree_draws this_tree;
 
-// Stream 0 grows tree t.
+// Stream 0 grows tree t, and stream 1 draws its rows.
 inline void seed_tree(std::mt19937_64& generator, uint64_t seed, uint32_t tree,
                       uint32_t stream) {
   std::seed_seq mix{static_cast<uint32_t>(seed),

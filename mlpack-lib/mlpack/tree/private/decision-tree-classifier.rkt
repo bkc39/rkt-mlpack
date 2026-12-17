@@ -1,13 +1,16 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _pointer)
-         (only-in mlpack/core/private/array host-matrix-rows list->host-vector)
+(require (only-in mlpack/core/private/array host-matrix-rows)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codes shares->labels)
-         (only-in mlpack/core/private/native define-native)
+         (only-in mlpack/core/private/labels encode-labels labels-classes shares->labels)
          (only-in mlpack/core/private/scalars check-matrix choice-code)
-         (only-in "flat-tree.rkt" define-tree-accessors grow-tree tree-values))
+         (only-in "flat-tree.rkt"
+                  define-tree-accessors
+                  grow-tree
+                  labels->codes
+                  mlpackrkt-tree-classifier-fit
+                  tree-values))
 
 (provide decision-tree-classifier-fit
          decision-tree-classifier-params
@@ -31,10 +34,6 @@
 
 (define criterion-codes (hasheq 'gini 0 'entropy 1))
 
-(define-native mlpackrkt-tree-classifier-fit
-               (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer
-                     -> _int))
-
 (define/who (decision-tree-classifier-fit who
                                           X
                                           y
@@ -46,8 +45,7 @@
   (decision-tree-classifier-result (grow-tree who
                                               mlpackrkt-tree-classifier-fit
                                               X
-                                              (list->host-vector (vector->list (labels-codes labels))
-                                                                 #:dtype 'int64)
+                                              (labels->codes labels)
                                               sample-weight
                                               #:width (length (labels-classes labels))
                                               #:criterion code

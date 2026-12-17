@@ -333,9 +333,12 @@ MLPACKRKT_API int mlpackrkt_density_log(mlpackrkt_call* call,
                                         double* densities);
 
 enum { MLPACKRKT_GINI = 0, MLPACKRKT_ENTROPY = 1 };
+enum { MLPACKRKT_BEST = 0, MLPACKRKT_RANDOM = 1 };
 
 // max_depth 0 is no limit; the root is at depth 0. criterion and n_classes are
-// the classifier's.
+// the classifier's. Tree t of n_estimators is seeded by (random_state, t). With
+// bootstrap, it fits max_samples rows drawn with replacement from all rows, as
+// whole-number weights times sample_weight; otherwise every row once.
 typedef struct mlpackrkt_tree_options {
   int64_t rows;
   int64_t cols;
@@ -345,6 +348,10 @@ typedef struct mlpackrkt_tree_options {
   int64_t min_samples_leaf;
   int64_t max_features;
   int64_t random_state;
+  int64_t n_estimators;  // at least 1; a decision tree is 1
+  int64_t bootstrap;     // 0 or 1
+  int64_t max_samples;   // 1 to rows with bootstrap, and otherwise ignored
+  int64_t splitter;      // MLPACKRKT_BEST or MLPACKRKT_RANDOM
 } mlpackrkt_tree_options;
 
 // Trees in one set of arrays: tree t is nodes starts[t] to starts[t + 1] - 1,
@@ -369,8 +376,8 @@ typedef struct mlpackrkt_tree_arrays {
 typedef struct mlpackrkt_trees mlpackrkt_trees;
 
 // y holds the codes 0 to n_classes - 1, or the targets. sample_weight may be
-// null. Writes a set that the caller frees, and its number of nodes, which
-// sizes the arrays to copy it to.
+// null. Writes a set of n_estimators trees, in their order, that the caller
+// frees, and its number of nodes, which sizes the arrays to copy it to.
 MLPACKRKT_API int mlpackrkt_tree_classifier_fit(
     mlpackrkt_call* call, const mlpackrkt_tree_options* options,
     const double* x, const int64_t* y, const double* sample_weight,

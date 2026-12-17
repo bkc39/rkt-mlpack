@@ -12,7 +12,8 @@
                   host-vector?)
          (only-in "exn.rkt" raise-mlpack))
 
-(provide check-columns
+(provide check-boolean
+         check-columns
          check-count
          check-finite
          check-finite-matrix
@@ -35,6 +36,10 @@
           (format "of at least ~a" least)
           (format "from ~a to ~a" least most)))
     (raise-mlpack who "~a: expected an exact integer ~a, got ~e" key range v)))
+
+(define (check-boolean who key v)
+  (unless (boolean? v)
+    (raise-mlpack who "~a: expected a boolean, got ~e" key v)))
 
 (define (check-finite who key v)
   (unless (and (real? v) (< -inf.0 (real->double-flonum v) +inf.0))
