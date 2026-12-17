@@ -2,6 +2,7 @@
 
 (require (only-in json json-null read-json write-json)
          (only-in racket/match == match match-define)
+         (only-in racket/math infinite?)
          (only-in racket/port with-input-from-string with-output-to-string)
          (only-in racket/string string-replace)
          (only-in racket/system system*)
@@ -61,9 +62,10 @@
   (check-equal? (length got) (length want))
   (for ([g (in-list got)]
         [w (in-list want)])
-    (if (list? g)
-        (check-close g w tolerance)
-        (check-within g w (* tolerance (max 1.0 (abs w)))))))
+    (cond
+      [(list? g) (check-close g w tolerance)]
+      [(and (flonum? w) (infinite? w)) (check-equal? g w)]
+      [else (check-within g w (* tolerance (max 1.0 (abs w))))])))
 
 (define (racket-name key)
   (string->symbol (string-replace (symbol->string key) "_" "-")))

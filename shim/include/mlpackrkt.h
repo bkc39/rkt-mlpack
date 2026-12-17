@@ -306,6 +306,32 @@ MLPACKRKT_API int mlpackrkt_neighbors_within(
     int64_t rows, double radius, const int64_t* starts, double* distances,
     int64_t* indices);
 
+enum {
+  MLPACKRKT_GAUSSIAN = 0,
+  MLPACKRKT_TOPHAT = 1,
+  MLPACKRKT_EPANECHNIKOV = 2,
+  MLPACKRKT_EXPONENTIAL = 3,
+  MLPACKRKT_LINEAR = 4
+};
+
+typedef struct mlpackrkt_density mlpackrkt_density;
+
+// Keeps a copy of the rows, as mlpackrkt_neighbors_fit does.
+MLPACKRKT_API int mlpackrkt_density_fit(mlpackrkt_call* call, const double* x,
+                                        int64_t rows, int64_t cols,
+                                        mlpackrkt_density** fitted);
+MLPACKRKT_API void mlpackrkt_density_free(mlpackrkt_density* fitted);
+
+// For each row of `x`, the logarithm of a sum over the fitted rows, of a weight
+// times the kernel of the row's distance in bandwidths. The kernel is 1 at a
+// distance of 0. The sum is off by at most `rtol` of itself.
+MLPACKRKT_API int mlpackrkt_density_log(mlpackrkt_call* call,
+                                        const mlpackrkt_density* fitted,
+                                        const double* x, int64_t rows,
+                                        int64_t kernel, double bandwidth,
+                                        double rtol, double log_weight,
+                                        double* densities);
+
 #ifdef __cplusplus
 }
 #endif
