@@ -109,6 +109,9 @@ Each is a rule for the shim, with a test.
   above about 15 columns. On the digits (1,797 × 64) with one thread, DBSCAN took
   213 ms against scikit-learn's 7, and single linkage 521 against 78. Comparing
   every pair of rows there, as scikit-learn does, is still to come.
+- **PCA of wide data:** with more columns than rows, mlpack's exact SVD finds a
+  component per column and drops most of them. 100 × 3,000 took 3.6 s against
+  scikit-learn's 0.06 on two threads.
 
 ## Order of work
 

@@ -146,6 +146,26 @@ MLPACKRKT_API int mlpackrkt_subtract_divide(mlpackrkt_call* call,
                                             int64_t cols, const double* term,
                                             const double* divisor, double* out);
 
+// With k = min(rows, cols), `components` is k x cols and `explained_variance`
+// has k elements. `mean` has an element per column.
+MLPACKRKT_API int mlpackrkt_pca_fit(mlpackrkt_call* call, const double* x,
+                                    int64_t rows, int64_t cols,
+                                    double* components,
+                                    double* explained_variance, double* mean);
+
+// (x - mean) * components^T, which is rows x n_components, and for such an `x`,
+// x * components + mean. `components` is n_components x cols, and `mean` may be
+// null.
+MLPACKRKT_API int mlpackrkt_project(mlpackrkt_call* call, const double* x,
+                                    int64_t rows, int64_t cols,
+                                    const double* components,
+                                    int64_t n_components, const double* mean,
+                                    double* out);
+MLPACKRKT_API int mlpackrkt_reconstruct(mlpackrkt_call* call, const double* x,
+                                        int64_t rows, int64_t n_components,
+                                        const double* components, int64_t cols,
+                                        const double* mean, double* out);
+
 #ifdef __cplusplus
 }
 #endif

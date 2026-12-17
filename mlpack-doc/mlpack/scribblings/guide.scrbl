@@ -130,6 +130,36 @@ the fit:
                 (standard-scaler-transform scaler new-wine))
 ]
 
+@section[#:tag "fewer-dimensions"]{Seeing many columns at once}
+
+@racket[pca-fit] finds the directions in which samples differ most. Two of them
+carry more than half of what the thirteen columns say about the wines:
+
+@examples[#:eval ev #:label #f
+(define-values (wine-pca wine-scores) (pca-fit-transform scaled-wines #:n-components 2))
+(pca-result-explained-variance-ratio wine-pca)
+(define (plot-cultivars scores)
+  (define rows (map cons cultivars (host-matrix->list* scores)))
+  (plot (for/list ([wines (in-list (group-by car rows))]
+                   [color (in-naturals 1)]
+                   [sym (in-list '(fullcircle fulltriangle fullsquare))])
+          (points (map cdr wines)
+                  #:color color
+                  #:sym sym
+                  #:label (format "cultivar ~a" (car (first wines)))))
+        #:x-min -5 #:x-max 5 #:x-label "first component"
+        #:y-min -7 #:y-max 4 #:y-label "second component"
+        #:legend-anchor 'bottom-left))
+(plot-cultivars wine-scores)
+]
+
+The columns that weigh most in the first component:
+
+@examples[#:eval ev #:label #f
+(match-define (list first-component _) (host-matrix->list* (pca-result-components wine-pca)))
+(take (sort (map list measured first-component) > #:key (compose1 abs second)) 4)
+]
+
 @section[#:tag "choosing-k"]{Choosing the number of clusters}
 
 The @deftech{inertia} is the sum of the squared distances from the samples to
