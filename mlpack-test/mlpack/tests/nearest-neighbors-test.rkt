@@ -2,7 +2,7 @@
 
 (require mlpack/core
          mlpack/neighbors
-         (only-in racket/list argmin take)
+         (only-in racket/list argmin count take)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-refusals check-threads-agree noise)
@@ -14,6 +14,11 @@
 (define (neighbors fitted [X #f] #:n-neighbors [k #f] #:by [search nearest-neighbors-kneighbors])
   (define-values (distances indices) (search fitted X #:n-neighbors k))
   (list (host-matrix->list* distances) (host-matrix->list* indices)))
+
+(define (within fitted [X #f] #:radius [radius #f])
+  (define-values (distances indices) (nearest-neighbors-radius-neighbors fitted X #:radius radius))
+  (for/list ([found (in-list (list distances indices))])
+    (map host-vector->list (vector->list found))))
 
 (test-case "the nearest rows come first, by each distance"
   (define (from-query metric)
@@ -84,10 +89,31 @@
                   (sort row <))
                 '((1 2 3) (0 2 3) (0 1 3) (0 1 2))))
 
+(test-case "every row within the radius is found, nearest first"
+  (define fitted (nearest-neighbors-fit corners #:radius 5))
+  (check-equal? (within fitted query) `(((4.0 5.0)) ((3 1))))
+  (check-equal? (within fitted) '(((3.0 4.0) (3.0 5.0) (4.0 5.0) ()) ((1 2) (0 2) (0 1) ())))
+  (check-equal? (within fitted corners #:radius 0) '(((0.0) (0.0) (0.0) (0.0)) ((0) (1) (2) (3)))))
+
+(test-case "the rows within a radius are the first of all neighbours"
+  (define X (noise 300 3))
+  (define Q (noise 50 3 #:seed 2))
+  (for ([metric (in-list '(euclidean manhattan chebyshev cosine))]
+        [radius (in-list '(0.2 0.3 0.15 0.05))])
+    (define fitted (nearest-neighbors-fit X #:metric metric))
+    (match-define (list distances indices) (neighbors fitted Q #:n-neighbors 300))
+    (define near
+      (for/list ([row (in-list distances)])
+        (count (lambda (distance) (<= distance radius)) row)))
+    (check-true (< 0 (apply + near) (* 50 300)))
+    (check-equal? (within fitted Q #:radius radius)
+                  (list (map take distances near) (map take indices near)))))
+
 (test-case "a model answers side by side searches on any number of threads"
   (define fitted (nearest-neighbors-fit (noise 5000 3)))
   (check-threads-agree (lambda () (apply append (neighbors fitted (noise 2000 3 #:seed 2)))))
-  (check-threads-agree (lambda () (apply append (neighbors fitted)))))
+  (check-threads-agree (lambda () (apply append (neighbors fitted))))
+  (check-threads-agree (lambda () (apply append (within fitted #:radius 0.05)))))
 
 (test-case "a model keeps its parameters and its size"
   (define fitted (nearest-neighbors-fit corners #:n-neighbors 3 #:metric 'manhattan))
@@ -117,6 +143,8 @@
     (nearest-neighbors-fit corners #:metric 'l2)]
    ["nearest-neighbors-fit: X: row 0 is all zeros, which has no cosine distance"
     (nearest-neighbors-fit corners #:metric 'cosine)]
+   ["nearest-neighbors-fit: radius: expected a finite real of at least 0, got -1"
+    (nearest-neighbors-fit corners #:radius -1)]
    ["nearest-neighbors-kneighbors: result: expected a nearest-neighbors-result, got 5"
     (nearest-neighbors-kneighbors 5)]
    ["nearest-neighbors-kneighbors: X: expected a host-matrix, got 5"
@@ -134,4 +162,10 @@
    ["nearest-neighbors-kneighbors: n-neighbors: expected at most 3, the other fitted rows, got 4"
     (nearest-neighbors-kneighbors fitted #:n-neighbors 4)]
    ["nearest-neighbors-kfurthest: n-neighbors: expected at most 4, the fitted rows, got 5"
-    (nearest-neighbors-kfurthest fitted query)]))
+    (nearest-neighbors-kfurthest fitted query)]
+   ["nearest-neighbors-radius-neighbors: result: expected a nearest-neighbors-result, got 5"
+    (nearest-neighbors-radius-neighbors 5)]
+   ["nearest-neighbors-radius-neighbors: X: expected 2 columns, got 1"
+    (nearest-neighbors-radius-neighbors fitted (list*->host-matrix '((1))))]
+   ["nearest-neighbors-radius-neighbors: radius: expected a finite real of at least 0, got +inf.0"
+    (nearest-neighbors-radius-neighbors fitted #:radius +inf.0)]))

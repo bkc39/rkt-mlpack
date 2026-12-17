@@ -35,7 +35,8 @@
          matrix-left-columns
          matrix-prefix
          matrix-transpose
-         vector-prefix)
+         vector-prefix
+         vector-slice)
 
 (define (element memory dtype i)
   (if (eq? dtype 'int64)
@@ -115,10 +116,13 @@
                  (real->double-flonum (ptr-ref (host-vector-memory v) _int64 i))))
      converted]))
 
+(define (vector-slice v start n)
+  (define slice (blank-vector n (host-vector-dtype v)))
+  (memcpy (host-vector-memory slice) 0 (host-vector-memory v) start n _int64)
+  slice)
+
 (define (vector-prefix v n)
-  (define prefix (blank-vector n (host-vector-dtype v)))
-  (memcpy (host-vector-memory prefix) (host-vector-memory v) (* 8 n))
-  prefix)
+  (vector-slice v 0 n))
 
 (define (cell m i j)
   (element (host-matrix-memory m) (host-matrix-dtype m) (+ (* i (host-matrix-cols m)) j)))
