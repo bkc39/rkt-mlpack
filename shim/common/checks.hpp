@@ -61,6 +61,17 @@ inline void require_summable(const arma::mat& values, const arma::mat& points,
               ": the values are too large for their squared distances");
 }
 
+// Finite, and small enough that neither a distance between two such points nor
+// mlpack's bounds on one, which double every gap, overflow.
+inline void require_measurable(const arma::mat& points, bool squared,
+                               const char* name) {
+  require_finite(points, name);
+  const double widest = 4 * largest_of(points);
+  require(std::isfinite((squared ? widest * widest : widest) *
+                        static_cast<double>(points.n_rows)),
+          std::string(name) + ": the values are too large for their distances");
+}
+
 // More than 0, and its square too: otherwise every sample close enough for the
 // square of its distance to be 0 would count as near.
 inline void require_radius(double radius, const char* name) {

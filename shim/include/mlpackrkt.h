@@ -269,6 +269,31 @@ MLPACKRKT_API int mlpackrkt_radical_fit(
     mlpackrkt_call* call, const mlpackrkt_radical_options* options,
     const double* x, double* components, double* mixing, double* mean);
 
+enum {
+  MLPACKRKT_EUCLIDEAN = 0,
+  MLPACKRKT_MANHATTAN = 1,
+  MLPACKRKT_CHEBYSHEV = 2,
+  MLPACKRKT_COSINE = 3
+};
+
+typedef struct mlpackrkt_neighbors mlpackrkt_neighbors;
+
+// Keeps a copy of the rows. Any number of threads can search one `*fitted`, and
+// the caller frees it. Freeing a null one does nothing.
+MLPACKRKT_API int mlpackrkt_neighbors_fit(mlpackrkt_call* call, const double* x,
+                                          int64_t rows, int64_t cols,
+                                          int64_t metric,
+                                          mlpackrkt_neighbors** fitted);
+MLPACKRKT_API void mlpackrkt_neighbors_free(mlpackrkt_neighbors* fitted);
+
+// The `n_neighbors` fitted rows nearest each row of `x`, or furthest from it,
+// in that order. Where `x` is null, those of each fitted row, which leave out
+// itself, and `rows` is their number. Both results are rows x n_neighbors.
+MLPACKRKT_API int mlpackrkt_neighbors_ranked(
+    mlpackrkt_call* call, const mlpackrkt_neighbors* fitted, const double* x,
+    int64_t rows, int64_t n_neighbors, int64_t furthest, double* distances,
+    int64_t* indices);
+
 #ifdef __cplusplus
 }
 #endif

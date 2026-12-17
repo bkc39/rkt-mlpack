@@ -24,8 +24,8 @@
    (pattern (~seq keyword:keyword [id:id default:expr])
      #:with (spec ...) #'(keyword [id default])
      #:with (binding ...) #'())
-   (pattern id:id
-     #:with (spec ...) #'(id)
+   (pattern (~or* id:id [id:id default:expr])
+     #:with (spec ...) #'((~? [id default] id))
      #:with (binding ...) #'())))
 
 ;; Binds who to the procedure's name, and #:hyperparameters to the table's
