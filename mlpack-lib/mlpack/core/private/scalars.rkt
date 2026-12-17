@@ -5,17 +5,20 @@
                   check-float64
                   host-matrix-cols
                   host-matrix?
+                  host-vector-dtype
                   host-vector-length
                   host-vector?)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide check-columns
          check-count
+         check-float64-vector
          check-fraction
          check-length
          check-matrix
          check-nonnegative
          check-positive
+         check-result
          choice-code)
 
 (define int64-max (sub1 (expt 2 63)))
@@ -39,6 +42,14 @@
 (define (check-fraction who key v)
   (unless (and (real? v) (<= 0 v 1))
     (raise-mlpack who "~a: expected a real from 0 to 1, got ~e" key v)))
+
+(define (check-result who kind expected? v)
+  (unless (expected? v)
+    (raise-mlpack who "result: expected a ~a, got ~e" kind v)))
+
+(define (check-float64-vector who key v)
+  (unless (and (host-vector? v) (eq? (host-vector-dtype v) 'float64))
+    (raise-mlpack who "~a: expected a float64 host-vector, got ~e" key v)))
 
 (define (check-length who key v n)
   (unless (host-vector? v)

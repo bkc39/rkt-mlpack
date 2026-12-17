@@ -28,8 +28,8 @@ compared them with scikit-learn, SciPy or a known answer.
 | Module | Algorithms | Racket on the CPU today |
 |---|---|---|
 | `mlpack/cluster` | k-means, DBSCAN, mean shift, single linkage | none |
-| `mlpack/decomposition` | PCA, kernel PCA, Nystroem, NMF, ICA; later sparse coding | none |
-| `mlpack/preprocessing` | standard, min-max, max-abs and mean scaling, PCA and ZCA whitening | none |
+| `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
+| `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
 | `mlpack/naive-bayes` | Gaussian, with incremental updates | none |
 | `mlpack/mixture` | Gaussian mixtures (full, diagonal), hidden Markov models | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |

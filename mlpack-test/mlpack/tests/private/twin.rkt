@@ -75,9 +75,9 @@
     [(== (json-null)) #f]
     [_ value]))
 
-(define (check-defaults script params)
+(define (check-defaults script params [request (hasheq)])
   (define theirs
-    (for/hasheq ([(key value) (in-hash (ask-one script (hasheq 'ask "params")))])
+    (for/hasheq ([(key value) (in-hash (ask-one script (hash-set request 'ask "params")))])
       (values (racket-name key) (racket-value value))))
   (for ([(key value) (in-hash params)]
         #:unless (eq? key 'random-state))

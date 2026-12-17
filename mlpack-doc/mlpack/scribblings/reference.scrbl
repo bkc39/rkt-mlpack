@@ -12,3 +12,4 @@ section's part.
 @include-section["core.scrbl"]
 @include-section["table.scrbl"]
 @include-section["cluster.scrbl"]
+@include-section["preprocessing.scrbl"]
