@@ -8,7 +8,8 @@ recommenders.
 
 **Status:** early. It has k-means, DBSCAN, mean shift and single linkage; PCA,
 truncated SVD, NMF, kernel PCA and RADICAL; scalers; nearest neighbours, with a
-classifier and a regressor; and kernel density:
+classifier and a regressor; kernel density; and decision trees for classes and
+targets:
 
 ```racket
 (require mlpack)

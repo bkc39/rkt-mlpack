@@ -16,3 +16,4 @@ section's part.
 @include-section["density.scrbl"]
 @include-section["neighbors.scrbl"]
 @include-section["preprocessing.scrbl"]
+@include-section["tree.scrbl"]

@@ -42,10 +42,11 @@ if(MLPACKRKT_SANITIZE)
   target_link_options(mlpackrkt_options INTERFACE -fsanitize=${MLPACKRKT_SANITIZE})
 endif()
 
-add_library(mlpackrkt SHARED src/core.cpp src/dbscan.cpp src/density.cpp src/kernel_pca.cpp
+add_library(mlpackrkt SHARED src/core.cpp src/dbscan.cpp src/decision_tree.cpp src/density.cpp
+  src/kernel_pca.cpp
   src/kmeans.cpp src/mean_shift.cpp src/neighbors.cpp src/nmf.cpp src/nystroem.cpp src/pca.cpp
   src/projection.cpp src/radical.cpp src/scalers.cpp src/single_linkage.cpp
-  src/tsvd.cpp)
+  src/trees.cpp src/tsvd.cpp)
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
@@ -69,7 +70,8 @@ if(BUILD_TESTING)
     tests/core_test.cpp tests/dbscan_test.cpp tests/density_test.cpp tests/kernel_test.cpp
     tests/kmeans_test.cpp tests/mean_shift_test.cpp tests/neighbors_test.cpp tests/nmf_test.cpp
     tests/pca_test.cpp tests/radical_test.cpp tests/scalers_test.cpp
-    tests/single_linkage_test.cpp tests/tsvd_test.cpp tests/turns_test.cpp)
+    tests/single_linkage_test.cpp tests/tree_test.cpp tests/tree_split_test.cpp tests/tsvd_test.cpp
+    tests/turns_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   # The tests add up distances as common/ordered_distance.hpp does.
