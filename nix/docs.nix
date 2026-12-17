@@ -4,23 +4,14 @@
 {
   lib,
   stdenvNoCC,
-  fetchFromGitHub,
   makeFontsConf,
   dejavu_fonts,
+  datasetsCore,
   racket,
   shim,
   nativePackage,
 }:
 
-let
-  # The guide's iris data.
-  datasets = fetchFromGitHub {
-    owner = "bkc39";
-    repo = "datasets";
-    rev = "7c95ced319b8d76a0f437e070c3e8ffad6d30e56";
-    hash = "sha256-Uq6ldyyOjbzi8seQt2LYYIVxLULm9bvQOxOygx4UBOk=";
-  };
-in
 stdenvNoCC.mkDerivation {
   name = "rkt-mlpack-docs";
   src = lib.fileset.toSource {
@@ -42,7 +33,7 @@ stdenvNoCC.mkDerivation {
     export PLTADDONDIR=$TMPDIR/addon
     mkdir -p "$HOME" "$PLTADDONDIR" ${nativePackage}/native-libs
     cp ${shim}/lib/libmlpackrkt.* ${nativePackage}/native-libs/
-    cp -r ${datasets}/datasets-core . && chmod -R u+w datasets-core
+    cp -r ${datasetsCore} datasets-core && chmod -R u+w datasets-core
     raco pkg install --jobs 4 --batch --copy --no-docs --deps fail --scope user ./datasets-core ./mlpack ./mlpack-*/
     raco setup --jobs 4 --check-pkg-deps --unused-pkg-deps --pkgs datasets-core mlpack mlpack-doc 2>&1 | tee setup.log
     if grep -iE -A9 "undefined tag|multiple times|warning: " setup.log; then exit 1; fi

@@ -16,6 +16,13 @@ compared them with scikit-learn, SciPy or a known answer.
 - **Defaults and scaling follow scikit-learn** wherever mlpack differs.
 - **Linear models are ported, but late**, since glmnet covers most of them.
 
+## Owner decisions (2026-12-16)
+
+- **Bind what mlpack has.** No algorithms of our own in C++ for now, even where
+  mlpack's is slower or does less than scikit-learn's. The shim checks input,
+  converts layouts and calls mlpack. Issues record what that leaves out.
+- `mlpack-lib` depends on `datasets-core`, for `mlpack/table`.
+
 ## Families
 
 | Module | Algorithms | Racket on the CPU today |
@@ -45,6 +52,7 @@ encoding and data splits belong to the wrapper, in Racket.
 - Bare names such as `kmeans` are reserved for the wrapper.
 - Fits are functional: nothing mutates a result.
 - A family module depends on `mlpack/core` and never on another family.
+- `mlpack/table` turns a `datasets/core` table into a matrix.
 
 ## Core
 
@@ -107,7 +115,7 @@ Each is a rule for the shim, with a test.
 1. Scaffold and core, with k-means end to end.
 2. Clustering: DBSCAN, mean shift, single linkage, each a pull request. Euclidean
    distance only: rkt-cuml's cosine and precomputed distances are still to come.
-3. Decomposition and scaling.
+3. Tables, scaling and decomposition (#27).
 4. Neighbours and density.
 5. Naive Bayes, mixtures and hidden Markov models.
 6. Trees, with save and load. Release 0.1.

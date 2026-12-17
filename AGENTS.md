@@ -21,6 +21,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `lint/` | `raco review` rules for the repository's macros: add a macro that binds names |
 | `flake.nix` | the platforms, checks and dev shell |
 | `nix/mlpack.nix`, `nix/ensmallen.nix` | the two header-only libraries nixpkgs lacks |
+| `nix/datasets.nix` | the `datasets-core` package, which `mlpack-lib` depends on |
 | `nix/toolchain.cpp` | the program behind the `toolchain-*` checks |
 | `nix/shim.nix`, `nix/racket.nix` | the two builds that run the tests |
 | `nix/docs.nix`, `nix/docs-check.rkt` | the build that checks the manual and the README |

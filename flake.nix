@@ -80,8 +80,16 @@
             };
 
           nativePackage = if isDarwin then "mlpack-aarch64-macosx" else "mlpack-x86_64-linux";
-          racketPackages = pkgs.callPackage ./nix/racket.nix { inherit nativePackage pythonTwins shim; };
-          docs = pkgs.callPackage ./nix/docs.nix { inherit nativePackage shim; };
+          datasetsCore = pkgs.callPackage ./nix/datasets.nix { };
+          racketPackages = pkgs.callPackage ./nix/racket.nix {
+            inherit
+              datasetsCore
+              nativePackage
+              pythonTwins
+              shim
+              ;
+          };
+          docs = pkgs.callPackage ./nix/docs.nix { inherit datasetsCore nativePackage shim; };
           releaseSources = pkgs.callPackage ./nix/release-sources.nix { inherit ensmallen mlpack; };
 
           copyNativeLibs = pkgs.writeShellApplication {

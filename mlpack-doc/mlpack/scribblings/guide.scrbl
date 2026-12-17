@@ -30,11 +30,10 @@ Every algorithm takes a @tech{host matrix} with one sample per row:
 
 @examples[#:eval ev #:label #f
 (define iris (load-dataset-table 'iris))
-(define (column name)
-  (vector->list (dataset-table-column iris name)))
-(define measurements
-  (map column '("sepal-length" "sepal-width" "petal-length" "petal-width")))
-(define X (list*->host-matrix (apply map list measurements)))
+(define X
+  (table->host-matrix
+   iris
+   #:columns '("sepal-length" "sepal-width" "petal-length" "petal-width")))
 X
 ]
 
@@ -51,7 +50,7 @@ cluster:
 
 @examples[#:eval ev #:label #f
 (define labels (host-vector->list (kmeans-result-labels fit)))
-(define species (column "species"))
+(define species (vector->list (dataset-table-column iris "species")))
 (for/list ([same (in-list (group-by values (map list species labels)))])
   (append (first same) (list (length same))))
 ]
@@ -60,7 +59,9 @@ Setosa is a cluster of its own. The other two species overlap, and 16 of their
 flowers are in the other's cluster:
 
 @examples[#:eval ev #:label #f
-(define petals (map vector (third measurements) (fourth measurements)))
+(define petals
+  (host-matrix->list*
+   (table->host-matrix iris #:columns '("petal-length" "petal-width"))))
 (plot (for/list ([cluster (in-range 3)])
         (points (for/list ([petal (in-list petals)]
                            [label (in-list labels)]

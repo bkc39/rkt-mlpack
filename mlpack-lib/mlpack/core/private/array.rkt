@@ -11,6 +11,7 @@
          blank-vector
          check-float64
          copy-matrix
+         float-of
          flvector->host-matrix
          flvector->host-vector
          host-matrix->flvector
