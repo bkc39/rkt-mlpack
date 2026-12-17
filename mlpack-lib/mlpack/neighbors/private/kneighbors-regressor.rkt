@@ -1,0 +1,67 @@
+#lang racket/base
+
+(require (only-in mlpack/core/private/array
+                  column->vector
+                  host-matrix-cols
+                  host-matrix-ref
+                  host-matrix-rows
+                  host-matrix?
+                  host-vector->float64
+                  host-vector?
+                  vector->column)
+         (only-in mlpack/core/private/define-who define/who)
+         (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/hyperparameters define-hyperparameters)
+         (only-in mlpack/core/private/scalars check-finite-matrix check-matrix check-result)
+         (only-in racket/match match)
+         (only-in "averages.rkt" fit-averages neighbor-averages))
+
+(provide kneighbors-regressor-fit
+         kneighbors-regressor-params
+         kneighbors-regressor-predict
+         kneighbors-regressor-result-n-features-in
+         kneighbors-regressor-result-n-samples-fit
+         kneighbors-regressor-result?)
+
+(struct kneighbors-regressor-result (averages vector? n-samples-fit n-features-in))
+
+(define-hyperparameters kneighbors-regressor-params
+  [n-neighbors 5]
+  [weights 'uniform]
+  [metric 'euclidean])
+
+(define (y->targets who y rows)
+  (define targets
+    (match y
+      [(? host-vector?) (vector->column (host-vector->float64 y))]
+      [(? host-matrix?)
+       (check-matrix who 'y y)
+       y]
+      [_ (raise-mlpack who "y: expected a host-vector or a host-matrix, got ~e" y)]))
+  (unless (= (host-matrix-rows targets) rows)
+    (raise-mlpack who "y: expected ~a rows, got ~a" rows (host-matrix-rows targets)))
+  (check-finite-matrix who 'y targets)
+  targets)
+
+(define (matrix->terms m)
+  (for/vector #:length (host-matrix-rows m)
+              ([row (in-range (host-matrix-rows m))])
+    (for/list ([column (in-range (host-matrix-cols m))])
+      (cons column (host-matrix-ref m row column)))))
+
+(define/who (kneighbors-regressor-fit who X y #:hyperparameters kneighbors-regressor-params)
+  (check-matrix who 'X X)
+  (define targets (y->targets who y (host-matrix-rows X)))
+  (define width (host-matrix-cols targets))
+  (kneighbors-regressor-result
+   (fit-averages who X (matrix->terms targets) width n-neighbors weights metric)
+   (host-vector? y)
+   (host-matrix-rows X)
+   (host-matrix-cols X)))
+
+(define/who (kneighbors-regressor-predict who result [X #f])
+  (check-result who 'kneighbors-regressor-result kneighbors-regressor-result? result)
+  (define averages (neighbor-averages who (kneighbors-regressor-result-averages result) X))
+  (if (kneighbors-regressor-result-vector? result)
+      (column->vector averages)
+      averages))

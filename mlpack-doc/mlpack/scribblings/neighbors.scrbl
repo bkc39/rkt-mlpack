@@ -119,4 +119,133 @@ near
 A row whose distance differs from the @racket[radius] only by rounding may be in or
 out.}
 
+@defproc[(kneighbors-classifier-fit [X host-matrix?]
+                                    [y (or/c host-vector?
+                                             (listof exact-integer?)
+                                             (listof string?)
+                                             (listof symbol?))]
+                                    [#:n-neighbors n-neighbors exact-positive-integer? 5]
+                                    [#:weights weights (or/c 'uniform 'distance) 'uniform]
+                                    [#:metric metric
+                                     (or/c 'euclidean 'manhattan 'chebyshev 'cosine)
+                                     'euclidean]
+                                    [#:params params (or/c #f hash?) #f])
+         kneighbors-classifier-result?]{
+
+Keeps the rows of @racket[X] with their classes @racket[y], to predict a row's
+class from those of the fitted rows nearest it. A host-vector of classes holds
+@racket['int64].
+
+With the @racket[weights] @racket['uniform], each of the @racket[n-neighbors]
+neighbours has one vote. With @racket['distance], a vote counts as 1 over the
+distance, and if any neighbours are at a distance of 0, only they vote. The
+@racket[metric] is that of @racket[nearest-neighbors-fit].
+
+@examples[#:eval ev #:label #f
+(define fruit (list*->host-matrix '((150 7) (170 8) (140 7) (110 19) (120 18))))
+(define sorts
+  (kneighbors-classifier-fit fruit
+                             '(apple apple apple banana banana)
+                             #:n-neighbors 3))
+]}
+
+@defproc[(kneighbors-classifier-params
+          [params (or/c #f hash?) #f]
+          [#:n-neighbors n-neighbors exact-positive-integer? 5]
+          [#:weights weights (or/c 'uniform 'distance) 'uniform]
+          [#:metric metric (or/c 'euclidean 'manhattan 'chebyshev 'cosine) 'euclidean])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[kneighbors-classifier-fit], as @racket[kmeans-params]
+makes those of @racket[kmeans-fit].}
+
+@deftogether[(@defproc[(kneighbors-classifier-result? [v any/c]) boolean?]
+              @defproc[(kneighbors-classifier-result-classes
+                        [result kneighbors-classifier-result?])
+                       list?]
+              @defproc[(kneighbors-classifier-result-n-samples-fit
+                        [result kneighbors-classifier-result?])
+                       exact-positive-integer?]
+              @defproc[(kneighbors-classifier-result-n-features-in
+                        [result kneighbors-classifier-result?])
+                       exact-positive-integer?])]{
+
+A fit, its classes in increasing order, and the number of its rows and of their
+columns.}
+
+@defproc[(kneighbors-classifier-predict [result kneighbors-classifier-result?]
+                                        [X (or/c #f host-matrix?) #f])
+         (or/c host-vector? list?)]{
+
+The class with the most votes for each row of @racket[X]. If classes tie, the first
+in @racket[kneighbors-classifier-result-classes] wins. The result is a host-vector if
+the fit was given one, and otherwise a list. Without @racket[X], the class of each
+fitted row, by the votes of the others.
+
+@examples[#:eval ev #:label #f
+(kneighbors-classifier-predict sorts (list*->host-matrix '((160 9) (115 15))))
+]}
+
+@defproc[(kneighbors-classifier-predict-proba [result kneighbors-classifier-result?]
+                                              [X (or/c #f host-matrix?) #f])
+         host-matrix?]{
+
+Each class's share of the votes, with a row per row of @racket[X] and a column per
+class.
+
+@examples[#:eval ev #:label #f
+(kneighbors-classifier-result-classes sorts)
+(kneighbors-classifier-predict-proba sorts (list*->host-matrix '((160 9) (115 15))))
+]}
+
+@defproc[(kneighbors-regressor-fit [X host-matrix?]
+                                   [y (or/c host-vector? host-matrix?)]
+                                   [#:n-neighbors n-neighbors exact-positive-integer? 5]
+                                   [#:weights weights (or/c 'uniform 'distance) 'uniform]
+                                   [#:metric metric
+                                    (or/c 'euclidean 'manhattan 'chebyshev 'cosine)
+                                    'euclidean]
+                                   [#:params params (or/c #f hash?) #f])
+         kneighbors-regressor-result?]{
+
+Keeps the rows of @racket[X] with their targets @racket[y], to predict a row's
+target as the average of those of the fitted rows nearest it. A host-vector has one
+target per row, and a host-matrix a row of them. The other parameters are those of
+@racket[kneighbors-classifier-fit], whose @racket[weights] here weigh the average.}
+
+@defproc[(kneighbors-regressor-params
+          [params (or/c #f hash?) #f]
+          [#:n-neighbors n-neighbors exact-positive-integer? 5]
+          [#:weights weights (or/c 'uniform 'distance) 'uniform]
+          [#:metric metric (or/c 'euclidean 'manhattan 'chebyshev 'cosine) 'euclidean])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[kneighbors-regressor-fit], as @racket[kmeans-params]
+makes those of @racket[kmeans-fit].}
+
+@deftogether[(@defproc[(kneighbors-regressor-result? [v any/c]) boolean?]
+              @defproc[(kneighbors-regressor-result-n-samples-fit
+                        [result kneighbors-regressor-result?])
+                       exact-positive-integer?]
+              @defproc[(kneighbors-regressor-result-n-features-in
+                        [result kneighbors-regressor-result?])
+                       exact-positive-integer?])]{
+
+A fit, and the number of its rows and of their columns.}
+
+@defproc[(kneighbors-regressor-predict [result kneighbors-regressor-result?]
+                                       [X (or/c #f host-matrix?) #f])
+         (or/c host-vector? host-matrix?)]{
+
+The target of each row of @racket[X], in a host-vector if the fit was given one, and
+otherwise in a host-matrix. Without @racket[X], the target of each fitted row, as the
+others predict it.
+
+@examples[#:eval ev #:label #f
+(define days (list*->host-matrix '((1) (2) (3) (10))))
+(define warmth
+  (kneighbors-regressor-fit days (list->host-vector '(14 16 21 5)) #:n-neighbors 2))
+(kneighbors-regressor-predict warmth (list*->host-matrix '((2.8) (9))))
+]}
+
 @(close-eval ev)
