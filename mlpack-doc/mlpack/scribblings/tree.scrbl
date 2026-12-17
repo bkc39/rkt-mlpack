@@ -44,15 +44,16 @@ Each split tries @racket[max-features] columns: all, their square root or base-2
 logarithm, a number of them (@racket[1] is one column), or a share (@racket[1.0] is
 all of them), rounded down but at least 1. @racket[random-state] draws them, and
 does nothing when all are tried. Of equally good splits, the same one is made every
-time. A threshold is halfway between the two values it separates. scikit-learn rounds @racket[X] to 32
-bits first, so its thresholds can differ after about the seventh digit.
+time. A threshold is halfway between the two values it separates. scikit-learn rounds
+@racket[X] to 32 bits first, so its thresholds can differ after about the seventh
+digit.
 
 @racket[sample-weight] weighs each row in the criterion and in the shares at the
 leaves, but not in @racket[min-samples-leaf]. Its values are at least 0, with a sum
 of more than 0, and rows of weight 0 are left out.
 
-A tree as deep as its rows, such as one of alternating classes in sorted order, needs memory
-in the square of its rows: 0.4 GB for 10,000.
+A tree as deep as its rows, such as one of alternating classes in sorted order, needs
+memory in the square of its rows: 0.4 GB for 10,000.
 
 @examples[#:eval ev #:label #f
 (define fruit (list*->host-matrix '((150 7) (170 8) (140 7) (110 19) (120 18))))
