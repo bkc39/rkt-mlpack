@@ -6,7 +6,8 @@
          mlpack/density
          mlpack/neighbors
          mlpack/preprocessing
-         mlpack/table)
+         mlpack/table
+         mlpack/tree)
 
 (provide (all-from-out mlpack/cluster
                        mlpack/core
@@ -14,4 +15,5 @@
                        mlpack/density
                        mlpack/neighbors
                        mlpack/preprocessing
-                       mlpack/table))
+                       mlpack/table
+                       mlpack/tree))

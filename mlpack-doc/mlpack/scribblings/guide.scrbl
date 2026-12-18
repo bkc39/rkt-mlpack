@@ -274,6 +274,33 @@ helps to choose the number of neighbours, and shows again what scaling does:
 
 @racket[nearest-neighbors-fit] finds the neighbours themselves.
 
+@section[#:tag "tree-rules"]{Rules from the wines}
+
+A decision tree asks of a wine whether one measurement is at most a threshold, then
+another, until it reaches a leaf. Each question looks at one column alone, so the
+wines need no scaling. @racket[decision-tree-classifier-fit] grows three levels of
+questions here:
+
+@examples[#:eval ev #:label #f
+(define rules (decision-tree-classifier-fit wines cultivars #:max-depth 3))
+(decision-tree-classifier-predict rules new-wine)
+(decision-tree-classifier-predict-proba rules new-wine)
+]
+
+The answers are the cultivars' shares of the fitted wines in the new wine's leaf.
+A deeper tree sorts more of the fitted wines, and without @racket[#:max-depth] it
+sorts them all, which says little about new ones:
+
+@examples[#:eval ev #:label #f
+(for/list ([depth (in-list '(1 2 3 #f))])
+  (define fitted (decision-tree-classifier-fit wines cultivars #:max-depth depth))
+  (list depth
+        (decision-tree-classifier-result-n-leaves fitted)
+        (/ (count equal? (decision-tree-classifier-predict fitted wines) cultivars)
+           (length cultivars)
+           1.0)))
+]
+
 @section[#:tag "density-of-samples"]{The density of samples}
 
 A histogram depends on where its bars start. @racket[kernel-density-fit] puts a

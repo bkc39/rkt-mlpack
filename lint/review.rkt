@@ -34,6 +34,7 @@
                      define-splicing-syntax-class
                      define-syntax-class
                      define-syntax-parse-rule
+                     define-tree-accessors
                      define/who
                      test-case
                      test-twin)
@@ -69,6 +70,11 @@
                     (track-binding #'name)
                     (recur #'(lambda (f.kept ... ...)
                                body ...))))
+  (pattern ((~and head define-tree-accessors) result:id (~seq _:keyword accessor:id) ...)
+    #:attr review (lambda ()
+                    (recur #'head)
+                    (recur #'result)
+                    (for-each track-binding (attribute accessor))))
   (pattern ((~and head (~or* test-case test-twin)) name body ...)
     #:attr review (lambda ()
                     (recur #'head)

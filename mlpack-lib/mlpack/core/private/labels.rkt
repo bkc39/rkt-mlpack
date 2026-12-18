@@ -1,13 +1,20 @@
 #lang racket/base
 
-(require (only-in racket/list remove-duplicates)
-         (only-in "array.rkt" host-vector->list host-vector? list->host-vector)
+(require (only-in racket/list argmax range remove-duplicates)
+         (only-in "array.rkt"
+                  host-matrix-cols
+                  host-matrix-ref
+                  host-matrix-rows
+                  host-vector->list
+                  host-vector?
+                  list->host-vector)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide decode-labels
          encode-labels
          labels-classes
-         labels-codes)
+         labels-codes
+         shares->labels)
 
 (struct labels (classes codes vector?))
 
@@ -57,3 +64,9 @@
   (if (labels-vector? fitted)
       (list->host-vector decoded #:dtype 'int64)
       decoded))
+
+(define (shares->labels fitted shares)
+  (define places (range (host-matrix-cols shares)))
+  (decode-labels fitted
+                 (for/list ([row (in-range (host-matrix-rows shares))])
+                   (argmax (lambda (place) (host-matrix-ref shares row place)) places))))

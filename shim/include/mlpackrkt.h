@@ -332,6 +332,67 @@ MLPACKRKT_API int mlpackrkt_density_log(mlpackrkt_call* call,
                                         double rtol, double log_weight,
                                         double* densities);
 
+enum { MLPACKRKT_GINI = 0, MLPACKRKT_ENTROPY = 1 };
+
+// max_depth 0 is no limit; the root is at depth 0. criterion and n_classes are
+// the classifier's.
+typedef struct mlpackrkt_tree_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t criterion;
+  int64_t n_classes;
+  int64_t max_depth;
+  int64_t min_samples_leaf;
+  int64_t max_features;
+  int64_t random_state;
+} mlpackrkt_tree_options;
+
+// Trees in one set of arrays: tree t is nodes starts[t] to starts[t + 1] - 1,
+// its root first and in pre-order, so a left child is its parent's index + 1.
+// left and right are indices within the tree, and -1 at a leaf, where feature
+// is -2 and threshold -2.0. A row goes left when x[feature] <= threshold.
+// value is n_nodes x width: the shares of each class in the weight, or the
+// weighted mean. n_node_samples counts the rows of weight above 0, and impurity
+// is the Gini impurity, the entropy in bits or the weighted variance.
+typedef struct mlpackrkt_tree_arrays {
+  int64_t* starts;
+  int64_t* feature;
+  int64_t* left;
+  int64_t* right;
+  int64_t* n_node_samples;
+  double* threshold;
+  double* weighted_n_node_samples;
+  double* impurity;
+  double* value;
+} mlpackrkt_tree_arrays;
+
+typedef struct mlpackrkt_trees mlpackrkt_trees;
+
+// y holds the codes 0 to n_classes - 1, or the targets. sample_weight may be
+// null. Writes a set that the caller frees, and its number of nodes, which
+// sizes the arrays to copy it to.
+MLPACKRKT_API int mlpackrkt_tree_classifier_fit(
+    mlpackrkt_call* call, const mlpackrkt_tree_options* options,
+    const double* x, const int64_t* y, const double* sample_weight,
+    mlpackrkt_trees** grown, int64_t* n_nodes);
+MLPACKRKT_API int mlpackrkt_tree_regressor_fit(
+    mlpackrkt_call* call, const mlpackrkt_tree_options* options,
+    const double* x, const double* y, const double* sample_weight,
+    mlpackrkt_trees** grown, int64_t* n_nodes);
+MLPACKRKT_API int mlpackrkt_trees_copy(mlpackrkt_call* call,
+                                       const mlpackrkt_trees* grown,
+                                       const mlpackrkt_tree_arrays* out);
+MLPACKRKT_API void mlpackrkt_trees_free(mlpackrkt_trees* grown);
+
+// out is rows x width: the mean over the trees, added in their order, of the
+// value of the leaf that each row reaches. Any number of threads can read the
+// arrays at once.
+MLPACKRKT_API int mlpackrkt_trees_predict(mlpackrkt_call* call,
+                                          const mlpackrkt_tree_arrays* trees,
+                                          int64_t n_trees, int64_t width,
+                                          const double* x, int64_t rows,
+                                          int64_t cols, double* out);
+
 #ifdef __cplusplus
 }
 #endif
