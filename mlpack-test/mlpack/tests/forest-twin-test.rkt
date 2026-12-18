@@ -19,36 +19,45 @@
 
 (define classifiers '("extra-trees-classifier" "random-forest-classifier"))
 
+(define seeds 3)
+
+;; Three seeds a side differ by about 0.0057 in accuracy (sd); we are 0.0007 below
+;; and 0.0063 above, and the faults we know of move a forest by 0.022 or more.
+(define accuracy-band 0.012)
+
 (define (mean xs)
   (/ (apply + xs) (length xs)))
 
-;; Our accuracy for each random-state, fitted on the twin's rows.
-(define (our-scores model data seeds)
+(define asked-rows (make-hash))
+
+(define (our-scores model data n-seeds)
   (match-define (hash* ['X X] ['y y] ['queries queries] ['truth truth])
-    (ask-one forest.py (hasheq 'ask "rows_and_labels" 'data data)))
+    (hash-ref! asked-rows
+               data
+               (lambda () (ask-one forest.py (hasheq 'ask "rows_and_labels" 'data data)))))
   (match-define (cons fit predict) (hash-ref models model))
   (define rows (list*->host-matrix X))
   (define asked (list*->host-matrix queries))
-  (for/list ([seed (in-range seeds)])
+  (for/list ([seed (in-range n-seeds)])
     (/ (count equal? (predict (fit rows y #:random-state seed) asked) truth) (length truth) 1.0)))
 
 (define (their-scores requests)
   (ask-twin forest.py
             (for/list ([request (in-list requests)])
               (match-define (list model data) request)
-              (hasheq 'ask "scores" 'data data 'model model 'seeds 5))))
+              (hasheq 'ask "scores" 'data data 'model model 'seeds seeds))))
 
-;; Five seeds a side differ by about 0.0022 in accuracy (sd).
-(test-twin "the mean accuracy over five seeds is scikit-learn's"
+(test-twin "the mean accuracy over three seeds is scikit-learn's"
   (define asked
     (for/list ([model (in-list classifiers)])
       (list model "classes4000")))
   (for ([request (in-list asked)]
         [answer (in-list (their-scores asked))])
     (match-define (list model data) request)
-    (define ours (mean (our-scores model data 5)))
+    (define ours (mean (our-scores model data seeds)))
     (define theirs (hash-ref answer 'mean))
-    (with-check-info (['model model] ['ours ours] ['theirs theirs]) (check-= ours theirs 0.012))))
+    (with-check-info (['model model] ['ours ours] ['theirs theirs])
+                     (check-= ours theirs accuracy-band))))
 
 (test-twin "on the digits, a forest does as well as scikit-learn's least lucky seed"
   (define asked

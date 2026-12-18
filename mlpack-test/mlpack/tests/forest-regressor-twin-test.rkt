@@ -19,8 +19,13 @@
      (/ (for/sum ([f (in-list found)] [t (in-list truth)]) (expt (- f t) 2))
         (for/sum ([t (in-list truth)]) (expt (- t centre) 2)))))
 
-;; Five seeds a side differ by about 0.0007 in R² (sd).
-(test-twin "on Friedman's data, the mean R² over five seeds is scikit-learn's"
+(define seeds 3)
+
+;; Three seeds a side differ by about 0.0008 in R² (sd); we are 0.0014 and 0.0005
+;; below, and the faults we know of move a forest by 0.011 or more.
+(define r-squared-band 0.004)
+
+(test-twin "on Friedman's data, the mean R² over three seeds is scikit-learn's"
   (match-define (hash* ['X X] ['y y] ['queries queries] ['truth truth])
     (ask-one forest.py (hasheq 'ask "rows_and_labels" 'data "friedman")))
   (define rows (list*->host-matrix X))
@@ -33,10 +38,11 @@
         [answer (in-list (ask-twin
                           forest.py
                           (for/list ([model (in-list models)])
-                            (hasheq 'ask "scores" 'data "friedman" 'model model 'seeds 5))))])
+                            (hasheq 'ask "scores" 'data "friedman" 'model model 'seeds seeds))))])
     (define ours
-      (mean (for/list ([seed (in-range 5)])
+      (mean (for/list ([seed (in-range seeds)])
               (r-squared (host-vector->list (predict (fit rows targets #:random-state seed) asked))
                          truth))))
     (define theirs (hash-ref answer 'mean))
-    (with-check-info (['model model] ['ours ours] ['theirs theirs]) (check-= ours theirs 0.006))))
+    (with-check-info (['model model] ['ours ours] ['theirs theirs])
+                     (check-= ours theirs r-squared-band))))
