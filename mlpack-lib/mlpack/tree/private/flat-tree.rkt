@@ -220,9 +220,9 @@
           (and weight (host-vector-memory weight))
           cell
           (host-vector-memory n-nodes)))
-   (lambda (grown) (copy-trees who grown (host-vector-ref n-nodes 0) cols width n-estimators))))
+   (lambda () (copying-trees (host-vector-ref n-nodes 0) cols width n-estimators))))
 
-(define (copy-trees who grown nodes cols width n-estimators)
+(define (copying-trees nodes cols width n-estimators)
   (define (int64s)
     (blank-vector nodes 'int64))
   (define (float64s)
@@ -240,11 +240,10 @@
                (float64s)
                (blank-matrix nodes width)))
   (define arrays (flat-tree->arrays tree))
-  (call-native who
-               (lambda (call)
-                 (begin0 (mlpackrkt-trees-copy call grown arrays)
-                   (void/reference-sink tree))))
-  tree)
+  (values tree
+          (lambda (call grown)
+            (begin0 (mlpackrkt-trees-copy call grown arrays)
+              (void/reference-sink tree)))))
 
 ;; The addresses in the struct do not keep the tree from being collected.
 (define (flat-tree->arrays tree)
