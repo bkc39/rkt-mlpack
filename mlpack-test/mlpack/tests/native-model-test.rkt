@@ -91,14 +91,14 @@
     0)
   (check-equal? (call-with-native-model 'probe free (writing 48) (last-use use)) 'done)
   (check-equal? seen 48)
-  (check-equal? (freed) '(48)))
+  (check-equal? (filter values (freed)) '(48)))
 
 (test-case "a last use that fails reaches the caller, and the model is freed once"
   (for ([use (list (lambda (_call _pointer) (error 'inner "broke")) (lambda (_call _pointer) 1))]
         [message (list #rx"^inner: broke" #rx"^probe: ")])
     (define-values (freed free) (recording))
     (check-exn message (lambda () (call-with-native-model 'probe free (writing 48) (last-use use))))
-    (check-equal? (freed) '(48))
+    (check-equal? (filter values (freed)) '(48))
     (check-true (wait-for (lambda () (equal? (freed) '(#f 48)))))))
 
 (test-case "a model whose caller is killed before its last use is freed"
