@@ -209,18 +209,18 @@
                   samples
                   (hash-ref splitter-codes splitter)))
   (define n-nodes (blank-vector 1 'int64))
-  (call-with-native-model
-   who
-   mlpackrkt-trees-free
-   (lambda (call cell)
-     (fit call
-          options
-          (host-matrix-memory X)
-          (host-vector-memory y)
-          (and weight (host-vector-memory weight))
-          cell
-          (host-vector-memory n-nodes)))
-   (lambda () (copying-trees (host-vector-ref n-nodes 0) cols width n-estimators))))
+  (call-with-native-model who
+                          mlpackrkt-trees-free
+                          (lambda (call cell)
+                            (fit call
+                                 options
+                                 (host-matrix-memory X)
+                                 (host-vector-memory y)
+                                 (and weight (host-vector-memory weight))
+                                 cell
+                                 (host-vector-memory n-nodes)))
+                          (lambda ()
+                            (copying-trees (host-vector-ref n-nodes 0) cols width n-estimators))))
 
 (define (copying-trees nodes cols width n-estimators)
   (define (int64s)

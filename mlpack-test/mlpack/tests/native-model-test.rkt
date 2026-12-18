@@ -81,9 +81,7 @@
 
 (define (recording)
   (define freed '())
-  (values (lambda () freed)
-          (lambda (pointer)
-            (set! freed (cons (address pointer) freed)))))
+  (values (lambda () freed) (lambda (pointer) (set! freed (cons (address pointer) freed)))))
 
 (test-case "a model is freed by the time its last use returns"
   (define-values (freed free) (recording))
@@ -122,7 +120,8 @@
     (semaphore-post started)
     (semaphore-wait finish)
     0)
-  (let ([caller (thread (lambda () (call-with-native-model 'probe free (writing 48) (last-use use))))])
+  (let ([caller (thread (lambda ()
+                          (call-with-native-model 'probe free (writing 48) (last-use use))))])
     (semaphore-wait started)
     (kill-thread caller))
   (for ([_ (in-range 10)])
