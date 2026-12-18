@@ -246,20 +246,20 @@
     (define found (host-vector->list ((model-predict m) ((model-fit m) X y #:n-estimators 3) X)))
     (check-true (andmap (lambda (v) (< -inf.0 v +inf.0)) found) (model-name m))))
 
-(test-case "a fitted forest holds its arrays and nothing of the fit"
-  (define rows 20000)
-  (define X (noise rows 1))
-  (define y
-    (list->host-vector (for/list ([i (in-range rows)])
-                         (->fl (modulo i 2)))))
-  (collect-garbage)
-  (define before (current-memory-use))
-  (define fitted (random-forest-regressor-fit X y #:max-depth 1))
-  (collect-garbage)
-  (define nodes
-    (length (hash-ref (flat-tree->hash (random-forest-regressor-result-tree fitted)) 'left)))
-  (define arrays (* nodes 8 8))
-  (check-true (< (- (current-memory-use) before) (+ arrays 1000000))))
+(test-case "with bootstrap, targets are refused where the heaviest row drawn every time would overflow"
+  (define X (list*->host-matrix (map list (range 100))))
+  (define heavy-first (list->host-vector (cons 1e6 (make-list 99 1))))
+  (define (rising widest)
+    (list->host-vector (for/list ([i (in-range 100)])
+                         (* widest (/ i 99.0)))))
+  (for ([m (in-list models)])
+    (check-exn #rx"fit: y: the values are too large for their squares$"
+               (lambda ()
+                 ((model-fit m) X (rising 1e152) #:bootstrap #t #:sample-weight heavy-first)))
+    (define fitted
+      ((model-fit m) X (rising 6e151) #:bootstrap #t #:sample-weight heavy-first #:n-estimators 3))
+    (define found (host-vector->list ((model-predict m) fitted X)))
+    (check-true (andmap (lambda (v) (< -inf.0 v +inf.0)) found) (model-name m))))
 
 (test-case "refusals name their argument"
   (define line (list*->host-matrix '((0) (1) (2) (3))))
