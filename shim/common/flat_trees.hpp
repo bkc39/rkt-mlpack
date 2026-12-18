@@ -70,7 +70,6 @@ void flatten(const Tree& root, mlpackrkt_trees& set) {
   set.starts.push_back(static_cast<int64_t>(set.feature.size()));
 }
 
-// Adds the trees of `trees` after those of `set`.
 inline void append(mlpackrkt_trees& set, const mlpackrkt_trees& trees) {
   const auto join = [](auto& to, const auto& from) {
     to.insert(to.end(), from.begin(), from.end());

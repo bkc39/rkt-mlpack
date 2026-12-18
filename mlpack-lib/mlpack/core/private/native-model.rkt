@@ -3,7 +3,8 @@
 (require (only-in ffi/unsafe _pointer malloc ptr-ref ptr-set! register-finalizer void/reference-sink)
          (only-in "native.rkt" call-native))
 
-(provide fit-native-model
+(provide call-with-native-model
+         fit-native-model
          native-model-pointer
          search-tree-bytes)
 
@@ -28,6 +29,15 @@
                  (begin0 (fit call cell)
                    (void/reference-sink model))))
   model)
+
+;; Fits a model for `use` alone, and frees it when `use` returns; a break or an
+;; error before then leaves it to the finalizer.
+(define (call-with-native-model who free fit use)
+  (define model (fit-native-model who free 0 fit))
+  (begin0 (use (native-model-pointer model))
+    (parameterize-break #f
+                        (free (native-model-pointer model))
+                        (ptr-set! (native-model-cell model) _pointer #f))))
 
 ;; The rows and their order, and a box per column for every seven rows or so.
 (define (search-tree-bytes rows cols)

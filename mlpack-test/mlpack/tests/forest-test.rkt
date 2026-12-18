@@ -117,7 +117,8 @@
     (define classes '(0 1 4))
     (check-equal? ((model-predict m) fitted queries)
                   (for/list ([row (in-list (rows-of ((model-proba m) fitted queries)))])
-                    (list-ref classes (argmax (lambda (i) (list-ref row i)) (range 3)))))
+                    (match-define (cons class _) (argmax cdr (map cons classes row)))
+                    class))
     (define tied
       ((model-fit m) (list*->host-matrix '((0) (0))) '(b a) #:n-estimators 3 #:bootstrap #f))
     (check-equal? ((model-predict m) tied (list*->host-matrix '((0)))) '(a))))
@@ -153,8 +154,7 @@
   (check-equal? (extra-trees-classifier-result-classes et) '(a b c))
   (check-equal? (extra-trees-classifier-result-n-features-in et) 4))
 
-(test-case "fits and predictions agree on any number of threads"
-  ;; 64 trees of 3000 × 6 are enough work for a team of 2.
+(test-case "fits and predictions agree on up to four threads, which 64 trees of 3000 × 6 use"
   (define X (noise 3000 6))
   (define y (squares-mod 3000 6))
   (for ([m (in-list models)])
@@ -189,8 +189,9 @@
                                          #:max-features #f
                                          #:max-depth 4
                                          #:random-state 2)))
-  (check-no-ties (car same) X small-labels gini-impurity)
-  (check-equal? (remove-duplicates same) (list (car same))))
+  (match-define (cons first-tree _) same)
+  (check-no-ties first-tree X small-labels gini-impurity)
+  (check-equal? (remove-duplicates same) (list first-tree)))
 
 (test-case "a bootstrap weighs a row by the times it is drawn"
   (define X (noise 1000 2))
@@ -340,9 +341,7 @@
   (check-equal? (rows-of (random-forest-classifier-predict-proba fitted X))
                 (make-list 20 '(1.0 0.0))))
 
-(test-case "a chain as deep as its rows grows on each of several threads"
-  ;; Each tree needs a stack of its own: 6000 levels overflow 8 MB, the
-  ;; default of a thread, an OpenMP worker's too (OMP_STACKSIZE unset).
+(test-case "chains as deep as their rows grow one after the other on a thread"
   (define rows 6000)
   (define X (list*->host-matrix (map list (range rows))))
   (define y
@@ -444,7 +443,7 @@
     (extra-trees-classifier-fit line y #:n-estimators 1.0)]
    ["random-forest-classifier-result-classes: result: expected a random-forest-classifier-result, got 5"
     (random-forest-classifier-result-classes 5)]
-   ["extra-trees-classifier-predict: result: expected a extra-trees-classifier-result, got 5"
+   ["extra-trees-classifier-predict: result: expected an extra-trees-classifier-result, got 5"
     (extra-trees-classifier-predict 5 line)]
    ["random-forest-classifier-predict-proba: X: expected 1 columns, got 2"
     (random-forest-classifier-predict-proba fitted (list*->host-matrix '((1 2))))]))

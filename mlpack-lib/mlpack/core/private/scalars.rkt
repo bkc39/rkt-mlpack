@@ -59,7 +59,11 @@
 
 (define (check-result who kind expected? v)
   (unless (expected? v)
-    (raise-mlpack who "result: expected a ~a, got ~e" kind v)))
+    (raise-mlpack who
+                  "result: expected ~a ~a, got ~e"
+                  (if (regexp-match? #rx"^[aeiou]" (symbol->string kind)) "an" "a")
+                  kind
+                  v)))
 
 (define (check-float64-vector who key v)
   (unless (and (host-vector? v) (eq? (host-vector-dtype v) 'float64))

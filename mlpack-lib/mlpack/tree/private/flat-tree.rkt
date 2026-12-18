@@ -22,7 +22,7 @@
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/labels labels-codes)
          (only-in mlpack/core/private/native call-native define-native)
-         (only-in mlpack/core/private/native-model fit-native-model native-model-pointer)
+         (only-in mlpack/core/private/native-model call-with-native-model)
          (only-in mlpack/core/private/scalars
                   check-boolean
                   check-count
@@ -87,13 +87,12 @@
    [value _pointer])
   #:malloc-mode 'atomic-interior)
 
-(define-native mlpackrkt-tree-classifier-fit
-               (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer
-                     -> _int))
+(define _tree-fit
+  (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer -> _int))
 
-(define-native mlpackrkt-tree-regressor-fit
-               (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer
-                     -> _int))
+(define-native mlpackrkt-tree-classifier-fit _tree-fit)
+
+(define-native mlpackrkt-tree-regressor-fit _tree-fit)
 
 (define-native mlpackrkt-trees-copy (_fun #:blocking? #t _pointer _pointer _arrays-pointer -> _int))
 
@@ -210,19 +209,20 @@
                   samples
                   (hash-ref splitter-codes splitter)))
   (define n-nodes (blank-vector 1 'int64))
-  (define grown
-    (fit-native-model who
-                      mlpackrkt-trees-free
-                      (* n-estimators 16 rows (+ 8 width))
-                      (lambda (call cell)
-                        (fit call
-                             options
-                             (host-matrix-memory X)
-                             (host-vector-memory y)
-                             (and weight (host-vector-memory weight))
-                             cell
-                             (host-vector-memory n-nodes)))))
-  (define nodes (host-vector-ref n-nodes 0))
+  (call-with-native-model
+   who
+   mlpackrkt-trees-free
+   (lambda (call cell)
+     (fit call
+          options
+          (host-matrix-memory X)
+          (host-vector-memory y)
+          (and weight (host-vector-memory weight))
+          cell
+          (host-vector-memory n-nodes)))
+   (lambda (grown) (copy-trees who grown (host-vector-ref n-nodes 0) cols width n-estimators))))
+
+(define (copy-trees who grown nodes cols width n-estimators)
   (define (int64s)
     (blank-vector nodes 'int64))
   (define (float64s)
@@ -242,7 +242,7 @@
   (define arrays (flat-tree->arrays tree))
   (call-native who
                (lambda (call)
-                 (begin0 (mlpackrkt-trees-copy call (native-model-pointer grown) arrays)
+                 (begin0 (mlpackrkt-trees-copy call grown arrays)
                    (void/reference-sink tree))))
   tree)
 

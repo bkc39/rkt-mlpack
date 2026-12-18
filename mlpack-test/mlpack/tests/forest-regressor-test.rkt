@@ -7,7 +7,7 @@
                   extra-trees-regressor-result-tree
                   random-forest-regressor-result-tree)
          (only-in racket/flonum ->fl fl+ fl/)
-         (only-in racket/list count make-list remove-duplicates)
+         (only-in racket/list count make-list range remove-duplicates)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-refusals check-threads-agree noise)
@@ -107,8 +107,7 @@
                  (extra-trees-regressor-fit small small-targets #:n-estimators 1))
                 4))
 
-(test-case "fits and predictions agree on any number of threads"
-  ;; 64 trees of 3000 × 6 are enough work for a team of 2.
+(test-case "fits and predictions agree on up to four threads, which 64 trees of 3000 × 6 use"
   (define X (noise 3000 6))
   (define y (targets X))
   (for ([m (in-list models)])
@@ -238,6 +237,30 @@
                                          #:max-samples 0.5
                                          #:random-state 4)))))
 
+(test-case "targets are refused only where one tree's sum of squares would overflow"
+  (define X (list*->host-matrix (map list (range 10))))
+  (define y
+    (list->host-vector (for/list ([i (in-range 10)])
+                         (* i 1e152))))
+  (for ([m (in-list models)])
+    (define found (host-vector->list ((model-predict m) ((model-fit m) X y #:n-estimators 3) X)))
+    (check-true (andmap (lambda (v) (< -inf.0 v +inf.0)) found) (model-name m))))
+
+(test-case "a fitted forest holds its arrays and nothing of the fit"
+  (define rows 20000)
+  (define X (noise rows 1))
+  (define y
+    (list->host-vector (for/list ([i (in-range rows)])
+                         (->fl (modulo i 2)))))
+  (collect-garbage)
+  (define before (current-memory-use))
+  (define fitted (random-forest-regressor-fit X y #:max-depth 1))
+  (collect-garbage)
+  (define nodes
+    (length (hash-ref (flat-tree->hash (random-forest-regressor-result-tree fitted)) 'left)))
+  (define arrays (* nodes 8 8))
+  (check-true (< (- (current-memory-use) before) (+ arrays 1000000))))
+
 (test-case "refusals name their argument"
   (define line (list*->host-matrix '((0) (1) (2) (3))))
   (define y (list->host-vector '(0 1 2 3)))
@@ -256,9 +279,11 @@
     (extra-trees-regressor-fit line y #:max-samples 0.5)]
    ["extra-trees-regressor-fit: y: the values are too large for their squares"
     (extra-trees-regressor-fit line (list->host-vector '(0 1 2 1e154)))]
+   ["random-forest-regressor-fit: y: the values are too large for their squares"
+    (random-forest-regressor-fit line (list->host-vector '(0 1 2 1e154)))]
    ["random-forest-regressor-predict: result: expected a random-forest-regressor-result, got 5"
     (random-forest-regressor-predict 5 line)]
-   ["extra-trees-regressor-result-n-features-in: result: expected a extra-trees-regressor-result, got 5"
+   ["extra-trees-regressor-result-n-features-in: result: expected an extra-trees-regressor-result, got 5"
     (extra-trees-regressor-result-n-features-in 5)]
    ["extra-trees-regressor-predict: X: expected 1 columns, got 2"
     (extra-trees-regressor-predict fitted (list*->host-matrix '((1 2))))]))

@@ -17,9 +17,9 @@ inline double threshold_between(double a, double b) {
   return t == b ? a : t;
 }
 
-// mlpack's NumericSplitType for both trees (see plans/layout.md). The node's
-// best split so far is in `aux`, which the tree derives from, so a column wins
-// only by beating it; the gain returned is below 0, so every column is tried.
+// mlpack's NumericSplitType for both trees. The node's best split so far is in
+// `aux`, which the tree derives from, so a column wins only by beating it; the
+// gain returned is below 0, so every column is tried.
 template <class Search, class Fitness>
 struct split_rule {
   struct AuxiliarySplitInfo {
@@ -28,7 +28,6 @@ struct split_rule {
     bool found = false;
   };
 
-  // At least `minimum` rows a side; the gain is the sides' weighted sum.
   template <class Data, class Weights, class Gain>
   static double scan(double parent, const Data& data, const Weights& weights,
                      size_t minimum, arma::vec& splitInfo,
@@ -145,7 +144,7 @@ struct split_rule {
   }
 };
 
-// Every place between two values leaving m rows a side; the first best wins.
+// Of equal splits, the first wins.
 struct sorted_scan {
   template <class Data, class Gain>
   static bool search(const Data& data, size_t m, Gain& gain, double& t,
@@ -175,7 +174,6 @@ struct sorted_scan {
   }
 };
 
-// One threshold, uniform between the node's least and greatest value.
 struct random_threshold {
   template <class Data, class Gain>
   static bool search(const Data& data, size_t m, Gain& gain, double& t,
@@ -191,7 +189,7 @@ struct random_threshold {
     t = u * hi + (1 - u) * lo;  // never overflows, unlike lo + u * (hi - lo)
     if (!(lo <= t && t < hi))
       t = lo;
-    // Rows at most t first, the rest after them in reverse; no branch.
+    // Rows at most t first, the rest after them in reverse.
     static thread_local arma::uvec order;
     order.set_size(n);
     size_t left = 0, right = n - 1;

@@ -2,11 +2,13 @@
 
 #include <atomic>
 #include <cfloat>
+#include <cmath>
 #include <cstdint>
 #include <mlpack/core.hpp>
 #include <mlpack/methods/decision_tree.hpp>
 #include <random>
 #include <stdexcept>
+#include <tuple>
 #include <vector>
 
 #include "best_split.hpp"
@@ -93,8 +95,9 @@ struct fitted {
   std::vector<double> threshold, weighted_n_node_samples, impurity, value;
 
   fitted(const mlpackrkt_tree_options& o, const std::vector<double>& x,
-         const std::vector<int64_t>& y, const double* weights = nullptr) {
-    mlpackrkt_call call = {4, {}};
+         const std::vector<int64_t>& y, const double* weights = nullptr,
+         int64_t threads = 4) {
+    mlpackrkt_call call = {threads, {}};
     mlpackrkt_trees* grown = nullptr;
     int64_t nodes = 0;
     EXPECT_EQ(mlpackrkt_tree_classifier_fit(&call, &o, x.data(), y.data(),
@@ -122,6 +125,11 @@ struct fitted {
             weighted_n_node_samples.data(),
             impurity.data(),
             value.data()};
+  }
+
+  auto all() const {
+    return std::tie(starts, feature, left, right, n_node_samples, threshold,
+                    weighted_n_node_samples, impurity, value);
   }
 
   // Tree t's arrays but n_node_samples, which counts distinct rows.
@@ -180,6 +188,41 @@ TEST(Forest, TreeTOfABootstrapIsTheTreeOfItsDrawnCounts) {
       EXPECT_EQ(forest.tree(t), tree.tree(0)) << "tree " << t;
     }
   }
+}
+
+// The root's draws: the order of the one column, then its threshold. Either
+// way of fusing a product with the sum moves some of the thresholds.
+TEST(Forest, AFittedThresholdIsTheProductsAddedWithoutFusing) {
+  const double lo = 0.1234567, hi = 2.9876543;
+  const std::vector<double> x = {lo, hi, 0.35, 0.7};
+  const std::vector<int64_t> y = {0, 1, 0, 1};
+  int first_fused = 0, second_fused = 0;
+  for (int64_t seed = 0; seed < 200; ++seed) {
+    const mlpackrkt_tree_options o = {
+        4, 1, MLPACKRKT_GINI, 2, 1, 1, 1, seed, 1, 0, 4, MLPACKRKT_RANDOM};
+    std::mt19937_64 generator;
+    mlpackrkt::seed_tree(generator, static_cast<uint64_t>(seed), 0, 0);
+    generator();
+    const double u = static_cast<double>(generator() >> 11) * 0x1.0p-53;
+    const double unfused = u * hi + (1 - u) * lo;
+    first_fused += std::fma(u, hi, (1 - u) * lo) != unfused;
+    second_fused += std::fma(1 - u, lo, u * hi) != unfused;
+    EXPECT_EQ(fitted(o, x, y).threshold[0], unfused) << "seed " << seed;
+  }
+  EXPECT_GT(first_fused, 0);
+  EXPECT_GT(second_fused, 0);
+}
+
+// Enough work for a team of 4, whose trees finish in any order.
+TEST(Forest, TreesJoinInTheirOrderOnAnyNumberOfThreads) {
+  const int64_t rows = 2000, cols = 8, trees = 256;
+  const noisy data(rows, cols);
+  const mlpackrkt_tree_options o = {
+      rows, cols, MLPACKRKT_GINI, 2, 0,    1,
+      3,    0,    trees,          1, rows, MLPACKRKT_BEST};
+  const fitted one(o, data.x, data.y, nullptr, 1);
+  const fitted four(o, data.x, data.y, nullptr, 4);
+  EXPECT_TRUE(one.all() == four.all());
 }
 
 TEST(Forest, AppendedTreesFollowEachOther) {

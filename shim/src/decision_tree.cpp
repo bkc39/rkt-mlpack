@@ -65,9 +65,6 @@ struct fit {
     }
   }
 
-  // Tree t's weights: with bootstrap, max_samples rows drawn from all of them
-  // with replacement, each draw adding 1, times the user's weights. A draw
-  // that leaves no weight is drawn again from the rows of weight above 0.
   arma::rowvec weights_of(size_t tree) const {
     if (!options.bootstrap)
       return weights;
@@ -85,7 +82,6 @@ struct fit {
     return arma::any(drawn > 0) ? drawn : draw(arma::find(weights > 0));
   }
 
-  // mlpack's tree t is built, copied out and destroyed on a stack of its own.
   template <class Tree, class Split, class Targets, class... Arguments>
   grown_tree grow(size_t t, const arma::rowvec& w, const Targets& targets,
                   Arguments... arguments) const {
@@ -107,14 +103,13 @@ struct fit {
     return tree;
   }
 
-  // grow_one(t, weights) grows tree t. An exception in one is thrown again
-  // after the others finish.
   template <class Grow>
   void forest(Grow&& grow_one) {
     const auto n = static_cast<size_t>(options.n_estimators);
     std::vector<grown_tree> trees(n);
+    // Threads pay from about 10^5 values of X over all the trees.
     const mlpackrkt::thread_count team(std::min(
-        mlpackrkt::threads_for(points.n_elem * n), static_cast<int>(n)));
+        mlpackrkt::threads_for(10 * points.n_elem * n), static_cast<int>(n)));
     mlpackrkt::for_blocks(
         n, 1, [&](size_t t, size_t) { trees[t] = grow_one(t, weights_of(t)); });
     for (const grown_tree& tree : trees)
@@ -217,10 +212,11 @@ int mlpackrkt_tree_regressor_fit(mlpackrkt_call* call,
     require_finite(borrow_rows(y, targets.n_elem, 1).points, "y");
     const double widest = 2 * arma::abs(targets).max();
     const arma::rowvec& weights = fitting.weights;
-    const double draws =
-        options->bootstrap ? static_cast<double>(options->max_samples) : 1;
-    require(std::isfinite(widest * widest * draws *
-                          std::accumulate(weights.begin(), weights.end(), 0.0)),
+    const double heaviest_tree =
+        options->bootstrap
+            ? static_cast<double>(options->max_samples) * weights.max()
+            : std::accumulate(weights.begin(), weights.end(), 0.0);
+    require(std::isfinite(widest * widest * heaviest_tree),
             "y: the values are too large for their squares");
     if (options->splitter == MLPACKRKT_RANDOM)
       regress<random_split>(fitting, targets);
