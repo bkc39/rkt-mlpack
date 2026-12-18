@@ -29,8 +29,19 @@
                                 #:with (kept ...) #'(one)
                                 #:attr table #f))
 
+(define forest-suffixes
+  '("-fit" "-params" "-predict" "-result?" "-result-n-features-in" "-result-tree"))
+
+(define-splicing-syntax-class forest-option
+                              #:attributes (value suffixes)
+                              (pattern (~seq #:criterion value)
+                                #:attr suffixes '("-predict-proba" "-result-classes"))
+                              (pattern (~seq _:keyword value)
+                                #:attr suffixes '()))
+
 (define-syntax-class reviewed-form
-  #:datum-literals (define-cstruct define-hyperparameters
+  #:datum-literals (define-cstruct define-forest
+                     define-hyperparameters
                      define-splicing-syntax-class
                      define-syntax-class
                      define-syntax-parse-rule
@@ -75,6 +86,13 @@
                     (recur #'head)
                     (recur #'result)
                     (for-each track-binding (attribute accessor))))
+  (pattern ((~and head define-forest) model:id option:forest-option ...)
+    #:attr review (lambda ()
+                    (recur #'head)
+                    (for-each recur (attribute option.value))
+                    (for ([suffix (in-list
+                                   (apply append forest-suffixes (attribute option.suffixes)))])
+                      (track-binding #'model (string-append "~a" suffix)))))
   (pattern ((~and head (~or* test-case test-twin)) name body ...)
     #:attr review (lambda ()
                     (recur #'head)

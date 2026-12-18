@@ -1,7 +1,6 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _pointer)
-         (only-in mlpack/core/private/array
+(require (only-in mlpack/core/private/array
                   column->vector
                   host-matrix-rows
                   host-vector->float64
@@ -10,9 +9,12 @@
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/native define-native)
          (only-in mlpack/core/private/scalars check-length check-matrix)
-         (only-in "flat-tree.rkt" define-tree-accessors grow-tree tree-values))
+         (only-in "flat-tree.rkt"
+                  define-tree-accessors
+                  grow-tree
+                  mlpackrkt-tree-regressor-fit
+                  tree-values))
 
 (provide decision-tree-regressor-fit
          decision-tree-regressor-params
@@ -30,10 +32,6 @@
   [min-samples-leaf 1]
   [max-features #f]
   [random-state 0])
-
-(define-native mlpackrkt-tree-regressor-fit
-               (_fun #:blocking? #t _pointer _pointer _pointer _pointer _pointer _pointer _pointer
-                     -> _int))
 
 (define/who (decision-tree-regressor-fit who
                                          X

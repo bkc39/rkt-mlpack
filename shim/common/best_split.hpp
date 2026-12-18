@@ -11,79 +11,58 @@
 
 namespace mlpackrkt {
 
-// mlpack's NumericSplitType for both trees, in place of BestBinaryNumericSplit,
-// which never tries the last classification split, splits only where the gain
-// beats the parent's, and lets a later column win a tie. The node's best split
-// so far is in `aux`, which the tree derives from, so a column wins only by
-// beating it, and every column is tried: the gain returned is below 0. Only
-// the weighted path is used.
-template <class Fitness>
-struct best_split {
+// Halfway, but never at b, where a row of b would go left.
+inline double threshold_between(double a, double b) {
+  const double t = a / 2 + b / 2;
+  return t == b ? a : t;
+}
+
+// mlpack's NumericSplitType for both trees. The node's best split so far is in
+// `aux`, which the tree derives from, so a column wins only by beating it; the
+// gain returned is below 0, so every column is tried.
+template <class Search, class Fitness>
+struct split_rule {
   struct AuxiliarySplitInfo {
     double threshold = 0;
     double best = 0;
     bool found = false;
   };
 
-  // Halfway, but never at b, where a row of b would go left.
-  static double threshold_between(double a, double b) {
-    const double t = a / 2 + b / 2;
-    return t == b ? a : t;
-  }
-
-  // At most `minimum` rows on either side, and the gain at each place that
-  // separates two values: the weighted sum of the sides' gains.
   template <class Data, class Weights, class Gain>
   static double scan(double parent, const Data& data, const Weights& weights,
                      size_t minimum, arma::vec& splitInfo,
                      AuxiliarySplitInfo& aux, Gain&& gain) {
-    const size_t n = data.n_elem;
     const size_t m = std::max<size_t>(minimum, 1);
-    if ((!aux.found && -parent <= DBL_EPSILON) || m > n / 2) {
+    if ((!aux.found && -parent <= DBL_EPSILON) || m > data.n_elem / 2) {
       this_tree.varied = true;  // a leaf, whatever the columns
       return DBL_MAX;
     }
-    const arma::rowvec column(data);
-    if (column.min() == column.max())
+    double t = 0, scaled = 0;
+    if (!Search::search(data, m, gain, t, scaled) ||
+        (aux.found && !(scaled > aux.best)))
       return DBL_MAX;
-    this_tree.varied = true;
-    const arma::uvec order = arma::stable_sort_index(column);
-    bool improved = false;
-    gain.start(order, m);
-    for (size_t index = m; index <= n - m; ++index) {
-      gain.step(order, index - 1);
-      const double a = column[order[index - 1]];
-      const double b = column[order[index]];
-      if (a == b)
-        continue;
-      const double scaled = gain.value();
-      if (aux.found && !(scaled > aux.best))
-        continue;
-      aux = {threshold_between(a, b), scaled, true};
-      splitInfo.set_size(1);
-      splitInfo[0] = aux.threshold;
-      improved = true;
-    }
-    return improved ? std::min(aux.best / arma::accu(weights), -DBL_MIN)
-                    : DBL_MAX;
+    aux = {t, scaled, true};
+    splitInfo.set_size(1);
+    splitInfo[0] = t;
+    return std::min(aux.best / arma::accu(weights), -DBL_MIN);
   }
 
-  template <bool UseWeights, class Data, class Weights>
+  template <bool UseWeights, class Data, class Labels, class Weights>
   static double SplitIfBetter(double bestGain, const Data& data,
-                              const arma::Row<size_t>& labels,
-                              size_t numClasses, const Weights& weights,
-                              size_t minimumLeafSize, double,
-                              arma::vec& splitInfo, AuxiliarySplitInfo& aux) {
+                              const Labels& labels, size_t numClasses,
+                              const Weights& weights, size_t minimumLeafSize,
+                              double, arma::vec& splitInfo,
+                              AuxiliarySplitInfo& aux) {
     static_assert(UseWeights);
     struct {
-      const arma::Row<size_t>& labels;
+      const Labels& labels;
       const Weights& weights;
       size_t k;
       arma::mat sums;
       double sides[2] = {0, 0};
 
       void move(size_t row, size_t side) {
-        sums(labels[row], side) += weights[row];
+        sums.at(labels[row], side) += weights[row];
         sides[side] += weights[row];
       }
       void start(const arma::uvec& order, size_t m) {
@@ -92,7 +71,7 @@ struct best_split {
           move(order[i], i + 1 < m ? 0 : 1);
       }
       void step(const arma::uvec& order, size_t i) {
-        sums(labels[order[i]], 1) -= weights[order[i]];
+        sums.at(labels[order[i]], 1) -= weights[order[i]];
         sides[1] -= weights[order[i]];
         move(order[i], 0);
       }
@@ -164,5 +143,74 @@ struct best_split {
     return x <= splitInfo[0] ? 0 : 1;
   }
 };
+
+// Of equal splits, the first wins.
+struct sorted_scan {
+  template <class Data, class Gain>
+  static bool search(const Data& data, size_t m, Gain& gain, double& t,
+                     double& best) {
+    const size_t n = data.n_elem;
+    const arma::rowvec column(data);
+    if (column.min() == column.max())
+      return false;
+    this_tree.varied = true;
+    const arma::uvec order = arma::stable_sort_index(column);
+    bool found = false;
+    gain.start(order, m);
+    for (size_t index = m; index <= n - m; ++index) {
+      gain.step(order, index - 1);
+      const double a = column[order[index - 1]];
+      const double b = column[order[index]];
+      if (a == b)
+        continue;
+      const double scaled = gain.value();
+      if (found && !(scaled > best))
+        continue;
+      t = threshold_between(a, b);
+      best = scaled;
+      found = true;
+    }
+    return found;
+  }
+};
+
+struct random_threshold {
+  template <class Data, class Gain>
+  static bool search(const Data& data, size_t m, Gain& gain, double& t,
+                     double& scaled) {
+    const size_t n = data.n_elem;
+    const arma::rowvec values(data);
+    const double lo = values.min(), hi = values.max();
+    if (lo == hi)
+      return false;
+    this_tree.varied = true;
+    const double u =
+        static_cast<double>(this_tree.generator() >> 11) * 0x1.0p-53;
+    t = u * hi + (1 - u) * lo;  // never overflows, unlike lo + u * (hi - lo)
+    if (!(lo <= t && t < hi))
+      t = lo;
+    // Rows at most t first, the rest after them in reverse.
+    static thread_local arma::uvec order;
+    order.set_size(n);
+    size_t left = 0, right = n - 1;
+    for (size_t i = 0; i < n; ++i) {
+      const bool goes_left = values[i] <= t;
+      order[left] = i;
+      order[right] = i;
+      left += goes_left;
+      right -= !goes_left;
+    }
+    if (left < m || n - left < m)
+      return false;
+    gain.start(order, left + 1);
+    scaled = gain.value();
+    return true;
+  }
+};
+
+template <class Fitness>
+using best_split = split_rule<sorted_scan, Fitness>;
+template <class Fitness>
+using random_split = split_rule<random_threshold, Fitness>;
 
 }  // namespace mlpackrkt

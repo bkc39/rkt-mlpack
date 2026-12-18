@@ -4,21 +4,24 @@
          (only-in mlpack/tree/private/decision-tree-classifier decision-tree-classifier-result-tree)
          (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
          (only-in mlpack/tree/private/flat-tree flat-tree->hash)
-         (only-in racket/list remove-duplicates)
+         (only-in racket/list drop last remove-duplicates take)
          (only-in racket/match match-define)
          (only-in rackunit check-true))
 
 (provide check-greedy
          check-no-ties
+         check-random-thresholds
          classifier-arrays
          entropy-impurity
          gini-impurity
          inner-nodes
          kept
+         leaf-of
          leaves
          node-field
          node-rows
          regressor-arrays
+         trees-of
          variance-impurity)
 
 (define (classifier-arrays result)
@@ -52,6 +55,20 @@
   (if (<= (list-ref row (node-field arrays 'feature node)) (node-field arrays 'threshold node))
       (node-field arrays 'left node)
       (node-field arrays 'right node)))
+
+(define (leaf-of arrays row)
+  (let walk ([node 0])
+    (if (= (node-field arrays 'left node) -1)
+        node
+        (walk (next-node arrays node row)))))
+
+(define (trees-of arrays)
+  (define starts (hash-ref arrays 'starts))
+  (for/list ([from (in-list starts)]
+             [to (in-list (cdr starts))])
+    (for/hasheq ([(key column) (in-hash arrays)]
+                 #:unless (eq? key 'starts))
+      (values key (take (drop column from) (- to from))))))
 
 (define (node-rows arrays rows)
   (define reached (make-vector (length (hash-ref arrays 'left)) '()))
@@ -152,3 +169,27 @@
                            #:unless (= j column))
                    (< gain (- chosen (* 1e-9 (abs chosen)))))
                  (format "node ~a" node)))))
+
+;; Each inner node's threshold lies in [least, greatest) of its rows' values,
+;; with rows on both sides; returns how many are off every midpoint.
+(define (check-random-thresholds trees rows)
+  (define table
+    (for/vector ([row (in-list rows)])
+      (list->vector row)))
+  (for*/sum ([tree (in-list trees)] [reached (in-value (node-rows tree rows))]
+                                    [node (in-list (inner-nodes tree))])
+            (define column (node-field tree 'feature node))
+            (define t (node-field tree 'threshold node))
+            (define xs
+              (sort (for/list ([row (in-list (vector-ref reached node))])
+                      (vector-ref (vector-ref table row) column))
+                    <))
+            (match-define (cons least (and later (app last greatest))) xs)
+            (check-true (and (<= least t) (< t greatest)))
+            (check-true (pair? (vector-ref reached (node-field tree 'left node))))
+            (check-true (pair? (vector-ref reached (node-field tree 'right node))))
+            (if (for/or ([a (in-list xs)]
+                         [b (in-list later)])
+                  (= t (+ (/ a 2.0) (/ b 2.0))))
+                0
+                1)))

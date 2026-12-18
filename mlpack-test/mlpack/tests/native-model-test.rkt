@@ -2,7 +2,10 @@
 
 (require (only-in ffi/unsafe _intptr _pointer cast ptr-set!)
          mlpack/core
-         (only-in mlpack/core/private/native-model fit-native-model native-model-pointer)
+         (only-in mlpack/core/private/native-model
+                  call-with-native-model
+                  fit-native-model
+                  native-model-pointer)
          rackunit)
 
 (define (address pointer)
@@ -72,3 +75,78 @@
   (check-false freed)
   (semaphore-post finish)
   (check-true (wait-for (lambda () (equal? freed 32)))))
+
+(define ((last-use use))
+  (values 'done use))
+
+(define (recording)
+  (define freed '())
+  (values (lambda () freed) (lambda (pointer) (set! freed (cons (address pointer) freed)))))
+
+(test-case "a model is freed by the time its last use returns"
+  (define-values (freed free) (recording))
+  (define seen #f)
+  (define (use _call pointer)
+    (set! seen (address pointer))
+    0)
+  (check-equal? (call-with-native-model 'probe free (writing 48) (last-use use)) 'done)
+  (check-equal? seen 48)
+  (check-equal? (filter values (freed)) '(48)))
+
+(test-case "a last use that fails reaches the caller, and the model is freed once"
+  (for ([use (list (lambda (_call _pointer) (error 'inner "broke")) (lambda (_call _pointer) 1))]
+        [message (list #rx"^inner: broke" #rx"^probe: ")])
+    (define-values (freed free) (recording))
+    (check-exn message (lambda () (call-with-native-model 'probe free (writing 48) (last-use use))))
+    (check-equal? (filter values (freed)) '(48))
+    (check-true (wait-for (lambda () (equal? (freed) '(#f 48)))))))
+
+(test-case "a model whose caller is killed before its last use is freed"
+  (define-values (freed free) (recording))
+  (define started (make-semaphore))
+  (define (prepare)
+    (semaphore-post started)
+    (semaphore-wait (make-semaphore)))
+  (let ([caller (thread (lambda () (call-with-native-model 'probe free (writing 48) prepare)))])
+    (semaphore-wait started)
+    (kill-thread caller))
+  (check-true (wait-for (lambda () (equal? (freed) '(48))))))
+
+(test-case "a model whose caller is killed during its last use is freed once, after it"
+  (define-values (freed free) (recording))
+  (define started (make-semaphore))
+  (define finish (make-semaphore))
+  (define (use _call _pointer)
+    (semaphore-post started)
+    (semaphore-wait finish)
+    0)
+  (let ([caller (thread (lambda ()
+                          (call-with-native-model 'probe free (writing 48) (last-use use))))])
+    (semaphore-wait started)
+    (kill-thread caller))
+  (for ([_ (in-range 10)])
+    (collect-garbage)
+    (sleep 0.05))
+  (check-equal? (freed) '())
+  (semaphore-post finish)
+  (check-true (wait-for (lambda () (equal? (freed) '(#f 48))))))
+
+(test-case "a model whose caller is killed as it is freed is freed once"
+  (define-values (freed record) (recording))
+  (define freeing (make-semaphore))
+  (define finish (make-semaphore))
+  (define (free pointer)
+    (record pointer)
+    (when pointer
+      (semaphore-post freeing)
+      (semaphore-wait finish)))
+  (let ([caller (thread (lambda ()
+                          (call-with-native-model 'probe
+                                                  free
+                                                  (writing 48)
+                                                  (last-use (lambda (_call _pointer) 0)))))])
+    (semaphore-wait freeing)
+    (kill-thread caller))
+  (semaphore-post finish)
+  (check-true (wait-for (lambda () (= (length (freed)) 2))))
+  (check-equal? (freed) '(#f 48)))

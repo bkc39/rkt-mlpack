@@ -54,20 +54,21 @@ int mlpackrkt_trees_predict(mlpackrkt_call* call,
     const mlpackrkt::thread_count team(mlpackrkt::threads_for(
         points.n_cols * count *
         static_cast<size_t>(64 - __builtin_clzll(nodes))));
+    // A tree at a time over a block of rows, which keeps it in cache; each
+    // row still adds the trees in their order.
     mlpackrkt::for_blocks(points.n_cols, 256, [&](size_t first, size_t last) {
-      for (size_t row = first; row < last; ++row) {
-        double* sum = out + row * w;
-        std::fill(sum, sum + w, 0.0);
-        for (size_t tree = 0; tree < count; ++tree) {
-          const auto root = static_cast<size_t>(trees->starts[tree]);
+      std::fill(out + first * w, out + last * w, 0.0);
+      for (size_t tree = 0; tree < count; ++tree) {
+        const auto root = static_cast<size_t>(trees->starts[tree]);
+        for (size_t row = first; row < last; ++row) {
           const size_t leaf =
               root + mlpackrkt::leaf_of(*trees, root, points.colptr(row));
           for (size_t c = 0; c < w; ++c)
-            sum[c] += trees->value[leaf * w + c];
+            out[row * w + c] += trees->value[leaf * w + c];
         }
-        for (size_t c = 0; c < w; ++c)
-          sum[c] /= static_cast<double>(count);
       }
+      for (size_t i = first * w; i < last * w; ++i)
+        out[i] /= static_cast<double>(count);
     });
   });
 }

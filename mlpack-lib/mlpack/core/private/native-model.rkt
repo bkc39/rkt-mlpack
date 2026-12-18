@@ -3,7 +3,8 @@
 (require (only-in ffi/unsafe _pointer malloc ptr-ref ptr-set! register-finalizer void/reference-sink)
          (only-in "native.rkt" call-native))
 
-(provide fit-native-model
+(provide call-with-native-model
+         fit-native-model
          native-model-pointer
          search-tree-bytes)
 
@@ -28,6 +29,24 @@
                  (begin0 (fit call cell)
                    (void/reference-sink model))))
   model)
+
+;; `prepare` runs after the fit and returns the result and the model's last use,
+;; (lambda (call pointer) status). The worker that runs it holds the model, and no
+;; break or kill of the caller reaches it, until it has emptied the cell and freed.
+(define (call-with-native-model who free fit prepare)
+  (define model (fit-native-model who free 0 fit))
+  (define-values (result use) (prepare))
+  (call-native who
+               (lambda (call)
+                 (define cell (native-model-cell model))
+                 (dynamic-wind void
+                               (lambda () (use call (ptr-ref cell _pointer)))
+                               (lambda ()
+                                 (define pointer (ptr-ref cell _pointer))
+                                 (ptr-set! cell _pointer #f)
+                                 (free pointer)
+                                 (void/reference-sink model)))))
+  result)
 
 ;; The rows and their order, and a box per column for every seven rows or so.
 (define (search-tree-bytes rows cols)

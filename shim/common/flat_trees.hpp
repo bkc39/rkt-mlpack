@@ -70,6 +70,25 @@ void flatten(const Tree& root, mlpackrkt_trees& set) {
   set.starts.push_back(static_cast<int64_t>(set.feature.size()));
 }
 
+inline void append(mlpackrkt_trees& set, const mlpackrkt_trees& trees) {
+  const auto join = [](auto& to, const auto& from) {
+    to.insert(to.end(), from.begin(), from.end());
+  };
+  const int64_t offset = set.starts.back();
+  for (auto start = trees.starts.begin() + 1; start != trees.starts.end();
+       ++start)
+    set.starts.push_back(offset + *start);
+  join(set.feature, trees.feature);
+  join(set.left, trees.left);
+  join(set.right, trees.right);
+  join(set.n_node_samples, trees.n_node_samples);
+  join(set.threshold, trees.threshold);
+  join(set.weighted_n_node_samples, trees.weighted_n_node_samples);
+  join(set.impurity, trees.impurity);
+  join(set.value, trees.value);
+  set.width = trees.width;
+}
+
 // For each node of the last tree, the rows of weight above 0 that reach it,
 // their weight, and a column of sums of what `add` gives for each. A leaf adds
 // its rows in row order, and an inner node its children's sums, last node

@@ -39,7 +39,8 @@ tree refused(int status, const char* message) {
 mlpackrkt_tree_options options(int64_t rows, int64_t cols,
                                int64_t criterion = MLPACKRKT_GINI,
                                int64_t n_classes = 2) {
-  return {rows, cols, criterion, n_classes, 0, 1, cols, 0};
+  return {rows, cols, criterion, n_classes, 0,    1,
+          cols, 0,    1,         0,         rows, MLPACKRKT_BEST};
 }
 
 tree copied(mlpackrkt_trees* grown, int64_t nodes, int64_t width) {

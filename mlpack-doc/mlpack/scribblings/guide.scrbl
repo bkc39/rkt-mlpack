@@ -301,6 +301,38 @@ sorts them all, which says little about new ones:
            1.0)))
 ]
 
+@section[#:tag "forest-of-wines"]{A forest of wines}
+
+One tree learns the wines it was fitted by heart. A forest grows many, each from its
+own draw of the wines and with a few columns to choose from at each question, and
+averages them. Fitted on every other wine, here are the shares of the others that a
+tree, a random forest and extra trees get right:
+
+@examples[#:eval ev #:label #f
+(define (halve xs start)
+  (for/list ([x (in-list xs)]
+             [i (in-naturals start)]
+             #:when (even? i))
+    x))
+(define wine-rows (host-matrix->list* wines))
+(define (held-out fit predict)
+  (define fitted (fit (list*->host-matrix (halve wine-rows 0)) (halve cultivars 0)))
+  (define truth (halve cultivars 1))
+  (define guesses (predict fitted (list*->host-matrix (halve wine-rows 1))))
+  (/ (count equal? guesses truth) (length truth) 1.0))
+(list (held-out decision-tree-classifier-fit decision-tree-classifier-predict)
+      (held-out random-forest-classifier-fit random-forest-classifier-predict)
+      (held-out extra-trees-classifier-fit extra-trees-classifier-predict))
+]
+
+Its shares for a wine are the means of its trees' shares. Every tree of a forest fitted
+on all the wines puts the new wine in the first cultivar:
+
+@examples[#:eval ev #:label #f
+(random-forest-classifier-predict-proba (random-forest-classifier-fit wines cultivars)
+                                        new-wine)
+]
+
 @section[#:tag "density-of-samples"]{The density of samples}
 
 A histogram depends on where its bars start. @racket[kernel-density-fit] puts a
