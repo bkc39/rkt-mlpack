@@ -35,17 +35,18 @@
 Grows @racket[n-estimators] trees as @racket[decision-tree-classifier-fit] does, each
 from its own draw of the rows, to predict the classes @racket[y]. With
 @racket[bootstrap], a tree's rows are @racket[max-samples] rows drawn with replacement
-from all of them (@racket[#f] is all, and a real is that share, rounded half to even),
-and a row drawn twice weighs twice. Without it, every tree has every row. Each node of
-each tree tries @racket[max-features] columns, drawn again for each node.
+from all of them, and a row drawn twice weighs twice; a draw that holds only rows of
+weight 0 is drawn again from the others. @racket[max-samples], which needs
+@racket[bootstrap], is @racket[#f] for all the rows, a count of at most their number,
+or a real for that share of them, rounded half to even. Without @racket[bootstrap],
+every tree has every row. Each node of each tree tries @racket[max-features] columns,
+drawn again for each node.
 
-Tree @italic{t} is drawn from @racket[random-state] and @italic{t} alone, so a fit is
-the same on any number of threads. Trees grow at once on as many threads as there are,
-and each copies the rows it was drawn, so @italic{k} threads need memory for
-@italic{k} copies of @racket[X].
-
-A draw that holds only rows of weight 0 is drawn again from the others; scikit-learn
-grows a tree of NaN from it.
+Tree @italic{t} is seeded by @racket[random-state] and @italic{t}, so a fit is the same
+on any number of threads. Trees grow side by side on one thread, and one more for each
+100,000 values of @racket[X] counted once per tree, up to the number of trees and
+@racket[(current-thread-count)]. Each tree being grown copies the rows it was drawn, so
+@italic{k} threads need memory for @italic{k} copies of @racket[X].
 
 @examples[#:eval ev #:label #f
 (define fruit (list*->host-matrix '((150 7) (170 8) (140 7) (110 19) (120 18))))
@@ -131,7 +132,6 @@ Grows trees as @racket[random-forest-classifier-fit] does, but each node tries o
 threshold per column, drawn uniformly between the least and greatest value of the
 column in the node, and keeps the best of the columns it tries. A column whose
 threshold leaves fewer than @racket[min-samples-leaf] rows on a side counts as tried.
-Without @racket[bootstrap], the default, every tree has every row.
 
 @examples[#:eval ev #:label #f
 (define thicket (extra-trees-classifier-fit fruit '(apple apple apple banana banana)))
@@ -156,7 +156,8 @@ Without @racket[bootstrap], the default, every tree has every row.
           [#:random-state random-state exact-nonnegative-integer? 0])
          (hash/c symbol? any/c)]{
 
-The parameters for @racket[extra-trees-classifier-fit].}
+The parameters for @racket[extra-trees-classifier-fit], as @racket[kmeans-params]
+makes those of @racket[kmeans-fit].}
 
 @deftogether[(@defproc[(extra-trees-classifier-result? [v any/c]) boolean?]
               @defproc[(extra-trees-classifier-result-classes
@@ -224,7 +225,8 @@ by default, as in scikit-learn.
           [#:random-state random-state exact-nonnegative-integer? 0])
          (hash/c symbol? any/c)]{
 
-The parameters for @racket[random-forest-regressor-fit].}
+The parameters for @racket[random-forest-regressor-fit], as @racket[kmeans-params]
+makes those of @racket[kmeans-fit].}
 
 @deftogether[(@defproc[(random-forest-regressor-result? [v any/c]) boolean?]
               @defproc[(random-forest-regressor-result-n-features-in
@@ -284,7 +286,8 @@ Grows trees as @racket[random-forest-regressor-fit] does, with the thresholds of
           [#:random-state random-state exact-nonnegative-integer? 0])
          (hash/c symbol? any/c)]{
 
-The parameters for @racket[extra-trees-regressor-fit].}
+The parameters for @racket[extra-trees-regressor-fit], as @racket[kmeans-params]
+makes those of @racket[kmeans-fit].}
 
 @deftogether[(@defproc[(extra-trees-regressor-result? [v any/c]) boolean?]
               @defproc[(extra-trees-regressor-result-n-features-in

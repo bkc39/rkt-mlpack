@@ -309,23 +309,24 @@ averages them. Fitted on every other wine, here are the shares of the others tha
 tree, a random forest and extra trees get right:
 
 @examples[#:eval ev #:label #f
-(define (alternate xs keep?)
+(define (halve xs start)
   (for/list ([x (in-list xs)]
-             [i (in-naturals)]
-             #:when (keep? i))
+             [i (in-naturals start)]
+             #:when (even? i))
     x))
 (define wine-rows (host-matrix->list* wines))
 (define (held-out fit predict)
-  (define fitted
-    (fit (list*->host-matrix (alternate wine-rows even?)) (alternate cultivars even?)))
-  (define guesses (predict fitted (list*->host-matrix (alternate wine-rows odd?))))
-  (/ (count equal? guesses (alternate cultivars odd?)) 89 1.0))
+  (define fitted (fit (list*->host-matrix (halve wine-rows 0)) (halve cultivars 0)))
+  (define truth (halve cultivars 1))
+  (define guesses (predict fitted (list*->host-matrix (halve wine-rows 1))))
+  (/ (count equal? guesses truth) (length truth) 1.0))
 (list (held-out decision-tree-classifier-fit decision-tree-classifier-predict)
       (held-out random-forest-classifier-fit random-forest-classifier-predict)
       (held-out extra-trees-classifier-fit extra-trees-classifier-predict))
 ]
 
-The forest is surer of the new wine than one tree can say:
+Its shares for a wine are the means of its trees' shares. Every tree of a forest fitted
+on all the wines puts the new wine in the first cultivar:
 
 @examples[#:eval ev #:label #f
 (random-forest-classifier-predict-proba (random-forest-classifier-fit wines cultivars)

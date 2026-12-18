@@ -46,59 +46,79 @@
          random-forest-regressor-result-tree
          random-forest-regressor-result?)
 
+;; What a forest fits, and how it reads its trees' values: X and y give the
+;; native fit's y, the width of a node's value, and the labels the result keeps.
+(struct targets (fit encode decode))
+
+(define (encode-classes who X y)
+  (define labels (encode-labels who y (host-matrix-rows X)))
+  (values (labels->codes labels) (length (labels-classes labels)) labels))
+
+(define (encode-numbers who X y)
+  (check-length who 'y y (host-matrix-rows X))
+  (values (host-vector->float64 y) 1 #f))
+
+(define classes (targets mlpackrkt-tree-classifier-fit encode-classes shares->labels))
+
+(define numbers
+  (targets mlpackrkt-tree-regressor-fit encode-numbers (lambda (_ means) (column->vector means))))
+
 (define criterion-codes (hasheq 'gini 0 'entropy 1))
 
 (begin-for-syntax
   (define (named model suffix)
     (format-id model "~a-~a" model suffix))
-  ;; define/who binds a table's keys in the table's context.
-  (define (keys-of table keys)
-    (for/list ([key (in-list keys)])
-      (datum->syntax table key table))))
+  ;; define/who binds a table's keys in the table's context, the model's.
+  (define (key-of model key)
+    (datum->syntax model key model)))
 
-(define-syntax-parse-rule (define-forest-classifier model:id
-                                                    #:splitter splitter:id
-                                                    #:bootstrap default-bootstrap:boolean)
+;; A classifier has a criterion, classes and shares.
+(define-syntax-parse-rule (define-forest
+                           model:id
+                           #:splitter splitter:id
+                           #:bootstrap default-bootstrap:boolean
+                           #:max-features default-max-features:expr
+                           #:targets kind:id
+                           (~optional (~seq #:criterion default-criterion:expr
+                                            (~bind [criterion (key-of #'model 'criterion)]
+                                                   [result-classes (named #'model "result-classes")]
+                                                   [predict-proba (named #'model "predict-proba")]))))
   #:with result (named #'model "result")
   #:with result-labels (named #'model "result-labels")
   #:with params (named #'model "params")
   #:with fit (named #'model "fit")
-  #:with classes (named #'model "result-classes")
   #:with n-features-in (named #'model "result-n-features-in")
-  #:with predict-proba (named #'model "predict-proba")
   #:with predict (named #'model "predict")
   #:with
-  (n-estimators criterion max-depth min-samples-leaf max-features bootstrap max-samples random-state)
-  (keys-of #'params
-           '(n-estimators criterion
-                          max-depth
-                          min-samples-leaf
-                          max-features
-                          bootstrap
-                          max-samples
-                          random-state))
+  (n-estimators max-depth min-samples-leaf max-features bootstrap max-samples random-state)
+  (for/list ([key (in-list '(n-estimators max-depth
+                                          min-samples-leaf
+                                          max-features
+                                          bootstrap
+                                          max-samples
+                                          random-state))])
+    (key-of #'model key))
   (begin
     (struct result (tree labels))
     (define-hyperparameters params
       [n-estimators 100]
-      [criterion 'gini]
+      (~? [criterion default-criterion])
       [max-depth #f]
       [min-samples-leaf 1]
-      [max-features 'sqrt]
+      [max-features default-max-features]
       [bootstrap default-bootstrap]
       [max-samples #f]
       [random-state 0])
     (define/who (fit who X y #:hyperparameters params #:sample-weight [sample-weight #f])
       (check-matrix who 'X X)
-      (define labels (encode-labels who y (host-matrix-rows X)))
-      (define code (choice-code who 'criterion criterion-codes criterion))
+      (define-values (codes width labels) ((targets-encode kind) who X y))
       (result (grow-tree who
-                         mlpackrkt-tree-classifier-fit
+                         (targets-fit kind)
                          X
-                         (labels->codes labels)
+                         codes
                          sample-weight
-                         #:width (length (labels-classes labels))
-                         #:criterion code
+                         #:width width
+                         (~? (~@ #:criterion (choice-code who 'criterion criterion-codes criterion)))
                          #:n-estimators n-estimators
                          #:max-depth max-depth
                          #:min-samples-leaf min-samples-leaf
@@ -109,57 +129,33 @@
                          #:splitter 'splitter)
               labels))
     (define-tree-accessors result #:fitted fitted #:n-features-in n-features-in)
-    (define/who (classes who v)
-      (fitted who v)
-      (labels-classes (result-labels v)))
-    (define/who (predict-proba who v X) (tree-values who (fitted who v) X))
+    (~? (define/who (result-classes who v)
+          (fitted who v)
+          (labels-classes (result-labels v))))
+    (~? (define/who (predict-proba who v X) (tree-values who (fitted who v) X)))
     (define/who (predict who v X)
-      (define shares (tree-values who (fitted who v) X))
-      (shares->labels (result-labels v) shares))))
+      (define means (tree-values who (fitted who v) X))
+      ((targets-decode kind) (result-labels v) means))))
 
-(define-syntax-parse-rule (define-forest-regressor model:id
-                                                   #:splitter splitter:id
-                                                   #:bootstrap default-bootstrap:boolean)
-  #:with result (named #'model "result")
-  #:with params (named #'model "params")
-  #:with fit (named #'model "fit")
-  #:with n-features-in (named #'model "result-n-features-in")
-  #:with predict (named #'model "predict")
-  #:with
-  (n-estimators max-depth min-samples-leaf max-features bootstrap max-samples random-state)
-  (keys-of #'params
-           '(n-estimators max-depth min-samples-leaf max-features bootstrap max-samples random-state))
-  (begin
-    (struct result (tree))
-    (define-hyperparameters params
-      [n-estimators 100]
-      [max-depth #f]
-      [min-samples-leaf 1]
-      [max-features 1.0]
-      [bootstrap default-bootstrap]
-      [max-samples #f]
-      [random-state 0])
-    (define/who (fit who X y #:hyperparameters params #:sample-weight [sample-weight #f])
-      (check-matrix who 'X X)
-      (check-length who 'y y (host-matrix-rows X))
-      (result (grow-tree who
-                         mlpackrkt-tree-regressor-fit
-                         X
-                         (host-vector->float64 y)
-                         sample-weight
-                         #:width 1
-                         #:n-estimators n-estimators
-                         #:max-depth max-depth
-                         #:min-samples-leaf min-samples-leaf
-                         #:max-features max-features
-                         #:bootstrap bootstrap
-                         #:max-samples max-samples
-                         #:random-state random-state
-                         #:splitter 'splitter)))
-    (define-tree-accessors result #:fitted fitted #:n-features-in n-features-in)
-    (define/who (predict who v X) (column->vector (tree-values who (fitted who v) X)))))
-
-(define-forest-classifier random-forest-classifier #:splitter best #:bootstrap #t)
-(define-forest-classifier extra-trees-classifier #:splitter random #:bootstrap #f)
-(define-forest-regressor random-forest-regressor #:splitter best #:bootstrap #t)
-(define-forest-regressor extra-trees-regressor #:splitter random #:bootstrap #f)
+(define-forest random-forest-classifier
+               #:splitter best
+               #:bootstrap #t
+               #:max-features 'sqrt
+               #:targets classes
+               #:criterion 'gini)
+(define-forest extra-trees-classifier
+               #:splitter random
+               #:bootstrap #f
+               #:max-features 'sqrt
+               #:targets classes
+               #:criterion 'gini)
+(define-forest random-forest-regressor
+               #:splitter best
+               #:bootstrap #t
+               #:max-features 1.0
+               #:targets numbers)
+(define-forest extra-trees-regressor
+               #:splitter random
+               #:bootstrap #f
+               #:max-features 1.0
+               #:targets numbers)

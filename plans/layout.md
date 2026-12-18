@@ -162,6 +162,10 @@ Each is a rule for the shim, with a test.
   a team of T threads holds T copies of the data: 6.5 GB for 10⁶ × 100 on 8
   threads.
 
+- **Near-constant columns:** scikit-learn compares a node's values in float32 and
+  takes a column whose values there differ by at most 1e-7 as constant; ours splits
+  it, so trees can differ deep down.
+
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
 

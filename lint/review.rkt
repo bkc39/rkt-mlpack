@@ -29,9 +29,18 @@
                                 #:with (kept ...) #'(one)
                                 #:attr table #f))
 
+(define forest-suffixes
+  '("-fit" "-params" "-predict" "-result?" "-result-n-features-in" "-result-tree"))
+
+(define-splicing-syntax-class forest-option
+                              #:attributes (value suffixes)
+                              (pattern (~seq #:criterion value)
+                                #:attr suffixes '("-predict-proba" "-result-classes"))
+                              (pattern (~seq _:keyword value)
+                                #:attr suffixes '()))
+
 (define-syntax-class reviewed-form
-  #:datum-literals (define-cstruct define-forest-classifier
-                     define-forest-regressor
+  #:datum-literals (define-cstruct define-forest
                      define-hyperparameters
                      define-splicing-syntax-class
                      define-syntax-class
@@ -77,16 +86,12 @@
                     (recur #'head)
                     (recur #'result)
                     (for-each track-binding (attribute accessor))))
-  (pattern ((~and head (~or* define-forest-classifier define-forest-regressor)) model:id _ ...)
-    #:do
-    [(define suffixes
-       (append (if (eq? (syntax-e #'head) 'define-forest-classifier)
-                   '("-predict-proba" "-result-classes")
-                   '())
-               '("-fit" "-params" "-predict" "-result?" "-result-n-features-in" "-result-tree")))]
+  (pattern ((~and head define-forest) model:id option:forest-option ...)
     #:attr review (lambda ()
                     (recur #'head)
-                    (for ([suffix (in-list suffixes)])
+                    (for-each recur (attribute option.value))
+                    (for ([suffix (in-list
+                                   (apply append forest-suffixes (attribute option.suffixes)))])
                       (track-binding #'model (string-append "~a" suffix)))))
   (pattern ((~and head (~or* test-case test-twin)) name body ...)
     #:attr review (lambda ()
