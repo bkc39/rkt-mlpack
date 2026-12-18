@@ -38,9 +38,9 @@ from its own draw of the rows, to predict the classes @racket[y]. With
 from all of them, and a row drawn twice weighs twice; a draw that holds only rows of
 weight 0 is drawn again from the others. @racket[max-samples], which needs
 @racket[bootstrap], is @racket[#f] for all the rows, a count of at most their number,
-or a real for that share of them, rounded half to even. Without @racket[bootstrap],
-every tree has every row. Each node of each tree tries @racket[max-features] columns,
-drawn again for each node.
+or a real for that share of them, rounded half to even and at least 1. Without
+@racket[bootstrap], every tree has every row. Each node of each tree tries
+@racket[max-features] columns, drawn again for each node.
 
 Tree @italic{t} is seeded by @racket[random-state] and @italic{t}, so a fit is the same
 on any number of threads. Trees grow side by side on one thread, and one more for each
