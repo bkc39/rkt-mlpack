@@ -2,7 +2,10 @@
 
 (require (only-in ffi/unsafe _intptr _pointer cast ptr-set!)
          mlpack/core
-         (only-in mlpack/core/private/native-model fit-native-model native-model-pointer)
+         (only-in mlpack/core/private/native-model
+                  call-with-native-model
+                  fit-native-model
+                  native-model-pointer)
          rackunit)
 
 (define (address pointer)
@@ -72,3 +75,13 @@
   (check-false freed)
   (semaphore-post finish)
   (check-true (wait-for (lambda () (equal? freed 32)))))
+
+(test-case "a model whose user is killed as it is freed is freed once"
+  (define freed '())
+  (define (free pointer)
+    (set! freed (cons (address pointer) freed))
+    (when pointer
+      (kill-thread (current-thread))))
+  (thread-wait (thread (lambda () (call-with-native-model 'probe free (writing 48) void))))
+  (check-true (wait-for (lambda () (= (length freed) 2))))
+  (check-equal? freed '(#f 48)))

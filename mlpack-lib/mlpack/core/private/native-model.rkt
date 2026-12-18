@@ -31,13 +31,15 @@
   model)
 
 ;; Fits a model for `use` alone, and frees it when `use` returns; a break or an
-;; error before then leaves it to the finalizer.
+;; error before then leaves it to the finalizer. The cell is emptied first, so
+;; that the finalizer of a caller killed here frees nothing twice.
 (define (call-with-native-model who free fit use)
   (define model (fit-native-model who free 0 fit))
   (begin0 (use (native-model-pointer model))
     (parameterize-break #f
-                        (free (native-model-pointer model))
-                        (ptr-set! (native-model-cell model) _pointer #f))))
+                        (define pointer (native-model-pointer model))
+                        (ptr-set! (native-model-cell model) _pointer #f)
+                        (free pointer))))
 
 ;; The rows and their order, and a box per column for every seven rows or so.
 (define (search-tree-bytes rows cols)
