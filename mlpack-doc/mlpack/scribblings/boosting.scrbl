@@ -27,8 +27,8 @@
 Grows up to @racket[n-estimators] trees in turn, each as
 @racket[decision-tree-classifier-fit] grows one, to predict one or two classes
 @racket[y]. More classes are refused. Each tree counts the rows that the trees before
-it got wrong for more, and a tree that gets more right weighs more in the vote. A fit
-in which no tree is better than chance fails. @racket[random-state] settles ties.
+it got wrong for more, and the trees then vote, each with its weight. A fit in which
+no tree is better than chance fails. @racket[random-state] settles ties.
 
 @examples[#:eval ev #:label #f
 (define days (list*->host-matrix '((0) (1) (2) (3) (4) (5))))
@@ -61,7 +61,8 @@ those of @racket[kmeans-fit].}
                        host-vector?])]{
 
 A fit, its classes in increasing order, the number of columns of its rows, and the
-weight of each tree in the vote, in a float64 host-vector.
+weight of each tree in the vote, in a float64 host-vector. A tree that is right on
+every row weighs 2 or more, where scikit-learn gives it 1.
 
 @examples[#:eval ev #:label #f
 (adaboost-classifier-result-estimator-weights weather)

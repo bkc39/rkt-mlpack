@@ -218,7 +218,9 @@
   (define least-bytes-of-a-tree-with-a-leaf-per-row (* 200 (sub1 (* 2 n))))
   (define base (settled-memory-use))
   (let ([fitted (adaboost-classifier-fit chain alternating #:max-depth #f #:n-estimators 2)])
-    (check >= (- (settled-memory-use) base) least-bytes-of-a-tree-with-a-leaf-per-row)
+    (check >=
+           (- (settled-memory-use) base)
+           (* (length (weights-of fitted)) least-bytes-of-a-tree-with-a-leaf-per-row))
     (check-equal? (adaboost-classifier-predict fitted chain) alternating))
   (check-within (- (settled-memory-use) base) 0 1000000))
 

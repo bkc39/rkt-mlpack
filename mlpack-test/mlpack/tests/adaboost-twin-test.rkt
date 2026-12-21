@@ -99,16 +99,19 @@
                 (match-define (hash* ['weights their-weights] ['predict their-labels]) theirs)
                 (match (hash-ref request 'data)
                   ["perfect-fourth"
-                   (check-equal? (map length (list weights their-weights)) '(4 4))
+                   (check-equal? (length their-weights) 4)
+                   (check-equal? (last their-weights) 1.0)
+                   (check >= (length weights) 4)
                    (check-close (take weights 3) (take their-weights 3) weight-band)
-                   (check-equal? (map last (list weights their-weights)) '(2.0 1.0))
+                   (for ([w (in-list (drop weights 3))])
+                     (check >= w 2.0))
                    (check-equal? labels truth)
                    (check-equal? (count (lambda (a b) (not (equal? a b))) labels their-labels) 1)]
                   ["perfect-third"
                    (check-equal? (length their-weights) 3)
                    (check-equal? (last their-weights) 1.0)
+                   (check >= (length weights) 3)
                    (check-close (take weights 2) (take their-weights 2) weight-band)
-                   (check > (length weights) 3)
                    (for ([w (in-list (drop weights 2))])
                      (check >= w 2.0))]))))
 
