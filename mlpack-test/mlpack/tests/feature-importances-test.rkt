@@ -10,11 +10,12 @@
                   extra-trees-regressor-result-tree
                   random-forest-classifier-result-tree
                   random-forest-regressor-result-tree)
-         (only-in racket/list last make-list)
+         (only-in racket/flonum fl* fl+ fl- fl/ fl< fl>)
+         (only-in racket/list last list-set make-list)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-refusals noise)
-         (only-in "private/tree-oracle.rkt" importances-of node-field trees-of)
+         (only-in "private/tree-oracle.rkt" importances-of inner-nodes node-field trees-of)
          (only-in "private/twin.rkt" check-close))
 
 (struct model (name fit importances n-features-in tree classify?))
@@ -186,44 +187,74 @@
   (for ([m (in-list forests)])
     (check-zeros m (fit m small (hasheq '#:n-estimators 3) #:y (constant m)) 4)))
 
+(define tree-n-leaves
+  (list decision-tree-classifier-result-n-leaves decision-tree-regressor-result-n-leaves))
+
+(define (alternating m n)
+  (match-define (list at-even at-odd)
+    (if (model-classify? m)
+        '(a b)
+        '(0.0 1.0)))
+  (for/list ([i (in-range n)])
+    (if (even? i) at-even at-odd)))
+
 (test-case "splits that lower nothing give zeros, not NaN"
   (define X (list*->host-matrix '((0 5) (0 5) (1 5) (1 5))))
-  (define (y-for m)
-    (if (model-classify? m)
-        '(a b a b)
-        '(0.0 1.0 0.0 1.0)))
   (for ([m (in-list trees)]
-        [n-leaves (in-list (list decision-tree-classifier-result-n-leaves
-                                 decision-tree-regressor-result-n-leaves))])
-    (define fitted (fit m X #:y (y-for m)))
+        [n-leaves (in-list tree-n-leaves)])
+    (define fitted (fit m X #:y (alternating m 4)))
     (check-equal? (n-leaves fitted) 2 (model-name m))
     (check-equal? (importances m fitted) '(0.0 0.0) (model-name m)))
   (for ([m (in-list forests)])
-    (check-equal? (importances m (fit m X (hasheq '#:bootstrap #f) #:y (y-for m)))
+    (check-equal? (importances m (fit m X (hasheq '#:bootstrap #f) #:y (alternating m 4)))
                   '(0.0 0.0)
                   (model-name m))))
+
+(define (float-gains tree n-features)
+  (define (weighted-impurity node)
+    (fl* (node-field tree 'weighted-n-node-samples node) (node-field tree 'impurity node)))
+  (define by-column
+    (for/fold ([gains (make-list n-features 0.0)]) ([node (in-list (inner-nodes tree))])
+      (define column (node-field tree 'feature node))
+      (define gain
+        (fl- (fl- (weighted-impurity node) (weighted-impurity (node-field tree 'left node)))
+             (weighted-impurity (node-field tree 'right node))))
+      (list-set gains column (fl+ (list-ref gains column) gain))))
+  (define root (node-field tree 'weighted-n-node-samples 0))
+  (map (lambda (gain) (fl/ gain root)) by-column))
 
 (test-case "splits that lower only rounding error give shares of that error"
   (define X (list*->host-matrix '((0 0) (0 0) (0 1) (0 1) (1 0) (1 0) (1 1) (1 1))))
   (define (finite? x)
     (and (flonum? x) (< -inf.0 x +inf.0)))
-  (for ([case (in-list
-               '((5 0.41548813293258 0.6874261173383875 0.5590220910209686 0.7656077352926157)
-                 (4 0.8113921985890664 0.49824101618354477 0.30549265186825575 0.4134379786893492)))])
+  (define (negatives xs)
+    (map (lambda (x) (fl< x 0.0)) xs))
+  (for* ([case (in-list
+                '((5 0.41548813293258 0.6874261173383875 0.5590220910209686 0.7656077352926157)
+                  (4 0.8113921985890664 0.49824101618354477 0.30549265186825575 0.4134379786893492)
+                  (3 0.49213533670738113 0.0984542885512328 0.7366322270174286 0.7467891828464694)))]
+         [(m n-leaves) (in-parallel trees tree-n-leaves)])
     (match-define (cons ratio cells) case)
     (define sample-weight
       (list->host-vector (for*/list ([u (in-list cells)]
                                      [w (in-list (list u (* ratio u)))])
                            w)))
-    (define fitted
-      (fit tree-classifier X (hasheq '#:sample-weight sample-weight) #:y '(a b a b a b a b)))
-    (define found (importances tree-classifier fitted))
-    (with-check-info (['case case] ['importances found])
-                     (check-equal? (decision-tree-classifier-result-n-leaves fitted) 4)
-                     (for ([x (in-list found)])
-                       (check-pred finite? x))
-                     (check-true (or (equal? found '(0.0 0.0))
-                                     (<= (abs (- (apply + found) 1.0)) 1e-9))))))
+    (define fitted (fit m X (hasheq '#:sample-weight sample-weight) #:y (alternating m 8)))
+    (define found (importances m fitted))
+    (define gains (float-gains (arrays m fitted) 2))
+    (define total
+      (for/fold ([sum 0.0]) ([gain (in-list gains)])
+        (fl+ sum gain)))
+    (with-check-info
+     (['model (model-name m)] ['case case] ['importances found] ['gains gains] ['total total])
+     (check > (n-leaves fitted) 1)
+     (for ([x (in-list found)])
+       (check-pred finite? x))
+     (cond
+       [(fl> total 0.0)
+        (check-= (apply + found) 1.0 1e-9)
+        (check-equal? (negatives found) (negatives gains))]
+       [else (check-equal? found '(0.0 0.0))]))))
 
 (test-case "trees that gain nothing leave the others' shares whole"
   (define fitted
