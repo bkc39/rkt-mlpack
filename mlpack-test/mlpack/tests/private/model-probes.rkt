@@ -1,0 +1,201 @@
+#lang racket/base
+
+(require mlpack
+         (only-in mlpack/tree/private/decision-tree-classifier decision-tree-classifier-result-tree)
+         (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
+         (only-in mlpack/tree/private/flat-tree flat-tree->hash)
+         (only-in mlpack/tree/private/forest
+                  extra-trees-classifier-result-tree
+                  extra-trees-regressor-result-tree
+                  random-forest-classifier-result-tree
+                  random-forest-regressor-result-tree))
+
+(provide line
+         (struct-out probe)
+         probes
+         six3)
+
+;; observe gives a list of (name exact-or-close value): close for values computed
+;; in floating point after loading, which another platform may round differently.
+(struct probe (name fit observe))
+
+(define line (list*->host-matrix '((0) (1) (2) (10) (11) (12))))
+(define six3 (list*->host-matrix '((1 2 0) (2 4 1) (3 5 0) (4 9 2) (5 9 1) (6 12 3))))
+(define line-query (list*->host-matrix '((0.5) (11.5) (6))))
+(define six3-query (list*->host-matrix '((1 3 1) (5 10 2) (0 0 0))))
+(define six3-classes '(a b a b b a))
+(define six3-targets (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)))
+
+(define (->data v)
+  (cond
+    [(host-matrix? v) (host-matrix->list* v)]
+    [(host-vector? v) (host-vector->list v)]
+    [else v]))
+
+(define ((stored . accessors) m)
+  (for/list ([accessor (in-list accessors)])
+    (list (object-name accessor) 'exact (->data (accessor m)))))
+
+(define (computed mode proc . args)
+  (list (object-name proc) mode (->data (apply proc args))))
+
+(define (tree-entry tree)
+  (list 'tree 'exact (flat-tree->hash tree)))
+
+(define ((transforms transform inverse) m)
+  (list (computed 'close transform m six3-query) (computed 'close inverse m six3-query)))
+
+(define ((tree-probe tree-of #:accessors accessors #:predictions predictions) m)
+  (cons (tree-entry (tree-of m))
+        (append (for/list ([accessor (in-list accessors)])
+                  (computed 'exact accessor m))
+                (for/list ([predict (in-list predictions)])
+                  (computed 'exact predict m six3-query)))))
+
+(define probes
+  (list
+   (probe "kmeans-result"
+          (lambda () (kmeans-fit six3 #:n-clusters 2))
+          (lambda (m)
+            (define centroids (kmeans-result-centroids m))
+            (append ((stored kmeans-result-centroids
+                             kmeans-result-labels
+                             kmeans-result-inertia
+                             kmeans-result-n-iter)
+                     m)
+                    (list (computed 'exact kmeans-predict centroids six3-query)
+                          (computed 'close kmeans-score centroids six3-query)
+                          (computed 'close kmeans-transform centroids six3-query)))))
+   (probe "dbscan-result"
+          (lambda () (dbscan-fit line #:eps 2 #:min-samples 2))
+          (stored dbscan-result-labels dbscan-result-core-sample-indices))
+   (probe
+    "mean-shift-result"
+    (lambda () (mean-shift-fit line #:bandwidth 4))
+    (lambda (m)
+      (append
+       ((stored mean-shift-result-centroids mean-shift-result-labels mean-shift-result-n-iter) m)
+       (list (computed 'exact mean-shift-predict (mean-shift-result-centroids m) line-query)))))
+   (probe "single-linkage-result"
+          (lambda () (single-linkage-fit line))
+          (stored single-linkage-result-labels
+                  single-linkage-result-children
+                  single-linkage-result-distances))
+   (probe
+    "pca-result"
+    (lambda () (pca-fit six3 #:n-components 2))
+    (lambda (m)
+      (append
+       ((stored pca-result-components
+                pca-result-explained-variance
+                pca-result-explained-variance-ratio
+                pca-result-singular-values
+                pca-result-mean
+                pca-result-noise-variance)
+        m)
+       (list (computed 'close pca-transform m six3-query)
+             (computed 'close pca-inverse-transform m (list*->host-matrix '((1 -1) (0.5 2))))))))
+   (probe
+    "tsvd-result"
+    (lambda () (tsvd-fit six3 #:n-components 2))
+    (lambda (m)
+      (append
+       ((stored tsvd-result-components
+                tsvd-result-explained-variance
+                tsvd-result-explained-variance-ratio
+                tsvd-result-singular-values)
+        m)
+       (list (computed 'close tsvd-transform m six3-query)
+             (computed 'close tsvd-inverse-transform m (list*->host-matrix '((1 -1) (0.5 2))))))))
+   (probe "nmf-result"
+          (lambda () (nmf-fit six3 #:n-components 2))
+          (lambda (m)
+            (append
+             ((stored nmf-result-components nmf-result-reconstruction-err nmf-result-n-iter) m)
+             (list (computed 'close nmf-inverse-transform m (list*->host-matrix '((1 0) (0.5 2))))))))
+   (probe "kernel-pca-result"
+          (lambda () (kernel-pca-fit six3 #:n-components 2))
+          (stored kernel-pca-result-eigenvalues kernel-pca-result-eigenvectors))
+   (probe "nystroem-result"
+          (lambda () (nystroem-fit six3 #:n-components 3))
+          (lambda (m)
+            (append ((stored nystroem-result-components
+                             nystroem-result-kernel
+                             nystroem-result-gamma
+                             nystroem-result-degree
+                             nystroem-result-coef0)
+                     m)
+                    (list (computed 'close nystroem-transform m six3-query)))))
+   (probe "radical-result"
+          (lambda () (radical-fit six3 #:replicates 5))
+          (lambda (m)
+            (append ((stored radical-result-components radical-result-mixing radical-result-mean) m)
+                    ((transforms radical-transform radical-inverse-transform) m))))
+   (probe "standard-scaler-result"
+          (lambda () (standard-scaler-fit six3))
+          (lambda (m)
+            (append ((stored standard-scaler-result-mean
+                             standard-scaler-result-scale
+                             standard-scaler-result-with-mean)
+                     m)
+                    ((transforms standard-scaler-transform standard-scaler-inverse-transform) m))))
+   (probe "min-max-scaler-result"
+          (lambda () (min-max-scaler-fit six3))
+          (lambda (m)
+            (append ((stored min-max-scaler-result-data-min
+                             min-max-scaler-result-data-max
+                             min-max-scaler-result-scale
+                             min-max-scaler-result-min)
+                     m)
+                    ((transforms min-max-scaler-transform min-max-scaler-inverse-transform) m))))
+   (probe "max-abs-scaler-result"
+          (lambda () (max-abs-scaler-fit six3))
+          (lambda (m)
+            (append ((stored max-abs-scaler-result-scale) m)
+                    ((transforms max-abs-scaler-transform max-abs-scaler-inverse-transform) m))))
+   (probe "decision-tree-classifier-result"
+          (lambda () (decision-tree-classifier-fit six3 six3-classes))
+          (tree-probe decision-tree-classifier-result-tree
+                      #:accessors (list decision-tree-classifier-result-n-features-in
+                                        decision-tree-classifier-result-feature-importances
+                                        decision-tree-classifier-result-classes
+                                        decision-tree-classifier-result-depth
+                                        decision-tree-classifier-result-n-leaves)
+                      #:predictions (list decision-tree-classifier-predict
+                                          decision-tree-classifier-predict-proba)))
+   (probe "decision-tree-regressor-result"
+          (lambda () (decision-tree-regressor-fit six3 six3-targets))
+          (tree-probe decision-tree-regressor-result-tree
+                      #:accessors (list decision-tree-regressor-result-n-features-in
+                                        decision-tree-regressor-result-feature-importances
+                                        decision-tree-regressor-result-depth
+                                        decision-tree-regressor-result-n-leaves)
+                      #:predictions (list decision-tree-regressor-predict)))
+   (probe "random-forest-classifier-result"
+          (lambda () (random-forest-classifier-fit six3 six3-classes #:n-estimators 3))
+          (tree-probe random-forest-classifier-result-tree
+                      #:accessors (list random-forest-classifier-result-n-features-in
+                                        random-forest-classifier-result-feature-importances
+                                        random-forest-classifier-result-classes)
+                      #:predictions (list random-forest-classifier-predict
+                                          random-forest-classifier-predict-proba)))
+   (probe "extra-trees-classifier-result"
+          (lambda () (extra-trees-classifier-fit six3 six3-classes #:n-estimators 3))
+          (tree-probe extra-trees-classifier-result-tree
+                      #:accessors (list extra-trees-classifier-result-n-features-in
+                                        extra-trees-classifier-result-feature-importances
+                                        extra-trees-classifier-result-classes)
+                      #:predictions (list extra-trees-classifier-predict
+                                          extra-trees-classifier-predict-proba)))
+   (probe "random-forest-regressor-result"
+          (lambda () (random-forest-regressor-fit six3 six3-targets #:n-estimators 3))
+          (tree-probe random-forest-regressor-result-tree
+                      #:accessors (list random-forest-regressor-result-n-features-in
+                                        random-forest-regressor-result-feature-importances)
+                      #:predictions (list random-forest-regressor-predict)))
+   (probe "extra-trees-regressor-result"
+          (lambda () (extra-trees-regressor-fit six3 six3-targets #:n-estimators 3))
+          (tree-probe extra-trees-regressor-result-tree
+                      #:accessors (list extra-trees-regressor-result-n-features-in
+                                        extra-trees-regressor-result-feature-importances)
+                      #:predictions (list extra-trees-regressor-predict)))))

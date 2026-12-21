@@ -2,12 +2,14 @@
 
 (require (only-in mlpack/core current-thread-count exn:fail:mlpack? flvector->host-matrix)
          (only-in racket/flonum for/flvector)
+         (only-in racket/list take)
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
          (only-in "twin.rkt" check-close))
 
-(provide check-refusals
+(provide check-all-refusals
+         check-refusals
          check-threads-agree
          noise
          settled-memory-use)
@@ -47,6 +49,22 @@
 
 (define (refused message thunk)
   (check-exn (lambda (e) (and (exn:fail:mlpack? e) (equal? (exn-message e) message))) thunk message))
+
+(define (refusal-of thunk)
+  (with-handlers ([exn:fail:mlpack? exn-message]
+                  [exn:fail? (lambda (e) (list 'not-mlpack (exn-message e)))])
+    (thunk)
+    'accepted))
+
+;; One check over many (message . thunk) cases, which shows the first three that
+;; differ.
+(define (check-all-refusals cases)
+  (define wrong
+    (for*/list ([case (in-list cases)]
+                [got (in-value (refusal-of (cdr case)))]
+                #:unless (equal? got (car case)))
+      (list (car case) got)))
+  (check-equal? (take wrong (min 3 (length wrong))) '()))
 
 (define-syntax-parse-rule (check-refusals [message:expr call:expr] ...)
   (begin
