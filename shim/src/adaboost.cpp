@@ -102,7 +102,7 @@ int mlpackrkt_adaboost_fit(mlpackrkt_call* call,
     int64_t trees = 0, held = 0;
     mlpackrkt::on_stack(model->stack, [&] {
       try {
-        mlpackrkt::seed_tree(mlpackrkt::this_tree.generator,
+        mlpackrkt::seed_tree(mlpackrkt::this_tree().generator,
                              static_cast<uint64_t>(o.random_state), 0, 0);
         if (o.criterion == MLPACKRKT_ENTROPY)
           model->model.emplace<1>();

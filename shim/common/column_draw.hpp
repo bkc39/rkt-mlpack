@@ -16,7 +16,12 @@ struct tree_draws {
   std::mt19937_64 generator;
   bool varied = false;  // a column tried at this node varied, or it is a leaf
 };
-inline thread_local tree_draws this_tree;
+// A function, since a thread_local variable in two files of the library does
+// not link on macOS.
+inline tree_draws& this_tree() {
+  thread_local tree_draws draws;
+  return draws;
+}
 
 // Stream 0 grows tree t, and stream 1 draws its rows.
 inline void seed_tree(std::mt19937_64& generator, uint64_t seed, uint32_t tree,
@@ -44,15 +49,15 @@ class column_draw {
     columns_.resize(dimensions_);
     std::iota(columns_.begin(), columns_.end(), size_t{0});
     tried_ = 0;
-    this_tree.varied = false;
+    this_tree().varied = false;
     return Next();
   }
   size_t Next() {
-    if (tried_ == dimensions_ || (tried_ >= count_ && this_tree.varied))
+    if (tried_ == dimensions_ || (tried_ >= count_ && this_tree().varied))
       return dimensions_;
     std::swap(
         columns_[tried_],
-        columns_[tried_ + below(this_tree.generator, dimensions_ - tried_)]);
+        columns_[tried_ + below(this_tree().generator, dimensions_ - tried_)]);
     return columns_[tried_++];
   }
   size_t End() const {

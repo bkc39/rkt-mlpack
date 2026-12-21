@@ -34,7 +34,7 @@ struct split_rule {
                      AuxiliarySplitInfo& aux, Gain&& gain) {
     const size_t m = std::max<size_t>(minimum, 1);
     if ((!aux.found && -parent <= DBL_EPSILON) || m > data.n_elem / 2) {
-      this_tree.varied = true;  // a leaf, whatever the columns
+      this_tree().varied = true;  // a leaf, whatever the columns
       return DBL_MAX;
     }
     double t = 0, scaled = 0;
@@ -95,7 +95,7 @@ struct split_rule {
                               AuxiliarySplitInfo& aux, Fitness& fitness) {
     static_assert(UseWeights);
     if (responses.min() == responses.max()) {
-      this_tree.varied = true;
+      this_tree().varied = true;
       return DBL_MAX;
     }
     struct {
@@ -153,7 +153,7 @@ struct sorted_scan {
     const arma::rowvec column(data);
     if (column.min() == column.max())
       return false;
-    this_tree.varied = true;
+    this_tree().varied = true;
     const arma::uvec order = arma::stable_sort_index(column);
     bool found = false;
     gain.start(order, m);
@@ -183,9 +183,9 @@ struct random_threshold {
     const double lo = values.min(), hi = values.max();
     if (lo == hi)
       return false;
-    this_tree.varied = true;
+    this_tree().varied = true;
     const double u =
-        static_cast<double>(this_tree.generator() >> 11) * 0x1.0p-53;
+        static_cast<double>(this_tree().generator() >> 11) * 0x1.0p-53;
     t = u * hi + (1 - u) * lo;  // never overflows, unlike lo + u * (hi - lo)
     if (!(lo <= t && t < hi))
       t = lo;
