@@ -2,31 +2,14 @@
 
 (require mlpack/core
          mlpack/tree
-         (only-in racket/list argmax make-list range remove-duplicates)
+         (only-in racket/list index-of make-list range remove-duplicates)
          (only-in racket/match match match-define)
-         (only-in racket/math nan? infinite?)
          rackunit
-         (only-in "private/laws.rkt" check-refusals check-threads-agree noise)
+         (only-in "private/laws.rkt" check-refusals check-threads-agree noise settled-memory-use)
          (only-in "private/twin.rkt" check-close))
 
-(define ((at-least n) v)
-  (>= v n))
-
-(define (finite? x)
-  (not (or (nan? x) (infinite? x))))
-
 (define (first-argmax row)
-  (argmax (lambda (place) (list-ref row place)) (range (length row))))
-
-(define (settled-delta base)
-  (let loop ([tries 0])
-    (collect-garbage)
-    (define delta (- (current-memory-use) base))
-    (cond
-      [(or (< delta 1000000) (>= tries 100)) delta]
-      [else
-       (sleep 0.05)
-       (loop (add1 tries))])))
+  (index-of row (apply max row)))
 
 (define (column . values)
   (list*->host-matrix (map list values)))
@@ -90,7 +73,7 @@
   (define weights (weights-of stumps))
   (check-equal? (length weights) 50)
   (for ([w (in-list weights)])
-    (check-pred finite? w))
+    (check-pred rational? w))
   (check-pred positive? (apply + weights)))
 
 (test-case "two rounds on six rows are worked by hand"
@@ -133,18 +116,21 @@
     (if (< i (quotient n 2)) 0 1)))
 
 (test-case "a tree right on every row is weighed as mlpack weighs it"
-  (define eight (adaboost-classifier-fit (line 8) (halves 8)))
+  (define eight-rows (line 8))
+  (define ten-rows (line 10))
+  (define eight (adaboost-classifier-fit eight-rows (halves 8)))
   (check-equal? (weights-of eight) '(2.0))
-  (define ten (adaboost-classifier-fit (line 10) (halves 10)))
+  (define ten (adaboost-classifier-fit ten-rows (halves 10)))
   (define weights (weights-of ten))
   (check-equal? (length weights) 2)
   (match-define (list perfect-but-one-ulp perfect) weights)
   (check-equal? perfect 2.0)
   (check-close (list perfect-but-one-ulp) (list (* 54 (log 2.0))) 1e-15)
   (for ([fitted (in-list (list eight ten))]
+        [rows (in-list (list eight-rows ten-rows))]
         [n (in-list '(8 10))])
-    (check-equal? (adaboost-classifier-predict fitted (line n)) (halves n))
-    (check-unanimous fitted (line n))))
+    (check-equal? (adaboost-classifier-predict fitted rows) (halves n))
+    (check-unanimous fitted rows)))
 
 (test-case "one class is predicted with a probability of 1"
   (define fitted (adaboost-classifier-fit (line 4) '(only only only only)))
@@ -203,39 +189,38 @@
                          (max-depth . 1)
                          (min-samples-leaf . 1)
                          (random-state . 0)))
-  (define (weights-with . keywords)
-    (weights-of (keyword-apply adaboost-classifier-fit
-                               (map car keywords)
-                               (map cdr keywords)
-                               (list small diagonal))))
-  (check-equal? (weights-with (cons '#:params
-                                    (adaboost-classifier-params #:n-estimators 7
-                                                                #:criterion 'entropy
-                                                                #:max-depth 2
-                                                                #:min-samples-leaf 3)))
-                (weights-with (cons '#:criterion 'entropy)
-                              (cons '#:max-depth 2)
-                              (cons '#:min-samples-leaf 3)
-                              (cons '#:n-estimators 7))))
+  (define p
+    (adaboost-classifier-params #:n-estimators 7
+                                #:criterion 'entropy
+                                #:max-depth 2
+                                #:min-samples-leaf 3))
+  (check-equal? (weights-of (adaboost-classifier-fit small diagonal #:params p))
+                (weights-of (adaboost-classifier-fit small
+                                                     diagonal
+                                                     #:n-estimators 7
+                                                     #:criterion 'entropy
+                                                     #:max-depth 2
+                                                     #:min-samples-leaf 3))))
 
-(test-case "a fit holds its trees until it is dropped"
+(test-case "a fit predicts the same after collections"
   (define held (adaboost-classifier-fit small diagonal #:max-depth 3))
   (define before (adaboost-classifier-predict held queries))
   (collect-garbage)
   (collect-garbage)
-  (check-equal? (adaboost-classifier-predict held queries) before)
+  (check-equal? (adaboost-classifier-predict held queries) before))
+
+(test-case "the collector counts a fit's trees until it is dropped"
   (define n 6000)
   (define chain (line n))
   (define alternating
     (for/list ([i (in-range n)])
       (modulo i 2)))
-  (collect-garbage)
-  (define base (current-memory-use))
+  (define least-bytes-of-a-tree-with-a-leaf-per-row (* 200 (sub1 (* 2 n))))
+  (define base (settled-memory-use))
   (let ([fitted (adaboost-classifier-fit chain alternating #:max-depth #f #:n-estimators 2)])
-    (check-equal? (adaboost-classifier-predict fitted chain) alternating)
-    (collect-garbage)
-    (check-pred (at-least (* 11999 200)) (- (current-memory-use) base)))
-  (check-within (settled-delta base) 0 1000000))
+    (check >= (- (settled-memory-use) base) least-bytes-of-a-tree-with-a-leaf-per-row)
+    (check-equal? (adaboost-classifier-predict fitted chain) alternating))
+  (check-within (- (settled-memory-use) base) 0 1000000))
 
 (define four (line 4))
 
@@ -294,7 +279,7 @@
   (define fitted (adaboost-classifier-fit small diagonal #:max-depth 2 #:n-estimators 2000))
   (define weights (weights-of fitted))
   (for ([w (in-list weights)])
-    (check-pred finite? w))
-  (check-pred (lambda (n) (<= n 2000)) (length weights))
+    (check-pred rational? w))
+  (check-equal? (length weights) 2000)
   (for ([row (in-list (probabilities fitted queries))])
     (check-within (apply + row) 1.0 1e-12)))

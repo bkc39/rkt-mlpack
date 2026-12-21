@@ -2,8 +2,8 @@
 
 (require mlpack/core
          mlpack/tree
-         (only-in racket/list count make-list)
-         (only-in racket/match match-define)
+         (only-in racket/list count drop last make-list take)
+         (only-in racket/match match match-define)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
@@ -11,15 +11,11 @@
 
 (define-runtime-path adaboost.py "python/adaboost.py")
 
-;; With stumps every round picks scikit-learn's split: over 200 rounds the weights
-;; differ by at most 1.3e-13 of themselves (7.7e-14 as check-close measures) and the
-;; probabilities by 8.7e-15.
+;; Stumps pick scikit-learn's split every round, so the weights agree to 1e-12.
 (define weight-band 1e-12)
 (define probability-band 1e-13)
 
-;; With trees of depth 3, splits that tie send held-out rows elsewhere: at random
-;; states 0 to 2, at most 2 of 143 labels differ on cancer and 0 of 500 on made, and
-;; accuracy by 0.007.
+;; Deeper trees differ only where splits tie.
 (define label-bands (hash "cancer" 4 "made" 2))
 (define accuracy-band 0.02)
 
@@ -64,9 +60,9 @@
                 (boost-request data criterion 1 n))
               (lambda (request theirs)
                 (define-values (weights probabilities labels _) (fit-ours request))
-                (match-define (hash* ['weights their-weights] ['padding padding]) theirs)
+                (match-define (hash* ['weights their-weights] ['unused_weights unused]) theirs)
                 (check-equal? (length weights) (length their-weights))
-                (check-equal? padding (make-list (length padding) 0.0))
+                (check-equal? unused (make-list (length unused) 0.0))
                 (check-close weights their-weights weight-band)
                 (check-close probabilities (hash-ref theirs 'predict_proba) probability-band)
                 (check-equal? labels (hash-ref theirs 'predict)))))
@@ -93,6 +89,28 @@
                 (check-close weights (hash-ref theirs 'weights) 1e-15)
                 (check-close probabilities (hash-ref theirs 'predict_proba) 1e-15)
                 (check-equal? labels (hash-ref theirs 'predict)))))
+
+(test-twin "after other trees, a tree right on every row weighs 2 where scikit-learn's weighs 1"
+  (check-twin adaboost.py
+              (list (boost-request "perfect-fourth" "gini" 2 10)
+                    (boost-request "perfect-third" "gini" 2 10))
+              (lambda (request theirs)
+                (define-values (weights _ labels truth) (fit-ours request))
+                (match-define (hash* ['weights their-weights] ['predict their-labels]) theirs)
+                (match (hash-ref request 'data)
+                  ["perfect-fourth"
+                   (check-equal? (map length (list weights their-weights)) '(4 4))
+                   (check-close (take weights 3) (take their-weights 3) weight-band)
+                   (check-equal? (map last (list weights their-weights)) '(2.0 1.0))
+                   (check-equal? labels truth)
+                   (check-equal? (count (lambda (a b) (not (equal? a b))) labels their-labels) 1)]
+                  ["perfect-third"
+                   (check-equal? (length their-weights) 3)
+                   (check-equal? (last their-weights) 1.0)
+                   (check-close (take weights 2) (take their-weights 2) weight-band)
+                   (check > (length weights) 3)
+                   (for ([w (in-list (drop weights 2))])
+                     (check >= w 2.0))]))))
 
 (test-twin "the defaults are scikit-learn's"
   (check-defaults adaboost.py (adaboost-classifier-params)))

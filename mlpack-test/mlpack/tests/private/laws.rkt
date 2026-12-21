@@ -9,7 +9,8 @@
 
 (provide check-refusals
          check-threads-agree
-         noise)
+         noise
+         settled-memory-use)
 
 (define (noise rows cols #:seed [seed 1])
   (define generator (make-pseudo-random-generator))
@@ -19,6 +20,19 @@
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows
      cols)))
+
+;; Dropped models give their bytes back only once their finalizers have run, after a
+;; collection, so collect until the use stops moving.
+(define (settled-memory-use)
+  (let loop ([before (current-memory-use)]
+             [tries 0])
+    (collect-garbage)
+    (sleep 0.05)
+    (collect-garbage)
+    (define now (current-memory-use))
+    (if (or (< (abs (- now before)) 1000000) (>= tries 100))
+        now
+        (loop now (add1 tries)))))
 
 (define (check-threads-agree fit)
   (define (fit-on threads)

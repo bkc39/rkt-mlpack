@@ -73,9 +73,9 @@
   (define rows (host-matrix-rows X))
   (define cols (host-matrix-cols X))
   (define labels (encode-labels who y rows))
-  (define k (length (labels-classes labels)))
-  (unless (<= k 2)
-    (raise-mlpack who "y: expected at most 2 classes, got ~a" k))
+  (define n-classes (length (labels-classes labels)))
+  (unless (<= n-classes 2)
+    (raise-mlpack who "y: expected at most 2 classes, got ~a" n-classes))
   (check-count who 'n-estimators n-estimators)
   (define code (choice-code who 'criterion criterion-codes criterion))
   (check-max-depth who max-depth)
@@ -84,28 +84,29 @@
   (define options
     (make-options rows
                   cols
-                  k
+                  n-classes
                   n-estimators
                   code
                   (min (or max-depth 0) rows)
                   (min leaf rows)
                   random-state))
   (define codes (labels->codes labels))
-  (define n-trees (blank-vector 1 'int64))
-  (define bytes (blank-vector 1 'int64))
+  (define n-trees-cell (blank-vector 1 'int64))
+  (define bytes-cell (blank-vector 1 'int64))
   (define model
     (fit-native-model who
                       mlpackrkt-adaboost-free
-                      (lambda () (host-vector-ref bytes 0))
+                      0
                       (lambda (call cell)
                         (mlpackrkt-adaboost-fit call
                                                 options
                                                 (host-matrix-memory X)
                                                 (host-vector-memory codes)
                                                 cell
-                                                (host-vector-memory n-trees)
-                                                (host-vector-memory bytes)))))
-  (define weights (blank-vector (host-vector-ref n-trees 0) 'float64))
+                                                (host-vector-memory n-trees-cell)
+                                                (host-vector-memory bytes-cell)))
+                      #:bytes-after (lambda () (host-vector-ref bytes-cell 0))))
+  (define weights (blank-vector (host-vector-ref n-trees-cell 0) 'float64))
   (call-native
    who
    (lambda (call)
@@ -126,9 +127,8 @@
   (adaboost-classifier-result-weights (fitted who result)))
 
 (define (checked who result X)
-  (match-define (adaboost-classifier-result model labels cols _) (fitted who result))
-  (check-width who 'X X cols)
-  (values model labels))
+  (check-width who 'X X (adaboost-classifier-result-cols (fitted who result)))
+  result)
 
 (define (vote who model X #:labels [codes #f] #:probabilities [probabilities #f])
   (call-native who
@@ -143,13 +143,13 @@
                                                   (host-matrix-memory probabilities))))))
 
 (define/who (adaboost-classifier-predict-proba who result X)
-  (define-values (model labels) (checked who result X))
+  (match-define (adaboost-classifier-result model labels _ _) (checked who result X))
   (define probabilities (blank-matrix (host-matrix-rows X) (length (labels-classes labels))))
   (vote who model X #:probabilities probabilities)
   probabilities)
 
 (define/who (adaboost-classifier-predict who result X)
-  (define-values (model labels) (checked who result X))
+  (match-define (adaboost-classifier-result model labels _ _) (checked who result X))
   (define codes (blank-vector (host-matrix-rows X) 'int64))
   (vote who model X #:labels codes)
   (decode-labels labels (host-vector->list codes)))

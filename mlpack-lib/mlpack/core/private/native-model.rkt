@@ -14,13 +14,12 @@
   (ptr-ref (native-model-cell model) _pointer))
 
 ;; The finalizer is there before the fit, so that killing the caller leaks nothing.
-;; The phantom bytes tell the collector how much memory a dropped model holds; a
-;; procedure for bytes gives them after the fit.
-(define (fit-native-model who free bytes fit)
+;; The phantom bytes tell the collector how much memory a dropped model holds.
+(define (fit-native-model who free bytes fit #:bytes-after [bytes-after #f])
   (define cell (malloc _pointer 'atomic-interior))
   (ptr-set! cell _pointer #f)
   (define model (native-model cell))
-  (define size (make-phantom-bytes (if (procedure? bytes) 0 bytes)))
+  (define size (make-phantom-bytes bytes))
   (register-finalizer model
                       (lambda (dropped)
                         (free (native-model-pointer dropped))
@@ -29,8 +28,8 @@
                (lambda (call)
                  (begin0 (fit call cell)
                    (void/reference-sink model))))
-  (when (procedure? bytes)
-    (set-phantom-bytes! size (bytes)))
+  (when bytes-after
+    (set-phantom-bytes! size (bytes-after)))
   model)
 
 ;; `prepare` runs after the fit and returns the result and the model's last use,

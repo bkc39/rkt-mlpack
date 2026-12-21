@@ -25,17 +25,6 @@ using learner =
     mlpack::DecisionTree<Fitness, mlpackrkt::best_split,
                          mlpack::AllCategoricalSplit, mlpackrkt::column_draw>;
 
-}  // namespace
-
-struct mlpackrkt_adaboost {
-  std::variant<mlpack::AdaBoost<learner<mlpack::GiniGain>>,
-               mlpack::AdaBoost<learner<mlpack::InformationGain>>>
-      model;
-  size_t cols, classes, stack;
-};
-
-namespace {
-
 using mlpackrkt::require;
 
 template <class Tree>
@@ -55,7 +44,7 @@ size_t nodes_of(const Tree& root) {
 template <class Boost>
 int64_t bytes_of(const Boost& boost) {
   using Tree = std::decay_t<decltype(boost.WeakLearner(0))>;
-  size_t bytes = sizeof(mlpackrkt_adaboost);
+  size_t bytes = 0;
   for (size_t i = 0; i < boost.WeakLearners(); ++i)
     bytes +=
         nodes_of(boost.WeakLearner(i)) * (sizeof(Tree) + 2 * sizeof(void*)) +
@@ -74,6 +63,13 @@ void require_weights(const Boost& boost) {
 }
 
 }  // namespace
+
+struct mlpackrkt_adaboost {
+  std::variant<mlpack::AdaBoost<learner<mlpack::GiniGain>>,
+               mlpack::AdaBoost<learner<mlpack::InformationGain>>>
+      model;
+  size_t cols, classes, stack;
+};
 
 int mlpackrkt_adaboost_fit(mlpackrkt_call* call,
                            const mlpackrkt_adaboost_options* options,
@@ -121,7 +117,8 @@ int mlpackrkt_adaboost_fit(mlpackrkt_call* call,
                           mlpackrkt::column_draw());
               require_weights(boost);
               trees = static_cast<int64_t>(boost.WeakLearners());
-              held = bytes_of(boost);
+              held = static_cast<int64_t>(sizeof(mlpackrkt_adaboost)) +
+                     bytes_of(boost);
             },
             model->model);
       } catch (...) {

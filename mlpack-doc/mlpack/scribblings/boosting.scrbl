@@ -26,12 +26,9 @@
 
 Grows up to @racket[n-estimators] trees in turn, each as
 @racket[decision-tree-classifier-fit] grows one, to predict one or two classes
-@racket[y]. More classes are refused. The rows start with equal weights. A tree whose
-weighted share of wrong rows is @italic{e} gets the weight
-ln((1 − @italic{e})/@italic{e}) in the vote, and the weights of the rows it got wrong
-are then multiplied by (1 − @italic{e})/@italic{e}. If no tree is better than chance,
-as none of depth 1 is on XOR, the fit fails. @racket[random-state] draws the order in
-which a node tries the columns, which settles ties. The fit runs on one thread.
+@racket[y]. More classes are refused. Each tree counts the rows that the trees before
+it got wrong for more, and a tree that gets more right weighs more in the vote. A fit
+in which no tree is better than chance fails. @racket[random-state] settles ties.
 
 @examples[#:eval ev #:label #f
 (define days (list*->host-matrix '((0) (1) (2) (3) (4) (5))))
@@ -64,8 +61,7 @@ those of @racket[kmeans-fit].}
                        host-vector?])]{
 
 A fit, its classes in increasing order, the number of columns of its rows, and the
-weight of each of its trees in the vote, in a float64 host-vector with an element per
-tree.
+weight of each tree in the vote, in a float64 host-vector.
 
 @examples[#:eval ev #:label #f
 (adaboost-classifier-result-estimator-weights weather)
@@ -76,9 +72,7 @@ tree.
          host-matrix?]{
 
 For each row of @racket[X], the probability of each class, as scikit-learn takes it
-from the vote. Where @italic{s}₀ and @italic{s}₁ are the shares of the trees' weight
-that vote for each class, the second has 1/(1 + exp(−2(@italic{s}₁ − @italic{s}₀))),
-so every probability is between 0.12 and 0.88. With one class it is 1.
+from the trees' vote: between 0.119 and 0.881 with two classes, and 1 with one.
 
 @examples[#:eval ev #:label #f
 (adaboost-classifier-predict-proba weather (list*->host-matrix '((1) (4))))
@@ -88,9 +82,9 @@ so every probability is between 0.12 and 0.88. With one class it is 1.
                                       [X host-matrix?])
          (or/c host-vector? list?)]{
 
-The class of each row of @racket[X] with the larger share of the trees' weight; of
-equal shares, the first in @racket[adaboost-classifier-result-classes]. A host-vector
-if the fit was given one, and otherwise a list.
+The class of each row of @racket[X] with the larger share of the trees' weight; a tie
+goes to the first class. The result is a host-vector if the fit was given one, and
+otherwise a list.
 
 @examples[#:eval ev #:label #f
 (adaboost-classifier-predict weather (list*->host-matrix '((1) (4))))

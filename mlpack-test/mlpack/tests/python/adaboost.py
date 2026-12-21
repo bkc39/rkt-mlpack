@@ -6,6 +6,17 @@ from sklearn.ensemble import AdaBoostClassifier
 from sklearn.tree import DecisionTreeClassifier
 from twin import answer
 
+PERFECT_LATER = {
+    "perfect-fourth": (
+        [[4, 4], [5, 5], [5, 1], [1, 2], [4, 3], [5, 4], [1, 4]],
+        [1, 1, 0, 1, 0, 1, 0],
+    ),
+    "perfect-third": (
+        [[5, 5], [5, 0], [3, 4], [4, 1], [5, 3], [0, 4], [5, 4], [1, 0]],
+        [1, 0, 0, 1, 1, 0, 0, 0],
+    ),
+}
+
 
 def single(values):
     """scikit-learn rounds X to float32, so the twins are given such values."""
@@ -17,6 +28,10 @@ def split(name):
     if name == "six":
         x = numpy.arange(6.0).reshape(-1, 1)
         y = numpy.array([0, 0, 0, 1, 1, 0])
+        return x, y, x, y
+    if name in PERFECT_LATER:
+        x, y = PERFECT_LATER[name]
+        x, y = single(x), numpy.array(y)
         return x, y, x, y
     if name == "cancer":
         x, y = load_breast_cancer(return_X_y=True)
@@ -48,7 +63,7 @@ def boost(request):
     kept = len(model.estimators_)
     return {
         "weights": model.estimator_weights_[:kept].tolist(),
-        "padding": model.estimator_weights_[kept:].tolist(),
+        "unused_weights": model.estimator_weights_[kept:].tolist(),
         "predict_proba": model.predict_proba(z).tolist(),
         "predict": model.predict(z).tolist(),
     }
