@@ -6,7 +6,8 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
-         (only-in "private/twin.rkt" ask-one ask-twin column-means largest test-twin widest-gap))
+         (only-in "private/tree-oracle.rkt" column-means)
+         (only-in "private/twin.rkt" ask-one ask-twin largest test-twin widest-gap))
 
 (define-runtime-path forest.py "python/forest.py")
 
@@ -58,5 +59,5 @@
       (column-means (map (lambda (fitted) (host-vector->list (importances fitted))) fits)))
     (define gap (widest-gap our-importances (hash-ref answer 'importances)))
     (with-check-info (['model model] ['gap gap])
-                     (check-true (<= gap importance-band))
+                     (check-= gap 0.0 importance-band)
                      (check-equal? (largest 5 our-importances) '(0 1 2 3 4)))))

@@ -317,8 +317,8 @@ for @racket[random-forest-regressor-fit].}
 The importance of each column, in a float64 host-vector: the mean, over the trees
 that are more than a leaf, of each tree's importances as
 @racket[decision-tree-classifier-result-feature-importances] defines them, taken as
-shares of their total. If no tree is more than a leaf, or no split lowers anything,
-the result is zeros, where scikit-learn gives NaN for the latter.
+shares of their total. If no tree is more than a leaf, or the total is not more than
+0, the result is zeros, where scikit-learn gives NaN for a total of 0.
 
 @examples[#:eval ev #:label #f
 (random-forest-classifier-result-feature-importances grove)

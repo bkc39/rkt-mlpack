@@ -8,14 +8,8 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
-         (only-in "private/twin.rkt"
-                  ask-one
-                  ask-twin
-                  check-defaults
-                  column-means
-                  largest
-                  test-twin
-                  widest-gap))
+         (only-in "private/tree-oracle.rkt" column-means)
+         (only-in "private/twin.rkt" ask-one ask-twin check-defaults largest test-twin widest-gap))
 
 (define-runtime-path forest.py "python/forest.py")
 
@@ -44,7 +38,6 @@
 
 (define asked-rows (make-hash))
 
-;; The accuracy and importances of each seed's fit.
 (define (our-fits model data n-seeds)
   (match-define (hash* ['X X] ['y y] ['queries queries] ['truth truth])
     (hash-ref! asked-rows
@@ -82,7 +75,7 @@
     (define their-importances (hash-ref answer 'importances))
     (define gap (widest-gap our-importances their-importances))
     (with-check-info (['model model] ['gap gap])
-                     (check-true (<= gap importance-band))
+                     (check-= gap 0.0 importance-band)
                      (check-equal? (largest 12 our-importances) (largest 12 their-importances)))))
 
 (test-twin "on the digits, a forest does as well as scikit-learn's least lucky seed"

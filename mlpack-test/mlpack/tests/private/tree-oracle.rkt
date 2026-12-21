@@ -12,6 +12,7 @@
          check-no-ties
          check-random-thresholds
          classifier-arrays
+         column-means
          entropy-impurity
          gini-impurity
          importances-of
@@ -71,21 +72,25 @@
                  #:unless (eq? key 'starts))
       (values key (take (drop column from) (- to from))))))
 
-;; scikit-learn's feature_importances_ from the arrays of one tree or a set, exactly.
+(define (column-means rows)
+  (apply map (lambda column (/ (apply + column) (length column))) rows))
+
 (define (importances-of arrays n-features)
   (define (shares xs)
     (define sum (apply + xs))
-    (and (positive? sum) (map (lambda (x) (/ x sum)) xs)))
+    (if (positive? sum)
+        (map (lambda (x) (/ x sum)) xs)
+        (make-list (length xs) 0)))
   (define (of-tree tree)
-    (define (weighed node)
+    (define (weighted-impurity node)
       (* (inexact->exact (node-field tree 'weighted-n-node-samples node))
          (inexact->exact (node-field tree 'impurity node))))
     (define gains
       (for/fold ([gains (make-list n-features 0)]) ([node (in-list (inner-nodes tree))])
         (define gain
-          (- (weighed node)
-             (weighed (node-field tree 'left node))
-             (weighed (node-field tree 'right node))))
+          (- (weighted-impurity node)
+             (weighted-impurity (node-field tree 'left node))
+             (weighted-impurity (node-field tree 'right node))))
         (define column (node-field tree 'feature node))
         (for/list ([g (in-list gains)]
                    [j (in-naturals)])
@@ -93,16 +98,15 @@
               (+ g gain)
               g))))
     (define root (inexact->exact (node-field tree 'weighted-n-node-samples 0)))
-    (define scaled (map (lambda (g) (/ g root)) gains))
-    (or (shares scaled) scaled))
+    (shares (map (lambda (g) (/ g root)) gains)))
   (define kept-trees
     (for/list ([tree (in-list (trees-of arrays))]
                #:when (pair? (inner-nodes tree)))
       (of-tree tree)))
-  (define mean
-    (and (pair? kept-trees)
-         (shares (apply map (lambda column (/ (apply + column) (length kept-trees))) kept-trees))))
-  (map exact->inexact (or mean (make-list n-features 0))))
+  (map exact->inexact
+       (if (pair? kept-trees)
+           (shares (column-means kept-trees))
+           (make-list n-features 0))))
 
 (define (node-rows arrays rows)
   (define reached (make-vector (length (hash-ref arrays 'left)) '()))

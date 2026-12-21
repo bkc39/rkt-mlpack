@@ -10,7 +10,7 @@
                   extra-trees-regressor-result-tree
                   random-forest-classifier-result-tree
                   random-forest-regressor-result-tree)
-         (only-in racket/list make-list)
+         (only-in racket/list last make-list)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-refusals noise)
@@ -81,12 +81,11 @@
       (squares-mod (host-matrix-rows X) 5)
       (targets X)))
 
-;; Fits m on X with the keywords of options, a hash; y is a list.
-(define (fit m X [options (hasheq)] #:y [y (y-of m X)])
-  (define keys (sort (hash-keys options) keyword<?))
+(define (fit m X [keywords (hasheq)] #:y [y (y-of m X)])
+  (define keys (sort (hash-keys keywords) keyword<?))
   (keyword-apply (model-fit m)
                  keys
-                 (map (lambda (key) (hash-ref options key)) keys)
+                 (map (lambda (key) (hash-ref keywords key)) keys)
                  (list X
                        (if (model-classify? m)
                            y
@@ -101,7 +100,7 @@
 (define (constant m)
   (make-list 300 (if (model-classify? m) 'only 2.5)))
 
-(define reference-fits
+(define tree-fits
   (append (for*/list ([criterion (in-list '(gini entropy))]
                       [weight (in-list (list #f weights))]
                       [depth (in-list '(#f 3))])
@@ -109,18 +108,25 @@
                   (hasheq '#:criterion criterion '#:sample-weight weight '#:max-depth depth)))
           (for*/list ([weight (in-list (list #f weights))]
                       [depth (in-list '(#f 3))])
-            (cons tree-regressor (hasheq '#:sample-weight weight '#:max-depth depth)))
-          (for*/list ([m (in-list forests)]
-                      [options (in-list (append (for*/list ([depth (in-list '(#f 4))]
-                                                            [weight (in-list (list #f weights))])
-                                                  (hasheq '#:max-depth depth '#:sample-weight weight))
-                                                (if (memq m (list forest-classifier forest-regressor))
-                                                    (list (hasheq '#:bootstrap #f))
-                                                    '())
-                                                (if (model-classify? m)
-                                                    (list (hasheq '#:criterion 'entropy))
-                                                    '())))])
-            (cons m (hash-set options '#:n-estimators 12)))))
+            (cons tree-regressor (hasheq '#:sample-weight weight '#:max-depth depth)))))
+
+(define (forest-options m)
+  (append (for*/list ([depth (in-list '(#f 4))]
+                      [weight (in-list (list #f weights))])
+            (hasheq '#:max-depth depth '#:sample-weight weight))
+          (if (memq m (list forest-classifier forest-regressor))
+              (list (hasheq '#:bootstrap #f))
+              '())
+          (if (model-classify? m)
+              (list (hasheq '#:criterion 'entropy))
+              '())))
+
+(define forest-fits
+  (for*/list ([m (in-list forests)]
+              [options (in-list (forest-options m))])
+    (cons m (hash-set options '#:n-estimators 12))))
+
+(define reference-fits (append tree-fits forest-fits))
 
 (define reference-results
   (for/list ([case (in-list reference-fits)])
@@ -140,8 +146,9 @@
     (match-define (list m options fitted) result)
     (define found (importances m fitted))
     (with-check-info (['model (model-name m)] ['options options])
-                     (check-true (andmap (lambda (x) (>= x 0.0)) found))
-                     (check-true (<= (abs (- (apply + found) 1.0)) 1e-12)))))
+                     (for ([x (in-list found)])
+                       (check >= x 0.0))
+                     (check-= (apply + found) 1.0 1e-12))))
 
 (test-case "a constant column gets 0"
   (define with-constant
@@ -149,7 +156,7 @@
                           (append row '(7.0)))))
   (for ([m (in-list models)])
     (define found (importances m (fit m with-constant #:y (y-of m small))))
-    (check-equal? (list-ref found 4) 0.0 (model-name m))))
+    (check-equal? (last found) 0.0 (model-name m))))
 
 (test-case "a column no tree splits on gets 0"
   (for ([m (in-list trees)])
@@ -195,6 +202,42 @@
     (check-equal? (importances m (fit m X (hasheq '#:bootstrap #f) #:y (y-for m)))
                   '(0.0 0.0)
                   (model-name m))))
+
+(test-case "splits that lower only rounding error give shares of that error"
+  (define X (list*->host-matrix '((0 0) (0 0) (0 1) (0 1) (1 0) (1 0) (1 1) (1 1))))
+  (define (finite? x)
+    (and (flonum? x) (< -inf.0 x +inf.0)))
+  (for ([case (in-list
+               '((5 0.41548813293258 0.6874261173383875 0.5590220910209686 0.7656077352926157)
+                 (4 0.8113921985890664 0.49824101618354477 0.30549265186825575 0.4134379786893492)))])
+    (match-define (cons ratio cells) case)
+    (define sample-weight
+      (list->host-vector (for*/list ([u (in-list cells)]
+                                     [w (in-list (list u (* ratio u)))])
+                           w)))
+    (define fitted
+      (fit tree-classifier X (hasheq '#:sample-weight sample-weight) #:y '(a b a b a b a b)))
+    (define found (importances tree-classifier fitted))
+    (with-check-info (['case case] ['importances found])
+                     (check-equal? (decision-tree-classifier-result-n-leaves fitted) 4)
+                     (for ([x (in-list found)])
+                       (check-pred finite? x))
+                     (check-true (or (equal? found '(0.0 0.0))
+                                     (<= (abs (- (apply + found) 1.0)) 1e-9))))))
+
+(test-case "trees that gain nothing leave the others' shares whole"
+  (define fitted
+    (fit forest-classifier
+         (list*->host-matrix '((0 0) (0 1) (1 0) (1 1) (0 0) (0 1) (1 0) (1 1)))
+         (hasheq '#:n-estimators 10 '#:bootstrap #f '#:max-features 1 '#:max-depth 1)
+         #:y '(a a b b a a b b)))
+  (define fitted-arrays (arrays forest-classifier fitted))
+  (define roots
+    (for/list ([tree (in-list (trees-of fitted-arrays))])
+      (node-field tree 'feature 0)))
+  (with-check-info (['roots roots]) (check-not-false (memv 0 roots)) (check-not-false (memv 1 roots)))
+  (check-equal? (importances forest-classifier fitted) '(1.0 0.0))
+  (check-equal? (importances-of fitted-arrays 2) '(1.0 0.0)))
 
 (test-case "importances are the reference's"
   (for ([result (in-list reference-results)])
@@ -248,20 +291,30 @@
                 [_ (in-range c)])
       x))
   (define rows (host-matrix->list* small))
-  ;; A regressor's copied rows round its variances otherwise than their weights do, which
-  ;; past depth 3 here picks the other of two near-equal splits.
+  (define (weighted m depth scale)
+    (define sample-weight (list->host-vector (map (lambda (c) (* scale c 1.0)) counts)))
+    (fit m small (hasheq '#:sample-weight sample-weight '#:max-depth depth)))
+  (define (repeated m depth)
+    (fit m
+         (list*->host-matrix (copied rows))
+         (hasheq '#:max-depth depth)
+         #:y (copied (y-of m small))))
+  (check-equal? (importances tree-classifier (weighted tree-classifier #f 1))
+                (importances tree-classifier (repeated tree-classifier #f)))
+  ;; Past depth 3, a node of three rows has two columns that cut off the same row: their
+  ;; gains tie, and rounding picks one.
+  (define by-weight (weighted tree-regressor 3 1))
+  (define by-copy (repeated tree-regressor 3))
+  (for ([field (in-list '(feature threshold))])
+    (check-equal? (hash-ref (arrays tree-regressor by-weight) field)
+                  (hash-ref (arrays tree-regressor by-copy) field)
+                  (symbol->string field)))
+  (check-close (importances tree-regressor by-weight) (importances tree-regressor by-copy) 1e-12)
   (for ([m (in-list trees)]
         [depth (in-list '(#f 3))])
-    (define (weighted scale)
-      (define sample-weight (list->host-vector (map (lambda (c) (* scale c 1.0)) counts)))
-      (importances m (fit m small (hasheq '#:sample-weight sample-weight '#:max-depth depth))))
-    (define repeated
-      (fit m
-           (list*->host-matrix (copied rows))
-           (hasheq '#:max-depth depth)
-           #:y (copied (y-of m small))))
-    (check-equal? (weighted 1) (importances m repeated) (model-name m))
-    (check-equal? (weighted 4) (weighted 1) (model-name m))))
+    (check-equal? (importances m (weighted m depth 4))
+                  (importances m (weighted m depth 1))
+                  (model-name m))))
 
 (test-case "refusals name their argument"
   (define (refusal name expected got)

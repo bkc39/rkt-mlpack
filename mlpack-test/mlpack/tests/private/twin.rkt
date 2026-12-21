@@ -16,7 +16,6 @@
          check-close
          check-defaults
          check-twin
-         column-means
          largest
          rows-of
          same-rounding?
@@ -71,10 +70,6 @@
       [(and (flonum? w) (infinite? w)) (check-equal? g w)]
       [else (check-within g w (* tolerance (max 1.0 (abs w))))])))
 
-(define (column-means rows)
-  (apply map (lambda column (/ (apply + column) (length column))) rows))
-
-;; The indices of the k largest, in order.
 (define (largest k xs)
   (define ranked
     (sort (for/list ([x (in-list xs)]

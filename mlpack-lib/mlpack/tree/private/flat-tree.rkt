@@ -306,13 +306,25 @@
   (define sum (flvector-sum xs))
   (if (fl> sum 0.0)
       (divided xs sum)
-      xs))
+      (make-flvector (flvector-length xs) 0.0)))
 
-;; scikit-learn's feature_importances_, the same for a decision tree as for a forest of one tree.
+;; scikit-learn's feature_importances_.
 (define (tree-importances tree)
   (match-define (flat-tree n _ starts feature left right _ _ weight impurity _) tree)
-  (define (weighed node)
+  (define (weighted-impurity node)
     (fl* (host-vector-ref weight node) (host-vector-ref impurity node)))
+  (define (gains root end)
+    (define by-column (make-flvector n 0.0))
+    (for ([node (in-range root end)]
+          #:unless (= (host-vector-ref left node) -1))
+      (define column (host-vector-ref feature node))
+      (flvector-set! by-column
+                     column
+                     (fl+ (flvector-ref by-column column)
+                          (fl- (fl- (weighted-impurity node)
+                                    (weighted-impurity (+ root (host-vector-ref left node))))
+                               (weighted-impurity (+ root (host-vector-ref right node)))))))
+    (shares (divided by-column (host-vector-ref weight root))))
   (define bounds (host-vector->list starts))
   (define-values (total count)
     (for/fold ([total (make-flvector n 0.0)]
@@ -320,25 +332,11 @@
               ([root (in-list bounds)]
                [end (in-list (cdr bounds))]
                #:when (> (- end root) 1))
-      (define gains (make-flvector n 0.0))
-      (for ([node (in-range root end)]
-            #:unless (= (host-vector-ref left node) -1))
-        (define column (host-vector-ref feature node))
-        (define gain
-          (fl- (fl- (weighed node) (weighed (+ root (host-vector-ref left node))))
-               (weighed (+ root (host-vector-ref right node)))))
-        (flvector-set! gains column (fl+ (flvector-ref gains column) gain)))
-      (define own (shares (divided gains (host-vector-ref weight root))))
-      (values (for/flvector #:length n ([a (in-flvector total)] [b (in-flvector own)]) (fl+ a b))
+      (values (for/flvector #:length n
+                            ([a (in-flvector total)] [b (in-flvector (gains root end))])
+                            (fl+ a b))
               (add1 count))))
-  (define mean (and (positive? count) (divided total (->fl count))))
-  (define sum
-    (if mean
-        (flvector-sum mean)
-        0.0))
-  (flvector->host-vector (if (fl> sum 0.0)
-                             (divided mean sum)
-                             (make-flvector n 0.0))))
+  (flvector->host-vector (shares (divided total (->fl (max count 1))))))
 
 ;; For a model's result struct, whose tree field holds a flat-tree.
 (define-syntax-parse-rule (define-tree-accessors result:id
