@@ -282,10 +282,14 @@
         0
         (add1 (max (depth l) (depth (host-vector-ref right node)))))))
 
+(define (tree-importances tree)
+  (error 'unimplemented))
+
 ;; For a model's result struct, whose tree field holds a flat-tree.
 (define-syntax-parse-rule (define-tree-accessors result:id
                                                  #:fitted fitted:id
                                                  #:n-features-in n-features-in:id
+                                                 #:feature-importances feature-importances:id
                                                  (~optional (~seq #:depth depth:id))
                                                  (~optional (~seq #:n-leaves n-leaves:id)))
   #:with result? (format-id #'result "~a?" #'result)
@@ -295,6 +299,7 @@
       (check-result who 'result result? v)
       (result-tree v))
     (define/who (n-features-in who v) (flat-tree-n-features (fitted who v)))
+    (define/who (feature-importances who v) (tree-importances (fitted who v)))
     (~? (define/who (depth who v) (tree-depth (fitted who v))))
     (~? (define/who (n-leaves who v) (tree-n-leaves (fitted who v))))))
 

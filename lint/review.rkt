@@ -30,7 +30,13 @@
                                 #:attr table #f))
 
 (define forest-suffixes
-  '("-fit" "-params" "-predict" "-result?" "-result-n-features-in" "-result-tree"))
+  (list "-fit"
+        "-params"
+        "-predict"
+        "-result?"
+        "-result-feature-importances"
+        "-result-n-features-in"
+        "-result-tree"))
 
 (define-splicing-syntax-class forest-option
                               #:attributes (value suffixes)

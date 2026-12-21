@@ -187,4 +187,22 @@ The target of each row of @racket[X], in a float64 host-vector.
 (decision-tree-regressor-predict warmth (list*->host-matrix '((2.8) (9))))
 ]}
 
+@deftogether[(@defproc[(decision-tree-classifier-result-feature-importances
+                        [result decision-tree-classifier-result?])
+                       host-vector?]
+              @defproc[(decision-tree-regressor-result-feature-importances
+                        [result decision-tree-regressor-result?])
+                       host-vector?])]{
+
+The importance of each column of the rows the tree was fitted on, in a float64
+host-vector, as in scikit-learn. Each node that splits on a column adds to it the
+weight of its rows times its impurity, less the same for each of its two parts; the
+sums are divided by the weight of the root, then each is taken as a share of their
+total. A column the tree never splits on, such as a constant one, gets 0. A tree that
+is a single leaf, or whose splits lower nothing, gives zeros.
+
+@examples[#:eval ev #:label #f
+(decision-tree-classifier-result-feature-importances sorts)
+]}
+
 @(close-eval ev)
