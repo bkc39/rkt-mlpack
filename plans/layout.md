@@ -72,7 +72,7 @@ splits belong to the wrapper, in Racket.
 - **Labels:** integers, strings or symbols, encoded to 0 … k−1.
 - **Models:** plain structs of arrays where the model is small, and for decision
   trees and forests, which are copied out of mlpack into scikit-learn's arrays of
-  nodes (`flat-tree.rkt`); a native handle with a finalizer for search trees
+  nodes (`flat-tree.rkt`); a native handle with a finalizer for search trees and AdaBoost
   (`native-model.rkt`).
   Phantom bytes tell the collector its size: without them, all 1,500 of a run of
   4 MB models were alive at once, and with them 2.
@@ -128,6 +128,13 @@ Each is a rule for the shim, with a test.
 | `MADGain` measures the absolute error from the mean, not the median | Do not bind `'absolute-error` |
 | `MSEGain` takes the variance as the mean square less the squared mean, which cancels for targets far from 0 | Centre the targets |
 | Rows of weight 0 still count towards `min-samples-leaf` and place thresholds | Leave them out before the fit |
+| AdaBoost uses the two-class weight for any number of classes: with three or more, a tree right on fewer than half the rows gets a negative weight, and the fit stops after two (mlpack#3010) | Refuse more than two classes until mlpack is fixed |
+| AdaBoost keeps a tree no better than chance, with weight 0; if every tree is one, its probabilities are 0/0 | Refuse a fit in which the weights add up to nothing |
+| 0 rounds give an empty model that predicts NaN | Refuse them |
+| The tolerance compares a tree's weighted accuracy with the one before | Pass 0 |
+| The constructor that takes a tolerance leaves the number of rounds unset | Always pass it to `Train` |
+| A tree right on every row gets weight 1 only where the rows' weights add up to exactly 1; one ulp below, 18.7 and one more round | Accept it: the probabilities are scikit-learn's |
+| Trees recurse once per level to classify and to be destroyed | Do both, and the fit, on a stack that fits the depth |
 | Extra trees (`ExtraTreesSplit`) keep the last column that splits, not the best, and ignore `min-samples-leaf` when they draw a threshold | Draw thresholds with our own rule (`best_split.hpp`), which keeps the best column and gives no split when a side has too few rows |
 | `RandomForest` draws its trees on threads in any order, from mlpack's one generator, so the forest depends on the threads | Grow the trees ourselves, each seeded by its number, and join them in order |
 | mlpack has no forest of regression trees | Grow `DecisionTreeRegressor`s in the same loop |

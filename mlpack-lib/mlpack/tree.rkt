@@ -1,10 +1,12 @@
 #lang racket/base
 
-(require "tree/private/decision-tree-classifier.rkt"
+(require "tree/private/adaboost-classifier.rkt"
+         "tree/private/decision-tree-classifier.rkt"
          "tree/private/decision-tree-regressor.rkt"
          "tree/private/forest.rkt")
 
-(provide (except-out (all-from-out "tree/private/decision-tree-classifier.rkt"
+(provide (except-out (all-from-out "tree/private/adaboost-classifier.rkt"
+                                   "tree/private/decision-tree-classifier.rkt"
                                    "tree/private/decision-tree-regressor.rkt"
                                    "tree/private/forest.rkt")
                      decision-tree-classifier-result-tree

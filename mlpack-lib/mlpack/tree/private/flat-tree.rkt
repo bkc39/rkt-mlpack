@@ -48,7 +48,8 @@
          (only-in racket/math exact-ceiling exact-floor exact-round)
          (only-in syntax/parse/define define-syntax-parse-rule))
 
-(provide define-tree-accessors
+(provide check-max-depth
+         define-tree-accessors
          flat-tree->hash
          grow-tree
          labels->codes
