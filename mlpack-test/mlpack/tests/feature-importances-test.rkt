@@ -248,11 +248,18 @@
                 [_ (in-range c)])
       x))
   (define rows (host-matrix->list* small))
-  (for ([m (in-list trees)])
+  ;; A regressor's copied rows round its variances otherwise than their weights do, which
+  ;; past depth 3 here picks the other of two near-equal splits.
+  (for ([m (in-list trees)]
+        [depth (in-list '(#f 3))])
     (define (weighted scale)
       (define sample-weight (list->host-vector (map (lambda (c) (* scale c 1.0)) counts)))
-      (importances m (fit m small (hasheq '#:sample-weight sample-weight))))
-    (define repeated (fit m (list*->host-matrix (copied rows)) #:y (copied (y-of m small))))
+      (importances m (fit m small (hasheq '#:sample-weight sample-weight '#:max-depth depth))))
+    (define repeated
+      (fit m
+           (list*->host-matrix (copied rows))
+           (hasheq '#:max-depth depth)
+           #:y (copied (y-of m small))))
     (check-equal? (weighted 1) (importances m repeated) (model-name m))
     (check-equal? (weighted 4) (weighted 1) (model-name m))))
 

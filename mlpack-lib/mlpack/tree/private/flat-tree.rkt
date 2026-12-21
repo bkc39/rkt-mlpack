@@ -7,6 +7,7 @@
          (only-in mlpack/core/private/array
                   blank-matrix
                   blank-vector
+                  flvector->host-vector
                   host-matrix->list*
                   host-matrix-cols
                   host-matrix-memory
@@ -30,7 +31,19 @@
                   check-length
                   check-result
                   check-width)
-         (only-in racket/flonum ->fl fl* fl+)
+         (only-in racket/flonum
+                  ->fl
+                  fl*
+                  fl+
+                  fl-
+                  fl/
+                  fl>
+                  flvector-length
+                  flvector-ref
+                  flvector-set!
+                  for/flvector
+                  in-flvector
+                  make-flvector)
          (only-in racket/match match-define)
          (only-in racket/math exact-ceiling exact-floor exact-round)
          (only-in syntax/parse/define define-syntax-parse-rule))
@@ -282,8 +295,50 @@
         0
         (add1 (max (depth l) (depth (host-vector-ref right node)))))))
 
+(define (flvector-sum xs)
+  (for/fold ([sum 0.0]) ([x (in-flvector xs)])
+    (fl+ sum x)))
+
+(define (divided xs by)
+  (for/flvector #:length (flvector-length xs) ([x (in-flvector xs)]) (fl/ x by)))
+
+(define (shares xs)
+  (define sum (flvector-sum xs))
+  (if (fl> sum 0.0)
+      (divided xs sum)
+      xs))
+
+;; scikit-learn's feature_importances_, the same for a decision tree as for a forest of one tree.
 (define (tree-importances tree)
-  (error 'unimplemented))
+  (match-define (flat-tree n _ starts feature left right _ _ weight impurity _) tree)
+  (define (weighed node)
+    (fl* (host-vector-ref weight node) (host-vector-ref impurity node)))
+  (define bounds (host-vector->list starts))
+  (define-values (total count)
+    (for/fold ([total (make-flvector n 0.0)]
+               [count 0])
+              ([root (in-list bounds)]
+               [end (in-list (cdr bounds))]
+               #:when (> (- end root) 1))
+      (define gains (make-flvector n 0.0))
+      (for ([node (in-range root end)]
+            #:unless (= (host-vector-ref left node) -1))
+        (define column (host-vector-ref feature node))
+        (define gain
+          (fl- (fl- (weighed node) (weighed (+ root (host-vector-ref left node))))
+               (weighed (+ root (host-vector-ref right node)))))
+        (flvector-set! gains column (fl+ (flvector-ref gains column) gain)))
+      (define own (shares (divided gains (host-vector-ref weight root))))
+      (values (for/flvector #:length n ([a (in-flvector total)] [b (in-flvector own)]) (fl+ a b))
+              (add1 count))))
+  (define mean (and (positive? count) (divided total (->fl count))))
+  (define sum
+    (if mean
+        (flvector-sum mean)
+        0.0))
+  (flvector->host-vector (if (fl> sum 0.0)
+                             (divided mean sum)
+                             (make-flvector n 0.0))))
 
 ;; For a model's result struct, whose tree field holds a flat-tree.
 (define-syntax-parse-rule (define-tree-accessors result:id

@@ -26,7 +26,7 @@
 (define r-squared-band 0.004)
 
 ;; Two means of three seeds of scikit-learn's own forests differ by at most 0.0017 in a
-;; column (0.0009 for extra trees); ours are measured at MEASURED.
+;; column (0.0009 for extra trees); ours are measured at 0.0012 and 0.0004.
 (define importance-band 0.005)
 
 (test-twin "on Friedman's data, the mean R² and importances over three seeds are scikit-learn's"

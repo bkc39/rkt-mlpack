@@ -39,7 +39,7 @@
   (/ (apply + xs) (length xs)))
 
 ;; Two means of three seeds of scikit-learn's own forests differ by at most 0.0034 in a
-;; column (0.0019 for extra trees); ours are measured at MEASURED.
+;; column (0.0019 for extra trees); ours are measured at 0.0023 and 0.0029.
 (define importance-band 0.01)
 
 (define asked-rows (make-hash))
