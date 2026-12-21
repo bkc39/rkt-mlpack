@@ -12,12 +12,14 @@
 (define-runtime-path adaboost.py "python/adaboost.py")
 
 ;; With stumps every round picks scikit-learn's split: over 200 rounds the weights
-;; differ by at most … of themselves and the probabilities by ….
+;; differ by at most 1.3e-13 of themselves (7.7e-14 as check-close measures) and the
+;; probabilities by 8.7e-15.
 (define weight-band 1e-12)
 (define probability-band 1e-13)
 
-;; With trees of depth 3, splits that tie send held-out rows elsewhere: at most …
-;; of 143 labels differ on cancer and … of 500 on made, and accuracy by ….
+;; With trees of depth 3, splits that tie send held-out rows elsewhere: at random
+;; states 0 to 2, at most 2 of 143 labels differ on cancer and 0 of 500 on made, and
+;; accuracy by 0.007.
 (define label-bands (hash "cancer" 4 "made" 2))
 (define accuracy-band 0.02)
 

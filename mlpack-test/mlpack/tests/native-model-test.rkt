@@ -43,17 +43,6 @@
   (check-true (wait-for (lambda () (pair? freed))))
   (check-equal? freed '(#f)))
 
-(test-case "models of many megabytes do not pile up"
-  (define live 0)
-  (define most 0)
-  (define (free _)
-    (set! live (sub1 live)))
-  (for ([_ (in-range 500)])
-    (fit-native-model 'probe free (* 64 1024 1024) (writing 16))
-    (set! live (add1 live))
-    (set! most (max most live)))
-  (check-true (< most 100) (format "~a at once" most)))
-
 (test-case "a size known only after the fit counts from then on"
   (collect-garbage)
   (define base (current-memory-use))
@@ -73,6 +62,17 @@
                                    1000)
                                  (lambda (_call _cell) 1))))
   (check-equal? sized? #f))
+
+(test-case "models of many megabytes do not pile up"
+  (define live 0)
+  (define most 0)
+  (define (free _)
+    (set! live (sub1 live)))
+  (for ([_ (in-range 500)])
+    (fit-native-model 'probe free (* 64 1024 1024) (writing 16))
+    (set! live (add1 live))
+    (set! most (max most live)))
+  (check-true (< most 100) (format "~a at once" most)))
 
 (test-case "a model whose caller was killed during the fit is freed"
   (define freed #f)

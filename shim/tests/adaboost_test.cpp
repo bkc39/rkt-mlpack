@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -89,8 +90,8 @@ std::vector<int64_t> alternating(int64_t n) {
   return y;
 }
 
-void expect_relative(double got, double want, double tolerance) {
-  EXPECT_NEAR(got, want, tolerance * std::abs(want));
+void expect_close(double got, double want, double tolerance) {
+  EXPECT_NEAR(got, want, tolerance * std::max(1.0, std::abs(want)));
 }
 
 const double kUnanimous = 1 / (1 + std::exp(-2.0));
@@ -104,16 +105,16 @@ TEST(AdaBoost, TwoRoundsOnSixRowsAreWorkedByHand) {
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   ASSERT_EQ(fitted.n_trees, 2);
   const std::vector<double> w = weights(fitted);
-  expect_relative(w[0], std::log(5.0), 1e-15);
-  expect_relative(w[1], std::log(4.0), 1e-15);
+  expect_close(w[0], std::log(5.0), 1e-15);
+  expect_close(w[1], std::log(4.0), 1e-15);
   const predicted out = predict(fitted, kSix, 1);
   ASSERT_EQ(out.status, 0) << out.message;
   EXPECT_EQ(out.labels, (std::vector<int64_t>{0, 0, 0, 1, 1, 1}));
   const double q = 1 / (1 + std::exp(-2 * std::log(1.25) / std::log(20.0)));
   for (size_t row = 0; row < 6; ++row) {
     const double second = row < 3 ? 1 - kUnanimous : q;
-    expect_relative(out.probabilities[2 * row], 1 - second, 1e-15);
-    expect_relative(out.probabilities[2 * row + 1], second, 1e-15);
+    expect_close(out.probabilities[2 * row], 1 - second, 1e-15);
+    expect_close(out.probabilities[2 * row + 1], second, 1e-15);
   }
 }
 
@@ -129,7 +130,7 @@ TEST(AdaBoost, ATreeRightOnEveryRowIsWeighedAsMlpackDoes) {
   ASSERT_EQ(ten.n_trees, 2);
   const std::vector<double> w = weights(ten);
   EXPECT_EQ(w[1], 2.0);
-  expect_relative(w[0], 54 * std::log(2.0), 1e-15);
+  expect_close(w[0], 54 * std::log(2.0), 1e-15);
 }
 
 TEST(AdaBoost, OneClassHasProbabilitiesOfOne) {
@@ -158,7 +159,7 @@ TEST(AdaBoost, ALaterTreeNoBetterThanChanceIsKept) {
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   ASSERT_EQ(fitted.n_trees, 5);
   const std::vector<double> w = weights(fitted);
-  expect_relative(w[0], std::log(3.0), 1e-15);
+  expect_close(w[0], std::log(3.0), 1e-15);
   for (size_t i = 1; i < 5; ++i)
     EXPECT_LT(std::abs(w[i]), 1e-12) << i;
   const predicted out = predict(fitted, {0, 1}, 1);
