@@ -8,7 +8,7 @@
                   adaboost-classifier-result
                   adaboost-classifier-result-tree)
          (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
-         (only-in racket/list make-list)
+         (only-in racket/list append* append-map make-list range)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" allocated check-all-refusals check-refusals noise)
@@ -42,20 +42,24 @@
 
 (define (boosted-items #:width [width 2]
                        #:labels [labels two-classes]
-                       #:values [values (append stump-values stump-values)]
+                       #:thresholds [thresholds '(0.5 1.5)]
+                       #:values [values (append* (make-list (length thresholds) stump-values))]
                        #:weights [weights '(f64s 1.0 0.5)])
+  (define (each . node)
+    (append* (make-list (length thresholds) node)))
   `((str "adaboost-classifier-result") ,mlpack-u16s
                                        (count 1)
                                        (count ,width)
-                                       (i64s 0 3 6)
-                                       (i64s 0 -2 -2 0 -2 -2)
-                                       (i64s 1 -1 -1 1 -1 -1)
-                                       (i64s 2 -1 -1 2 -1 -1)
-                                       (i64s 0 0 0 0 0 0)
-                                       (f64s 0.5 -2.0 -2.0 1.5 -2.0 -2.0)
-                                       (f64s 0.0 0.0 0.0 0.0 0.0 0.0)
-                                       (f64s 0.0 0.0 0.0 0.0 0.0 0.0)
-                                       (f64-matrix 6 ,width ,@values)
+                                       (i64s ,@(range 0 (* 3 (add1 (length thresholds))) 3))
+                                       (i64s ,@(each 0 -2 -2))
+                                       (i64s ,@(each 1 -1 -1))
+                                       (i64s ,@(each 2 -1 -1))
+                                       (i64s ,@(each 0 0 0))
+                                       (f64s ,@(append-map (lambda (t) (list t -2.0 -2.0))
+                                                           thresholds))
+                                       (f64s ,@(each 0.0 0.0 0.0))
+                                       (f64s ,@(each 0.0 0.0 0.0))
+                                       (f64-matrix ,(* 3 (length thresholds)) ,width ,@values)
                                        ,@labels
                                        ,weights))
 
@@ -88,7 +92,13 @@
    (list "weights: the trees' weights are not finite" (boosted-items #:weights '(f64s 1.0 +nan.0)))
    (list "weights: the trees' weights are not finite" (boosted-items #:weights '(f64s +inf.0 1.0)))
    (list "weights: no tree is better than chance" (boosted-items #:weights '(f64s 1.0 -1.0)))
-   (list "weights: no tree is better than chance" (boosted-items #:weights '(f64s 0.0 0.0)))))
+   (list "weights: no tree is better than chance" (boosted-items #:weights '(f64s 0.0 0.0)))
+   (list "weights: no tree is better than chance" (boosted-items #:weights '(f64s 5e-324 0.0)))
+   (list "weights: no tree is better than chance" (boosted-items #:weights '(f64s 5e-324 5e-324)))
+   (list "weights: the trees' weights are too large"
+         (boosted-items #:thresholds '(0.5 1.5 0.5) #:weights '(f64s 1.7e308 1.7e308 1.7e308)))
+   (list "weights: no tree is better than chance"
+         (boosted-items #:thresholds '(0.5 1.5 0.5) #:weights '(f64s 1.0 -1.0 1e-300)))))
 
 (test-case "each forged problem is refused with its message on loading"
   (check-all-refusals (for/list ([problem (in-list forged-problems)])
@@ -108,20 +118,47 @@
 (test-case "each forged problem is refused with its message on saving"
   (define three-trees
     (adaboost-classifier-result-tree (adaboost-classifier-fit X y #:n-estimators 3)))
-  (check-refusals [(string-append unsavable "labels: expected at most 2 classes, got 3")
-                   (model->bytes (by-hand #:classes '(a b c)))]
-                  [(string-append unsavable "the tree has 2 outputs for 1 classes")
-                   (model->bytes (by-hand #:classes '(a)))]
-                  [(string-append unsavable "weights: expected 2, one for each tree, got 1")
-                   (model->bytes (by-hand #:weights (weights-of 1.0)))]
-                  [(string-append unsavable "weights: the trees' weights are not finite")
-                   (model->bytes (by-hand #:weights (weights-of -inf.0 1.0)))]
-                  [(string-append unsavable "weights: no tree is better than chance")
-                   (model->bytes (by-hand #:weights (weights-of -1.0 0.5)))]
-                  [(string-append unsavable "weights: expected 3, one for each tree, got 2")
-                   (model->bytes (by-hand #:tree three-trees))]))
+  (define three-stumps
+    (adaboost-classifier-result-tree (bytes->model (sealed (boosted-items #:thresholds '(0.5 1.5 0.5)
+                                                                          #:weights
+                                                                          '(f64s 1.0 1.0 1.0))))))
+  (check-refusals
+   [(string-append unsavable "labels: expected at most 2 classes, got 3")
+    (model->bytes (by-hand #:classes '(a b c)))]
+   [(string-append unsavable "the tree has 2 outputs for 1 classes")
+    (model->bytes (by-hand #:classes '(a)))]
+   [(string-append unsavable "weights: expected 2, one for each tree, got 1")
+    (model->bytes (by-hand #:weights (weights-of 1.0)))]
+   [(string-append unsavable "weights: the trees' weights are not finite")
+    (model->bytes (by-hand #:weights (weights-of -inf.0 1.0)))]
+   [(string-append unsavable "weights: no tree is better than chance")
+    (model->bytes (by-hand #:weights (weights-of -1.0 0.5)))]
+   [(string-append unsavable "weights: expected 3, one for each tree, got 2")
+    (model->bytes (by-hand #:tree three-trees))]
+   [(string-append unsavable "weights: no tree is better than chance")
+    (model->bytes (by-hand #:weights (weights-of 5e-324 0.0)))]
+   [(string-append unsavable "weights: no tree is better than chance")
+    (model->bytes (by-hand #:weights (weights-of 5e-324 5e-324)))]
+   [(string-append unsavable "weights: the trees' weights are too large")
+    (model->bytes (by-hand #:tree three-stumps #:weights (weights-of 1.7e308 1.7e308 1.7e308)))]
+   [(string-append unsavable "weights: no tree is better than chance")
+    (model->bytes (by-hand #:tree three-stumps #:weights (weights-of 1.0 -1.0 1e-300)))]))
 
-(test-case "predict and predict-proba refuse a hand-made result whose weights, trees and classes disagree"
+(test-case "weights an honest fit can give load, vote without NaN and save back to their bytes"
+  (for ([weights
+         (in-list '((f64s 37.42994775023705 2.0) (f64s 1.0 0.0) (f64s 1e-9 1e-9) (f64s 1.0 -1e-17)))])
+    (define b (sealed (boosted-items #:weights weights)))
+    (define m (bytes->model b))
+    (check-equal? (host-vector->list (adaboost-classifier-result-estimator-weights m)) (cdr weights))
+    (check-true
+     (for*/and ([row (in-list (host-matrix->list* (adaboost-classifier-predict-proba m three-rows)))]
+                [share (in-list row)])
+       (rational? share)))
+    (check-equal? (model->bytes m) b)))
+
+(define two-columns (list*->host-matrix '((0 0) (1 1) (2 2))))
+
+(test-case "predict and predict-proba refuse a hand-made result whose weights, trees and classes disagree before they check X's width"
   (define one-output
     (decision-tree-regressor-result-tree
      (decision-tree-regressor-fit three-rows (list->host-vector '(0.0 1.0 2.0)))))
@@ -138,7 +175,7 @@
                                       ,adaboost-classifier-predict-proba)))])
      (match-define (list message m) case)
      (match-define (list who predict) procedure)
-     (cons (format "~a: ~a" who message) (lambda () (predict m three-rows))))))
+     (cons (format "~a: ~a" who message) (lambda () (predict m two-columns))))))
 
 (test-case "a fit whose weight is changed to NaN cannot be saved"
   (define fitted (adaboost-classifier-fit X y #:n-estimators 3))

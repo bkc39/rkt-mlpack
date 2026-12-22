@@ -203,14 +203,20 @@
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in mlpack/core/private/labels labels-codec)
-           (only-in racket/flonum fl+ fl>)
+           (only-in racket/flonum ->fl fl* fl+ fl= fl> fl>= flabs flexpt)
            (only-in "flat-tree.rkt" flat-tree-codec))
+  (define epsilon (flexpt 2.0 -52.0))
   (define (adaboost-problem tree labels weights)
     (define each (host-vector->list weights))
+    (define sum (foldl fl+ 0.0 each))
+    (define sizes (foldl (lambda (w total) (fl+ total (flabs w))) 0.0 each))
+    (define bound (fl* (->fl (* 2 (add1 (length each)))) (fl* epsilon sizes)))
     (cond
       [(shape-problem tree labels weights)]
       [(not (andmap rational? each)) "weights: the trees' weights are not finite"]
-      [(not (fl> (foldl fl+ 0.0 each) 0.0)) "weights: no tree is better than chance"]
+      [(fl= sizes +inf.0) "weights: the trees' weights are too large"]
+      ;; n additions in any order err by under n * epsilon * sizes / 2, and 1e-300 keeps half the sum normal
+      [(not (and (fl>= sum 1e-300) (fl> sum bound))) "weights: no tree is better than chance"]
       [else #f]))
   (define-model-kind adaboost-classifier-kind
                      adaboost-classifier-result

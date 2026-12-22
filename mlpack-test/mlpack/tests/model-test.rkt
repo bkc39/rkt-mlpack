@@ -454,6 +454,15 @@
   (define long (with-class (make-bytes 65536 255)))
   (check < (allocated (lambda () (check-refusals [refusal (from-bytes long)]))) (* 16 1024 1024)))
 
+(test-case "long string labels cost at most 16 times the file's size to load and to save"
+  (for ([n (in-list '(100000 400000))])
+    (define b
+      (sealed (classifier-items
+               `((u8 2) (u8 0) (count 2) (str ,(make-string n #\a)) (str ,(make-string n #\b))))))
+    (define loaded #f)
+    (check < (allocated (lambda () (set! loaded (from-bytes b)))) (* 16 (bytes-length b)))
+    (check < (allocated (lambda () (model->bytes loaded))) (* 16 (bytes-length b)))))
+
 (test-case "a file name of 252 bytes saves and loads"
   (define path (build-path (fresh-directory) (make-string 252 #\a)))
   (save-model scaler path)
