@@ -8,7 +8,8 @@
          syntax/parse/define
          (only-in "twin.rkt" check-close))
 
-(provide check-all-refusals
+(provide allocated
+         check-all-refusals
          check-refusals
          check-threads-agree
          noise
@@ -22,6 +23,11 @@
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows
      cols)))
+
+(define (allocated thunk)
+  (define before (current-memory-use 'cumulative))
+  (thunk)
+  (- (current-memory-use 'cumulative) before))
 
 ;; Dropped models give their bytes back only once their finalizers have run, after a
 ;; collection, so collect until the use stops moving.

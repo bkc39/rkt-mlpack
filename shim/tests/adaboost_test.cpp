@@ -8,85 +8,23 @@
 #include <thread>
 #include <vector>
 
+#include "boosted_entries.hpp"
 #include "mlpackrkt.h"
 
 namespace {
 
-struct boosted {
-  int status = -1;
-  std::string message;
-  mlpackrkt_adaboost* model = nullptr;
-  int64_t n_trees = 0, bytes = 0;
-
-  boosted() = default;
-  boosted(const boosted&) = delete;
-  boosted& operator=(const boosted&) = delete;
-  ~boosted() {
-    mlpackrkt_adaboost_free(model);
-  }
-};
-
-struct predicted {
-  int status = -1;
-  std::string message;
-  std::vector<int64_t> labels;
-  std::vector<double> probabilities;
-};
-
-mlpackrkt_adaboost_options options(int64_t rows, int64_t cols,
-                                   int64_t n_estimators, int64_t max_depth = 1,
-                                   int64_t n_classes = 2) {
-  return {rows, cols, n_classes, n_estimators, MLPACKRKT_GINI, max_depth, 1, 0};
-}
-
-void fit(boosted& out, const mlpackrkt_adaboost_options& o,
-         const std::vector<double>& x, const std::vector<int64_t>& y) {
-  mlpackrkt_call call = {1, {}};
-  out.status = mlpackrkt_adaboost_fit(&call, &o, x.data(), y.data(), &out.model,
-                                      &out.n_trees, &out.bytes);
-  out.message = call.message;
-}
-
-std::vector<double> weights(const boosted& fitted) {
-  std::vector<double> out(static_cast<size_t>(fitted.n_trees));
-  mlpackrkt_call call = {1, {}};
-  EXPECT_EQ(mlpackrkt_adaboost_weights(&call, fitted.model, out.data()), 0)
-      << call.message;
-  return out;
-}
-
-predicted predict(const boosted& fitted, const std::vector<double>& x,
-                  int64_t cols, int64_t k = 2, int64_t threads = 1) {
-  const int64_t rows = static_cast<int64_t>(x.size()) / cols;
-  predicted out;
-  out.labels.assign(static_cast<size_t>(rows), -1);
-  out.probabilities.assign(static_cast<size_t>(rows * k), -1.0);
-  mlpackrkt_call call = {threads, {}};
-  out.status =
-      mlpackrkt_adaboost_predict(&call, fitted.model, x.data(), rows, cols,
-                                 out.labels.data(), out.probabilities.data());
-  out.message = call.message;
-  return out;
-}
-
-std::vector<double> line(int64_t n) {
-  std::vector<double> x(static_cast<size_t>(n));
-  for (int64_t i = 0; i < n; ++i)
-    x[static_cast<size_t>(i)] = static_cast<double>(i);
-  return x;
-}
+using boosted_entries::alternating;
+using boosted_entries::boosted;
+using boosted_entries::fit;
+using boosted_entries::line;
+using boosted_entries::options;
+using boosted_entries::predict;
+using boosted_entries::predicted;
 
 std::vector<int64_t> halves(int64_t n) {
   std::vector<int64_t> y(static_cast<size_t>(n));
   for (int64_t i = 0; i < n; ++i)
     y[static_cast<size_t>(i)] = i >= n / 2 ? 1 : 0;
-  return y;
-}
-
-std::vector<int64_t> alternating(int64_t n) {
-  std::vector<int64_t> y(static_cast<size_t>(n));
-  for (int64_t i = 0; i < n; ++i)
-    y[static_cast<size_t>(i)] = i % 2;
   return y;
 }
 
@@ -100,11 +38,10 @@ const std::vector<double> kSix = line(6);
 const std::vector<int64_t> kSixLabels = {0, 0, 0, 1, 1, 0};
 
 TEST(AdaBoost, TwoRoundsOnSixRowsAreWorkedByHand) {
-  boosted fitted;
-  fit(fitted, options(6, 1, 2), kSix, kSixLabels);
+  const boosted fitted = fit(options(6, 1, 2), kSix, kSixLabels);
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   ASSERT_EQ(fitted.n_trees, 2);
-  const std::vector<double> w = weights(fitted);
+  const std::vector<double>& w = fitted.weights;
   expect_close(w[0], std::log(5.0), 1e-15);
   expect_close(w[1], std::log(4.0), 1e-15);
   const predicted out = predict(fitted, kSix, 1);
@@ -119,46 +56,41 @@ TEST(AdaBoost, TwoRoundsOnSixRowsAreWorkedByHand) {
 }
 
 TEST(AdaBoost, ATreeRightOnEveryRowIsWeighedAsMlpackDoes) {
-  boosted eight;
-  fit(eight, options(8, 1, 5), line(8), halves(8));
+  const boosted eight = fit(options(8, 1, 5), line(8), halves(8));
   ASSERT_EQ(eight.status, 0) << eight.message;
   ASSERT_EQ(eight.n_trees, 1);
-  EXPECT_EQ(weights(eight), std::vector<double>{2.0});
-  boosted ten;
-  fit(ten, options(10, 1, 5), line(10), halves(10));
+  EXPECT_EQ(eight.weights, std::vector<double>{2.0});
+  const boosted ten = fit(options(10, 1, 5), line(10), halves(10));
   ASSERT_EQ(ten.status, 0) << ten.message;
   ASSERT_EQ(ten.n_trees, 2);
-  const std::vector<double> w = weights(ten);
+  const std::vector<double>& w = ten.weights;
   EXPECT_EQ(w[1], 2.0);
   expect_close(w[0], 54 * std::log(2.0), 1e-15);
 }
 
 TEST(AdaBoost, OneClassHasProbabilitiesOfOne) {
-  boosted fitted;
-  fit(fitted, options(4, 1, 5, 1, 1), line(4), {0, 0, 0, 0});
+  const boosted fitted = fit(options(4, 1, 5, 1, 1), line(4), {0, 0, 0, 0});
   ASSERT_EQ(fitted.status, 0) << fitted.message;
-  EXPECT_EQ(weights(fitted), std::vector<double>{2.0});
-  const predicted out = predict(fitted, line(4), 1, 1);
+  EXPECT_EQ(fitted.weights, std::vector<double>{2.0});
+  const predicted out = predict(fitted, line(4), 1);
   ASSERT_EQ(out.status, 0) << out.message;
   EXPECT_EQ(out.labels, (std::vector<int64_t>{0, 0, 0, 0}));
   EXPECT_EQ(out.probabilities, (std::vector<double>{1.0, 1.0, 1.0, 1.0}));
 }
 
 TEST(AdaBoost, ATreeNoBetterThanChanceIsRefused) {
-  boosted fitted;
-  fit(fitted, options(4, 2, 5), {0, 0, 0, 1, 1, 0, 1, 1}, {0, 1, 1, 0});
+  const boosted fitted =
+      fit(options(4, 2, 5), {0, 0, 0, 1, 1, 0, 1, 1}, {0, 1, 1, 0});
   EXPECT_EQ(fitted.status, 1);
   EXPECT_EQ(fitted.message, "no tree is better than chance");
-  EXPECT_EQ(fitted.model, nullptr);
 }
 
 TEST(AdaBoost, ALaterTreeNoBetterThanChanceIsKept) {
-  boosted fitted;
-  fit(fitted, options(8, 1, 5), {0, 0, 0, 0, 1, 1, 1, 1},
-      {0, 0, 0, 1, 1, 1, 1, 0});
+  const boosted fitted =
+      fit(options(8, 1, 5), {0, 0, 0, 0, 1, 1, 1, 1}, {0, 0, 0, 1, 1, 1, 1, 0});
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   ASSERT_EQ(fitted.n_trees, 5);
-  const std::vector<double> w = weights(fitted);
+  const std::vector<double>& w = fitted.weights;
   expect_close(w[0], std::log(3.0), 1e-15);
   for (size_t i = 1; i < 5; ++i)
     EXPECT_LT(std::abs(w[i]), 1e-12) << i;
@@ -168,25 +100,12 @@ TEST(AdaBoost, ALaterTreeNoBetterThanChanceIsKept) {
 }
 
 TEST(AdaBoost, DeepTreesFitPredictAndFree) {
-  boosted fitted;
-  fit(fitted, options(3000, 1, 2, 0), line(3000), alternating(3000));
+  const boosted fitted =
+      fit(options(3000, 1, 2, 0), line(3000), alternating(3000));
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   const predicted out = predict(fitted, line(3000), 1);
   ASSERT_EQ(out.status, 0) << out.message;
   EXPECT_EQ(out.labels, alternating(3000));
-}
-
-TEST(AdaBoost, BytesCountEveryNode) {
-  boosted six;
-  fit(six, options(6, 1, 2), kSix, kSixLabels);
-  ASSERT_EQ(six.status, 0) << six.message;
-  EXPECT_GE(six.bytes, 6 * 200);
-  EXPECT_LE(six.bytes, 6 * 1000 + 4096);
-  boosted chain;
-  fit(chain, options(1000, 1, 1, 0), line(1000), alternating(1000));
-  ASSERT_EQ(chain.status, 0) << chain.message;
-  EXPECT_GE(chain.bytes, 1999 * 200);
-  EXPECT_LE(chain.bytes, 1999 * 1000 + 4096);
 }
 
 TEST(AdaBoost, ThreadsShareAModel) {
@@ -197,8 +116,7 @@ TEST(AdaBoost, ThreadsShareAModel) {
     x[2 * row + 1] = std::cos(static_cast<double>(3 * row));
     y[row] = x[2 * row] + x[2 * row + 1] > 0.3 ? 1 : 0;
   }
-  boosted fitted;
-  fit(fitted, options(200, 2, 20, 2), x, y);
+  const boosted fitted = fit(options(200, 2, 20, 2), x, y);
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   const predicted alone = predict(fitted, x, 2);
   ASSERT_EQ(alone.status, 0) << alone.message;
@@ -206,7 +124,7 @@ TEST(AdaBoost, ThreadsShareAModel) {
   std::vector<std::thread> threads;
   for (int64_t t = 0; t < 4; ++t)
     threads.emplace_back([&, t] {
-      shared[static_cast<size_t>(t)] = predict(fitted, x, 2, 2, t + 1);
+      shared[static_cast<size_t>(t)] = predict(fitted, x, 2, t + 1);
     });
   for (std::thread& thread : threads)
     thread.join();
@@ -218,17 +136,15 @@ TEST(AdaBoost, ThreadsShareAModel) {
 }
 
 TEST(AdaBoost, FreeingNoModelDoesNothing) {
-  mlpackrkt_adaboost_free(nullptr);
+  mlpackrkt_trees_free(nullptr);
 }
 
 TEST(AdaBoost, Refusals) {
   const auto refused = [](const mlpackrkt_adaboost_options& o,
                           const std::vector<double>& x,
                           const std::vector<int64_t>& y) {
-    boosted fitted;
-    fit(fitted, o, x, y);
+    const boosted fitted = fit(o, x, y);
     EXPECT_EQ(fitted.status, 1);
-    EXPECT_EQ(fitted.model, nullptr);
     return fitted.message;
   };
   EXPECT_EQ(refused(options(2, 1, 0), {0, 1}, {0, 1}),
@@ -240,8 +156,7 @@ TEST(AdaBoost, Refusals) {
   EXPECT_EQ(refused(options(2, 1, 1),
                     {std::numeric_limits<double>::quiet_NaN(), 1}, {0, 1}),
             "X: expected finite values, got +nan.0 at row 0, column 0");
-  boosted fitted;
-  fit(fitted, options(6, 1, 2), kSix, kSixLabels);
+  const boosted fitted = fit(options(6, 1, 2), kSix, kSixLabels);
   ASSERT_EQ(fitted.status, 0) << fitted.message;
   const predicted wide = predict(fitted, {0, 1}, 2);
   EXPECT_EQ(wide.status, 1);

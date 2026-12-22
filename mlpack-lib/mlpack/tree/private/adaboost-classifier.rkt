@@ -26,12 +26,14 @@
          (only-in "flat-tree.rkt" check-max-depth labels->codes resolve-min-samples-leaf))
 
 (provide adaboost-classifier-fit
+         adaboost-classifier-result
          adaboost-classifier-params
          adaboost-classifier-predict
          adaboost-classifier-predict-proba
          adaboost-classifier-result-classes
          adaboost-classifier-result-estimator-weights
          adaboost-classifier-result-n-features-in
+         adaboost-classifier-result-tree
          adaboost-classifier-result?)
 
 (struct adaboost-classifier-result (model labels cols weights))
@@ -112,6 +114,8 @@
    (lambda (call)
      (mlpackrkt-adaboost-weights call (native-model-pointer model) (host-vector-memory weights))))
   (adaboost-classifier-result model labels cols weights))
+
+(define/who (adaboost-classifier-result-tree who _) (raise-mlpack who "not yet"))
 
 (define (fitted who result)
   (check-result who 'adaboost-classifier-result adaboost-classifier-result? result)

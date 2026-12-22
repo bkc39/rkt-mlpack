@@ -7,7 +7,7 @@
          (only-in racket/flonum flvector)
          (only-in racket/list range)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals check-refusals)
+         (only-in "private/laws.rkt" allocated check-all-refusals check-refusals)
          (only-in "private/model-bytes.rkt" mlpack-u16s reseal sealed)
          (only-in "private/model-probes.rkt" six3))
 
@@ -120,8 +120,7 @@
    (nearest-neighbors-fit six3 #:n-neighbors 2)
    (kneighbors-classifier-fit six3 six3-classes #:n-neighbors 2)
    (kneighbors-regressor-fit six3 (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)) #:n-neighbors 2)
-   (kernel-density-fit six3)
-   (adaboost-classifier-fit six3 six3-classes #:n-estimators 2)))
+   (kernel-density-fit six3)))
 
 (define (refused-model who v)
   (format "~a: model: expected a model this library can save, got ~e" who v))
@@ -388,11 +387,6 @@
   (check-equal?
    (decision-tree-regressor-result-n-features-in (from-bytes (forged-n-features (expt 2 24))))
    (expt 2 24)))
-
-(define (allocated thunk)
-  (define before (current-memory-use 'cumulative))
-  (thunk)
-  (- (current-memory-use 'cumulative) before))
 
 (test-case "a forest's importances cost its nodes and its columns, not their product"
   (define trees 512)

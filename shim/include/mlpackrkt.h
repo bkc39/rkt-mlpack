@@ -400,8 +400,6 @@ MLPACKRKT_API int mlpackrkt_trees_predict(mlpackrkt_call* call,
                                           const double* x, int64_t rows,
                                           int64_t cols, double* out);
 
-typedef struct mlpackrkt_adaboost mlpackrkt_adaboost;
-
 // criterion and max_depth as in mlpackrkt_tree_options. Every tree tries every
 // column, in an order drawn from random_state.
 typedef struct mlpackrkt_adaboost_options {
@@ -416,29 +414,41 @@ typedef struct mlpackrkt_adaboost_options {
 } mlpackrkt_adaboost_options;
 
 // mlpack's AdaBoost of decision trees, with its tolerance 0, on the codes y, 0
-// to n_classes - 1. Writes the model, which the caller frees, its number of
-// trees, and about the bytes it holds. Refuses a fit whose trees' weights are
-// not finite or add up to no more than 0. Any number of threads can read one
-// model.
+// to n_classes - 1, flattened into a set of trees the caller frees with
+// mlpackrkt_trees_free and copies with mlpackrkt_trees_copy. Writes the number
+// of trees and of nodes. A leaf's value row is mlpack's class probabilities
+// at it; an inner node's value row, and every node's n_node_samples,
+// weighted_n_node_samples and impurity, are 0. Refuses a fit whose trees'
+// weights are not finite or add up to no more than 0.
 MLPACKRKT_API int mlpackrkt_adaboost_fit(
     mlpackrkt_call* call, const mlpackrkt_adaboost_options* options,
-    const double* x, const int64_t* y, mlpackrkt_adaboost** fitted,
-    int64_t* n_trees, int64_t* bytes);
+    const double* x, const int64_t* y, mlpackrkt_trees** grown,
+    int64_t* n_trees, int64_t* n_nodes);
 // The weight of each tree in the vote, twice mlpack's alpha: n_trees elements.
 MLPACKRKT_API int mlpackrkt_adaboost_weights(mlpackrkt_call* call,
-                                             const mlpackrkt_adaboost* fitted,
+                                             const mlpackrkt_trees* grown,
                                              double* weights);
-// For each row of x, mlpack's class in labels, and in probabilities, which is
-// rows x n_classes, the softmax over the classes of n_classes * s / (n_classes
-// - 1)^2, where s is the class's share of the weights of the trees that vote
-// for it; 1 with one class. Either may be null.
+
+typedef struct mlpackrkt_boosted {
+  const mlpackrkt_tree_arrays* trees;  // width n_classes
+  const double* weights;               // n_trees, twice each alpha
+  int64_t n_trees;
+  int64_t n_classes;
+  int64_t n_features;
+} mlpackrkt_boosted;
+
+// For each row of x, mlpack's AdaBoost::Classify over the trees: each tree
+// adds half its weight to the class of the first largest value in the leaf
+// the row reaches, in tree order; each column is divided by its sum, and the
+// first largest share is the label. probabilities, which is rows x n_classes,
+// is the softmax over the classes of n_classes * s / (n_classes - 1)^2, where
+// s is the class's share; 1 with one class. Either output may be null. Any
+// number of threads can read the arrays at once.
 MLPACKRKT_API int mlpackrkt_adaboost_predict(mlpackrkt_call* call,
-                                             const mlpackrkt_adaboost* fitted,
+                                             const mlpackrkt_boosted* model,
                                              const double* x, int64_t rows,
                                              int64_t cols, int64_t* labels,
                                              double* probabilities);
-// Freeing a null model does nothing.
-MLPACKRKT_API void mlpackrkt_adaboost_free(mlpackrkt_adaboost* fitted);
 
 #ifdef __cplusplus
 }
