@@ -403,7 +403,10 @@ kernel.
 
 @defproc[(nystroem-transform [result nystroem-result?] [X host-matrix?]) host-matrix?]{
 
-The features of the rows of @racket[X], one column per component.
+The features of the rows of @racket[X], one column per component. mlpack turns them
+by the singular vectors of the components' kernel, whose signs depend on the linear
+algebra library. So the features from two machines can differ while their products
+agree: fit whatever uses the features on the machine that makes them.
 
 @examples[#:eval ev #:label #f
 (nystroem-transform fit (list*->host-matrix '((0 1) (3 3))))
