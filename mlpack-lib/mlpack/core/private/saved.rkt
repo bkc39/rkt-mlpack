@@ -163,7 +163,17 @@
   (write-count (bytes-length magnitude) out)
   (write-bytes magnitude out))
 
-(define (read-integer who in)
+;; Bringing a fraction to lowest terms takes time in the square of its length,
+;; so the integers above and below are at most this many bytes.
+(define fraction-bytes-max 1024)
+
+(define (long-fraction? v)
+  (and (exact? v)
+       (not (integer? v))
+       (> (max (integer-length (abs (numerator v))) (integer-length (denominator v)))
+          (* 8 fraction-bytes-max))))
+
+(define (read-integer who in [most #f])
   (define (not-canonical)
     (raise-invalid who "an integer that is not canonical"))
   (define sign (read-u8 who in))
@@ -171,6 +181,7 @@
   (cond
     [(> sign 1) (not-canonical)]
     [(> n (cursor-rest in)) (not-canonical)]
+    [(and most (> n most)) (raise-invalid who "a fraction of more than ~a bytes" most)]
     [(and (= sign 1) (zero? n)) (not-canonical)]
     [else
      (define b (cursor-take! who in n))
@@ -189,34 +200,41 @@
           read-integer))
 
 (define real-codec
-  (simple "a real number"
-          1
-          real?
-          (lambda (_who v out)
-            (cond
-              [(flonum? v)
-               (write-u8 0 out)
-               (write-bytes (real->floating-point-bytes v 8 #f) out)]
-              [(exact-integer? v)
-               (write-u8 1 out)
-               (write-integer v out)]
-              [else
-               (write-u8 2 out)
-               (write-integer (numerator v) out)
-               (write-integer (denominator v) out)]))
-          (lambda (who in)
-            (define (not-canonical)
-              (raise-invalid who "a real that is not canonical"))
-            (case (read-u8 who in)
-              [(0) ((codec-read flonum-codec) who in)]
-              [(1) (read-integer who in)]
-              [(2)
-               (define top (read-integer who in))
-               (define bottom (read-integer who in))
-               (if (and (>= bottom 2) (= (gcd top bottom) 1))
-                   (/ top bottom)
-                   (not-canonical))]
-              [else (not-canonical)]))))
+  (codec "a real number"
+         1
+         (lambda (who where v)
+           (unless (real? v)
+             (raise-expected who where "a real number" v))
+           (when (long-fraction? v)
+             (raise-mlpack who
+                           "~a: a fraction of more than ~a bytes cannot be saved"
+                           where
+                           fraction-bytes-max)))
+         (lambda (_who v out)
+           (cond
+             [(flonum? v)
+              (write-u8 0 out)
+              (write-bytes (real->floating-point-bytes v 8 #f) out)]
+             [(exact-integer? v)
+              (write-u8 1 out)
+              (write-integer v out)]
+             [else
+              (write-u8 2 out)
+              (write-integer (numerator v) out)
+              (write-integer (denominator v) out)]))
+         (lambda (who in)
+           (define (not-canonical)
+             (raise-invalid who "a real that is not canonical"))
+           (case (read-u8 who in)
+             [(0) ((codec-read flonum-codec) who in)]
+             [(1) (read-integer who in)]
+             [(2)
+              (define top (read-integer who in fraction-bytes-max))
+              (define bottom (read-integer who in fraction-bytes-max))
+              (if (and (>= bottom 2) (= (gcd top bottom) 1))
+                  (/ top bottom)
+                  (not-canonical))]
+             [else (not-canonical)]))))
 
 (define (read-string who in)
   (define n (read-count who in))

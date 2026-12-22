@@ -314,34 +314,41 @@
       (divided xs sum)
       (make-flvector (flvector-length xs) 0.0)))
 
-;; scikit-learn's feature_importances_.
+;; scikit-learn's feature_importances_. A tree's shares are worked out for the
+;; columns it splits on only, so that a forest costs its nodes and its columns
+;; and not their product.
 (define (tree-importances tree)
   (match-define (flat-tree n _ starts feature left right _ _ weight impurity _) tree)
   (define (weighted-impurity node)
     (fl* (host-vector-ref weight node) (host-vector-ref impurity node)))
-  (define (gains root end)
-    (define by-column (make-flvector n 0.0))
+  (define (gain root node)
+    (fl- (fl- (weighted-impurity node) (weighted-impurity (+ root (host-vector-ref left node))))
+         (weighted-impurity (+ root (host-vector-ref right node)))))
+  (define total (make-flvector n 0.0))
+  (define (add-shares! root end)
+    (define gains (make-hasheqv))
     (for ([node (in-range root end)]
           #:unless (= (host-vector-ref left node) -1))
-      (define column (host-vector-ref feature node))
-      (flvector-set! by-column
-                     column
-                     (fl+ (flvector-ref by-column column)
-                          (fl- (fl- (weighted-impurity node)
-                                    (weighted-impurity (+ root (host-vector-ref left node))))
-                               (weighted-impurity (+ root (host-vector-ref right node)))))))
-    (shares (divided by-column (host-vector-ref weight root))))
+      (hash-update! gains
+                    (host-vector-ref feature node)
+                    (lambda (sum) (fl+ sum (gain root node)))
+                    0.0))
+    (define columns (sort (hash-keys gains) <))
+    (define scaled
+      (for/list ([column (in-list columns)])
+        (fl/ (hash-ref gains column) (host-vector-ref weight root))))
+    (define sum
+      (for/fold ([sum 0.0]) ([share (in-list scaled)])
+        (fl+ sum share)))
+    (when (fl> sum 0.0)
+      (for ([column (in-list columns)]
+            [share (in-list scaled)])
+        (flvector-set! total column (fl+ (flvector-ref total column) (fl/ share sum))))))
   (define bounds (host-vector->list starts))
-  (define-values (total count)
-    (for/fold ([total (make-flvector n 0.0)]
-               [count 0])
-              ([root (in-list bounds)]
-               [end (in-list (cdr bounds))]
-               #:when (> (- end root) 1))
-      (values (for/flvector #:length n
-                            ([a (in-flvector total)] [b (in-flvector (gains root end))])
-                            (fl+ a b))
-              (add1 count))))
+  (define count
+    (for/sum ([root (in-list bounds)] [end (in-list (cdr bounds))] #:when (> (- end root) 1))
+             (add-shares! root end)
+             1))
   (flvector->host-vector (shares (divided total (->fl (max count 1))))))
 
 ;; For a model's result struct, whose tree field holds a flat-tree.
@@ -432,7 +439,9 @@
                  #:unless (< -1 (host-vector-ref feature node) n-features))
       (format "tree ~a splits on feature ~a of ~a" t (host-vector-ref feature node) n-features)))
   (cond
-    [(not (<= 1 n-features unbacked-count-max)) (format "~a features" n-features)]
+    [(< n-features 1) (format "~a features" n-features)]
+    [(> n-features unbacked-count-max)
+     (format "~a features, more than ~a" n-features unbacked-count-max)]
     [(< width 1) (format "~a outputs" width)]
     [(not (offsets? bounds n)) "the tree offsets are not valid"]
     [(unshaped?) "the arrays have different lengths"]

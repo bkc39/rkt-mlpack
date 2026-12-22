@@ -5,6 +5,7 @@
          (only-in mlpack/core/private/array blank-matrix host-vector-memory)
          (only-in racket/file file->bytes make-temporary-directory)
          (only-in racket/flonum flvector)
+         (only-in racket/list range)
          rackunit
          (only-in "private/laws.rkt" check-all-refusals check-refusals)
          (only-in "private/model-bytes.rkt" mlpack-u16s reseal sealed)
@@ -218,6 +219,42 @@
   (check-equal? (memory-bytes (standard-scaler-result-mean loaded)) (memory-bytes mean))
   (check-equal? (subbytes (memory-bytes mean) 16) (bytes 1 0 0 0 0 0 #xF0 #x7F)))
 
+(define (integer-items magnitude)
+  `((u8 0) (count ,(bytes-length magnitude)) (raw ,magnitude)))
+
+(define (fraction-items top bottom)
+  `((str "nystroem-result") ,mlpack-u16s
+                            (f64-matrix 1 1 1.0)
+                            (str "rbf")
+                            (f64 1.0)
+                            (count 3)
+                            (u8 2)
+                            ,@(integer-items top)
+                            ,@(integer-items bottom)))
+
+(define (two-to bits)
+  (define b (make-bytes (add1 (quotient bits 8)) 0))
+  (bytes-set! b (quotient bits 8) (expt 2 (remainder bits 8)))
+  b)
+
+(test-case "a fraction of more than 1024 bytes above or below is refused"
+  (define longest (/ 1 (expt 2 8191)))
+  (define (with-coef0 coef0)
+    (nystroem-result one 'rbf 1.0 3 coef0))
+  (check-equal? (nystroem-result-coef0 (from-bytes (sealed (fraction-items (bytes 1) (two-to 8191)))))
+                longest)
+  (check-equal? (model->bytes (with-coef0 longest)) (sealed (fraction-items (bytes 1) (two-to 8191))))
+  (check-all-refusals
+   (append
+    (for/list ([coef0 (in-list (list (/ 1 (expt 2 8192)) (/ (add1 (expt 2 8192)) 2)))])
+      (cons "model->bytes: nystroem-result: coef0: a fraction of more than 1024 bytes cannot be saved"
+            (lambda () (model->bytes (with-coef0 coef0)))))
+    (for/list ([sides (in-list (list (list (bytes 1) (two-to 8192))
+                                     (list (bytes-append (bytes 1) (subbytes (two-to 8192) 1))
+                                           (bytes 2))))])
+      (cons "bytes->model: the model is not valid: a fraction of more than 1024 bytes"
+            (lambda () (from-bytes (sealed (apply fraction-items sides)))))))))
+
 (define (repeated trees xs)
   (apply append
          (for/list ([_ (in-range trees)])
@@ -337,11 +374,35 @@
 
 (test-case "a tree's feature count beyond what bytes stand behind is refused"
   (check-all-refusals (for/list ([n (in-list (list (add1 (expt 2 24)) (expt 2 40) (expt 2 62)))])
-                        (cons (format "~atree: ~a features" tree-invalid n)
+                        (cons (format "~atree: ~a features, more than 16777216" tree-invalid n)
                               (lambda () (from-bytes (forged-n-features n))))))
   (check-equal?
    (decision-tree-regressor-result-n-features-in (from-bytes (forged-n-features (expt 2 24))))
    (expt 2 24)))
+
+(define (allocated thunk)
+  (define before (current-memory-use 'cumulative))
+  (thunk)
+  (- (current-memory-use 'cumulative) before))
+
+(test-case "a forest's importances cost its nodes and its columns, not their product"
+  (define trees 512)
+  (define columns (expt 2 16))
+  (define forest
+    (from-bytes (sealed (regressor-items #:kind "random-forest-regressor-result"
+                                         #:trees trees
+                                         #:n-features columns
+                                         #:starts (range 0 (* 3 (add1 trees)) 3)
+                                         #:value
+                                         (list* (* 3 trees) 1 (repeated trees '(3.0 1.0 5.0)))))))
+  (define importances #f)
+  (check <
+         (allocated (lambda ()
+                      (set! importances (random-forest-regressor-result-feature-importances forest))))
+         (* 32 1024 1024))
+  (check-equal? (for/list ([column (in-list (list 0 1 (sub1 columns)))])
+                  (host-vector-ref importances column))
+                '(1.0 0.0 0.0)))
 
 (define (kmeans-centroids-items rows cols)
   `((str "kmeans-result") ,mlpack-u16s (count ,rows) (count ,cols) (i64s) (f64 0.0) (count 0)))
