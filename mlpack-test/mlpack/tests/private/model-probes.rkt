@@ -46,6 +46,14 @@
 (define ((transforms transform inverse) m)
   (list (computed 'close transform m six3-query) (computed 'close inverse m six3-query)))
 
+;; mlpack's features turn with the signs that LAPACK gives the singular vectors,
+;; which differ between its builds. The features' products do not.
+(define (nystroem-products m X)
+  (define features (host-matrix->list* (nystroem-transform m X)))
+  (for/list ([a (in-list features)])
+    (for/list ([b (in-list features)])
+      (for/sum ([x (in-list a)] [y (in-list b)]) (* x y)))))
+
 (define ((tree-probe tree-of
                      #:accessors accessors
                      #:predictions predictions
@@ -132,7 +140,7 @@
                              nystroem-result-degree
                              nystroem-result-coef0)
                      m)
-                    (list (computed 'close nystroem-transform m six3-query)))))
+                    (list (computed 'close nystroem-products m six3-query)))))
    (probe "radical-result"
           (lambda () (radical-fit six3 #:replicates 5))
           (lambda (m)

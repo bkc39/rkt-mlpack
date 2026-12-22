@@ -26,15 +26,15 @@
       v
       (list v)))
 
-(test-case "every committed file loads and observes as when it was written"
-  (for ([p (in-list probes)])
+(for ([p (in-list probes)])
+  (test-case (format "the committed ~a loads and observes as when it was written" (probe-name p))
     (define pinned (hash-ref (file->value (file-of p ".rktd")) 'probe))
     (define got ((probe-observe p) (load-model (file-of p ".model"))))
-    (check-equal? (map car got) (map car pinned) (probe-name p))
+    (check-equal? (map car got) (map car pinned))
     (for ([entry (in-list got)]
           [want (in-list pinned)])
       (match entry
-        [(list name 'exact v) (check-equal? v (caddr want) (format "~a ~a" (probe-name p) name))]
+        [(list name 'exact v) (check-equal? v (caddr want) (symbol->string name))]
         [(list _ 'close v) (check-close (as-list v) (as-list (caddr want)) 1e-12)]))))
 
 (test-case "every committed file saves again to its own bytes"

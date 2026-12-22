@@ -13,9 +13,11 @@
 
 @(define ev (make-mlpack-eval #:writable (list (find-system-path 'temp-dir)) '(require racket/file)))
 
-Any result of a fit can be saved to a file or a byte string and loaded again. A loaded
-model predicts and transforms as the saved one did, bit for bit. The same model always
-saves to the same bytes.
+Any result of a fit can be saved to a file or a byte string and loaded again. On the
+machine that saved it, a loaded model predicts and transforms as the saved one did, bit
+for bit. On another machine the last digits can differ, and the features of
+@racket[nystroem-transform] can be turned. The same model always saves to the same
+bytes.
 
 A saved model holds no code. A file that is damaged or is not a saved model is refused,
 and so may be a file written by a later version of this library. Load only files you
