@@ -96,3 +96,14 @@
 (define/who (nystroem-fit-transform who X #:hyperparameters nystroem-params)
   (define result (fit who X n-components kernel gamma degree coef0 selection random-state))
   (values result (transform who result X)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide nystroem-kind) ;; noqa
+  (define-model-kind nystroem-kind
+                     nystroem-result
+                     [components float64-matrix]
+                     [kernel symbol]
+                     [gamma flonum]
+                     [degree count]
+                     [coef0 real]))

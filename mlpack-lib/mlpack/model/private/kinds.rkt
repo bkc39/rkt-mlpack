@@ -1,5 +1,47 @@
 #lang racket/base
 
+(require (only-in (submod mlpack/cluster/private/dbscan model) dbscan-kind)
+         (only-in (submod mlpack/cluster/private/kmeans model) kmeans-kind)
+         (only-in (submod mlpack/cluster/private/mean-shift model) mean-shift-kind)
+         (only-in (submod mlpack/cluster/private/single-linkage model) single-linkage-kind)
+         (only-in (submod mlpack/decomposition/private/kernel-pca model) kernel-pca-kind)
+         (only-in (submod mlpack/decomposition/private/nmf model) nmf-kind)
+         (only-in (submod mlpack/decomposition/private/nystroem model) nystroem-kind)
+         (only-in (submod mlpack/decomposition/private/pca model) pca-kind)
+         (only-in (submod mlpack/decomposition/private/radical model) radical-kind)
+         (only-in (submod mlpack/decomposition/private/tsvd model) tsvd-kind)
+         (only-in (submod mlpack/preprocessing/private/max-abs-scaler model) max-abs-scaler-kind)
+         (only-in (submod mlpack/preprocessing/private/min-max-scaler model) min-max-scaler-kind)
+         (only-in (submod mlpack/preprocessing/private/standard-scaler model) standard-scaler-kind)
+         (only-in (submod mlpack/tree/private/decision-tree-classifier model)
+                  decision-tree-classifier-kind)
+         (only-in (submod mlpack/tree/private/decision-tree-regressor model)
+                  decision-tree-regressor-kind)
+         (only-in (submod mlpack/tree/private/forest model)
+                  extra-trees-classifier-kind
+                  extra-trees-regressor-kind
+                  random-forest-classifier-kind
+                  random-forest-regressor-kind))
+
 (provide kinds)
 
-(define kinds '())
+(define kinds
+  (list kmeans-kind
+        dbscan-kind
+        mean-shift-kind
+        single-linkage-kind
+        pca-kind
+        tsvd-kind
+        nmf-kind
+        kernel-pca-kind
+        nystroem-kind
+        radical-kind
+        standard-scaler-kind
+        min-max-scaler-kind
+        max-abs-scaler-kind
+        decision-tree-classifier-kind
+        decision-tree-regressor-kind
+        random-forest-classifier-kind
+        extra-trees-classifier-kind
+        random-forest-regressor-kind
+        extra-trees-regressor-kind))

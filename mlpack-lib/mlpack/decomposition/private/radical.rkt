@@ -93,3 +93,12 @@
 (define/who (radical-fit-transform who X #:hyperparameters radical-params)
   (define result (fit who X noise-std-dev replicates angles sweeps random-state))
   (values result (transform who result X)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide radical-kind) ;; noqa
+  (define-model-kind radical-kind
+                     radical-result
+                     [components float64-matrix]
+                     [mixing float64-matrix]
+                     [mean float64-vector]))

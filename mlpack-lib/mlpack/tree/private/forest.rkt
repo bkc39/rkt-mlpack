@@ -6,15 +6,18 @@
          (only-in mlpack/core/private/array column->vector host-matrix-rows host-vector->float64)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels encode-labels labels-classes shares->labels)
+         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codec shares->labels)
+         (only-in mlpack/core/private/saved none-codec)
          (only-in mlpack/core/private/scalars check-length check-matrix choice-code)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "flat-tree.rkt"
                   define-tree-accessors
+                  flat-tree-codec
                   grow-tree
                   labels->codes
                   mlpackrkt-tree-classifier-fit
                   mlpackrkt-tree-regressor-fit
+                  tree-problem
                   tree-values))
 
 (provide extra-trees-classifier-fit
@@ -51,8 +54,9 @@
          random-forest-regressor-result?)
 
 ;; What a forest fits, and how it reads its trees' values: X and y give the
-;; native fit's y, the width of a node's value, and the labels the result keeps.
-(struct targets (fit encode decode))
+;; native fit's y, the width of a node's value, and the labels the result keeps,
+;; which saved holds and problem checks against the trees.
+(struct targets (fit encode decode saved problem))
 
 (define (encode-classes who X y)
   (define labels (encode-labels who y (host-matrix-rows X)))
@@ -62,10 +66,19 @@
   (check-length who 'y y (host-matrix-rows X))
   (values (host-vector->float64 y) 1 #f))
 
-(define classes (targets mlpackrkt-tree-classifier-fit encode-classes shares->labels))
+(define classes
+  (targets mlpackrkt-tree-classifier-fit
+           encode-classes
+           shares->labels
+           labels-codec
+           (lambda (tree labels) (tree-problem tree (length (labels-classes labels)) #f))))
 
 (define numbers
-  (targets mlpackrkt-tree-regressor-fit encode-numbers (lambda (_ means) (column->vector means))))
+  (targets mlpackrkt-tree-regressor-fit
+           encode-numbers
+           (lambda (_ means) (column->vector means))
+           none-codec
+           (lambda (tree _) (tree-problem tree #f #f))))
 
 (define criterion-codes (hasheq 'gini 0 'entropy 1))
 
@@ -88,6 +101,8 @@
                                                    [result-classes (named #'model "result-classes")]
                                                    [predict-proba (named #'model "predict-proba")]))))
   #:with result (named #'model "result")
+  #:with model-kind (named #'model "kind")
+  #:with model-submodule (datum->syntax #f 'model)
   #:with result-labels (named #'model "result-labels")
   #:with params (named #'model "params")
   #:with fit (named #'model "fit")
@@ -143,7 +158,15 @@
     (~? (define/who (predict-proba who v X) (tree-values who (fitted who v) X)))
     (define/who (predict who v X)
       (define means (tree-values who (fitted who v) X))
-      ((targets-decode kind) (result-labels v) means))))
+      ((targets-decode kind) (result-labels v) means))
+    (module+ model-submodule
+      (require (only-in mlpack/core/private/define-saved define-model-kind))
+      (provide model-kind)
+      (define-model-kind model-kind
+                         result
+                         #:problem (targets-problem kind)
+                         [tree (codec flat-tree-codec)]
+                         [labels (codec (targets-saved kind))]))))
 
 (define-forest random-forest-classifier
                #:splitter best

@@ -225,7 +225,7 @@
   '(module wrong racket/base
      (require (only-in mlpack/cluster kmeans-result)
               (only-in mlpack/core/private/define-saved define-model-kind))
-     (define-model-kind k
+     (define-model-kind _kind
                         kmeans-result
                         [centroids float64-matrix]
                         [labels int64-vector]
@@ -240,7 +240,9 @@
                               (string-append "define-model-kind: kmeans-result has the fields "
                                              "(centroids labels inertia n-iter), not "
                                              "(centroids labels n-iter)"))))
-               (lambda () (expand wrong-kind)))))
+               (lambda ()
+                 (namespace-require 'racket/base)
+                 (expand wrong-kind)))))
 
 (test-case "S-g"
   (check-exn exn:fail:contract? (lambda () (vector-of-codec none-codec)))

@@ -1,0 +1,1 @@
+#hasheq((mlpack . "4.8.0") (probe . ((max-abs-scaler-result-scale exact (6.0 12.0 3.0)) (max-abs-scaler-transform close ((0.16666666666666666 0.25 0.3333333333333333) (0.8333333333333334 0.8333333333333334 0.6666666666666666) (0.0 0.0 0.0))) (max-abs-scaler-inverse-transform close ((6.0 36.0 3.0) (30.0 120.0 6.0) (0.0 0.0 0.0))))))

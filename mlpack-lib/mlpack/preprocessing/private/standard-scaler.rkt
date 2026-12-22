@@ -67,3 +67,12 @@
 (define/who (standard-scaler-fit-transform who X #:hyperparameters standard-scaler-params)
   (define result (fit who X with-mean with-std))
   (values result (transform who result X)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide standard-scaler-kind) ;; noqa
+  (define-model-kind standard-scaler-kind
+                     standard-scaler-result
+                     [mean float64-vector]
+                     [scale (or-false float64-vector)]
+                     [with-mean boolean]))

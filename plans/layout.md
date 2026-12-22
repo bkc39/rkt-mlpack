@@ -54,6 +54,8 @@ splits belong to the wrapper, in Racket.
 - Fits are functional: nothing mutates a result.
 - A family module depends on `mlpack/core` and never on another family.
 - `mlpack/table` turns a `datasets/core` table into a matrix.
+- `mlpack/model` saves and loads the results of every family, so it depends on
+  them all. It is not a family, and the rule above does not bind it.
 
 ## Core
 
@@ -76,8 +78,13 @@ splits belong to the wrapper, in Racket.
   (`native-model.rkt`).
   Phantom bytes tell the collector its size: without them, all 1,500 of a run of
   4 MB models were alive at once, and with them 2.
-- **Save and load:** mlpack's own serializer, behind a header naming the
-  algorithm and mlpack version. Trees are plain arrays and need none of it.
+- **Save and load:** `mlpack/model` has `save-model`, `load-model`,
+  `model->bytes` and `bytes->model`. The format is ours, driven by each kind's
+  fields, and lives in `model/private/format.rkt` as its reader: a header with a
+  version and a SHA-256, the kind's name, mlpack's version, then the fields. Each
+  result struct declares its kind beside it, in a `model` submodule, with
+  `define-model-kind`. Search trees, kernel density and AdaBoost cannot be saved
+  yet.
 - **Errors:** every failure is `exn:fail:mlpack`, named after the procedure.
 
 ## Upstream problems

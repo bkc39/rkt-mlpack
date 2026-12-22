@@ -141,3 +141,12 @@
 (define/who (nmf-inverse-transform who result X)
   (check-result who 'nmf-result nmf-result? result)
   (reconstruct who X (nmf-result-components result)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide nmf-kind) ;; noqa
+  (define-model-kind nmf-kind
+                     nmf-result
+                     [components float64-matrix]
+                     [reconstruction-err flonum]
+                     [n-iter count]))

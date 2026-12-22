@@ -135,3 +135,12 @@
                      (host-vector-ref n-iter 0)))
 
 (define/who (mean-shift-predict who centroids X) (nearest-labels who centroids X))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide mean-shift-kind) ;; noqa
+  (define-model-kind mean-shift-kind
+                     mean-shift-result
+                     [centroids float64-matrix]
+                     [labels int64-vector]
+                     [n-iter count]))

@@ -75,3 +75,11 @@
 
 (define/who (kernel-pca-fit-transform who X #:hyperparameters kernel-pca-params)
   (fit who X n-components kernel gamma degree coef0))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide kernel-pca-kind) ;; noqa
+  (define-model-kind kernel-pca-kind
+                     kernel-pca-result
+                     [eigenvalues float64-vector]
+                     [eigenvectors float64-matrix]))

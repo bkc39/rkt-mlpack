@@ -148,19 +148,20 @@
 
 (test-case "K8"
   (for ([entry (in-list struct-out-kinds)])
-    (define name (car entry))
-    (define fields (map (lambda (field) (symbol->string (car field))) (cdr entry)))
+    (match-define (cons name typed-fields) entry)
+    (define fields (map (lambda (field) (symbol->string (car field))) typed-fields))
     (define m (hash-ref fitted name))
     (define field-values (map (lambda (field) ((exported name "-" field) m)) fields))
     (define make (exported name))
-    (define p (findf (lambda (p) (equal? (probe-name p) name)) probes))
+    (define p (findf (lambda (candidate) (equal? (probe-name candidate) name)) probes))
     (check-equal? (observed p (bytes->model (model->bytes (apply make field-values))))
                   (observed p m)
                   name)
     (check-all-refusals
      (for/list ([field (in-list fields)]
-                [type (in-list (map cadr (cdr entry)))]
+                [typed (in-list typed-fields)]
                 [i (in-naturals)])
+       (match-define (list _ type) typed)
        (match-define (list expected wrong) (hash-ref wrong-values type))
        (cons (format "model->bytes: ~a: ~a: expected ~a, got ~e" name field expected wrong)
              (lambda ()

@@ -172,7 +172,7 @@
                                         decision-tree-regressor-result-n-leaves)
                       #:predictions (list decision-tree-regressor-predict)))
    (probe "random-forest-classifier-result"
-          (lambda () (random-forest-classifier-fit six3 six3-classes #:n-estimators 3))
+          (lambda () (random-forest-classifier-fit six3 six3-classes #:n-estimators 2 #:max-depth 2))
           (tree-probe random-forest-classifier-result-tree
                       #:accessors (list random-forest-classifier-result-n-features-in
                                         random-forest-classifier-result-feature-importances
@@ -180,7 +180,7 @@
                       #:predictions (list random-forest-classifier-predict
                                           random-forest-classifier-predict-proba)))
    (probe "extra-trees-classifier-result"
-          (lambda () (extra-trees-classifier-fit six3 six3-classes #:n-estimators 3))
+          (lambda () (extra-trees-classifier-fit six3 six3-classes #:n-estimators 2 #:max-depth 2))
           (tree-probe extra-trees-classifier-result-tree
                       #:accessors (list extra-trees-classifier-result-n-features-in
                                         extra-trees-classifier-result-feature-importances
@@ -188,13 +188,13 @@
                       #:predictions (list extra-trees-classifier-predict
                                           extra-trees-classifier-predict-proba)))
    (probe "random-forest-regressor-result"
-          (lambda () (random-forest-regressor-fit six3 six3-targets #:n-estimators 3))
+          (lambda () (random-forest-regressor-fit six3 six3-targets #:n-estimators 2 #:max-depth 2))
           (tree-probe random-forest-regressor-result-tree
                       #:accessors (list random-forest-regressor-result-n-features-in
                                         random-forest-regressor-result-feature-importances)
                       #:predictions (list random-forest-regressor-predict)))
    (probe "extra-trees-regressor-result"
-          (lambda () (extra-trees-regressor-fit six3 six3-targets #:n-estimators 3))
+          (lambda () (extra-trees-regressor-fit six3 six3-targets #:n-estimators 2 #:max-depth 2))
           (tree-probe extra-trees-regressor-result-tree
                       #:accessors (list extra-trees-regressor-result-n-features-in
                                         extra-trees-regressor-result-feature-importances)

@@ -38,6 +38,14 @@
         "-result-n-features-in"
         "-result-tree"))
 
+;; The expressions of a saved field's type: e of every (codec e).
+(define (type-expressions stx)
+  (syntax-parse stx
+    #:datum-literals (codec)
+    [(codec e) (list #'e)]
+    [(_ part ...) (apply append (map type-expressions (attribute part)))]
+    [_ '()]))
+
 (define-splicing-syntax-class forest-option
                               #:attributes (value suffixes)
                               (pattern (~seq #:criterion value)
@@ -47,6 +55,8 @@
 
 (define-syntax-class reviewed-form
   #:datum-literals (define-cstruct define-forest
+                     define-model-kind
+                     define-model-record
                      define-hyperparameters
                      define-splicing-syntax-class
                      define-syntax-class
@@ -98,7 +108,20 @@
                     (for-each recur (attribute option.value))
                     (for ([suffix (in-list
                                    (apply append forest-suffixes (attribute option.suffixes)))])
-                      (track-binding #'model (string-append "~a" suffix)))))
+                      (track-binding #'model (string-append "~a" suffix)))
+                    (track-binding #'model "~a-kind" #:check-usages? #f)))
+  (pattern ((~and head (~or* define-model-kind define-model-record)) name:id
+                                                                     struct:id
+                                                                     (~optional (~seq #:problem
+                                                                                      problem))
+                                                                     [_:id type] ...)
+    #:attr review (lambda ()
+                    (recur #'head)
+                    (recur #'struct)
+                    (track-binding #'name)
+                    (when (attribute problem)
+                      (recur #'problem))
+                    (for-each recur (apply append (map type-expressions (attribute type))))))
   (pattern ((~and head (~or* test-case test-twin)) name body ...)
     #:attr review (lambda ()
                     (recur #'head)
