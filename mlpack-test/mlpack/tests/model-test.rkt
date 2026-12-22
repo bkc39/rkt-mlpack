@@ -222,38 +222,47 @@
 (define (integer-items magnitude)
   `((u8 0) (count ,(bytes-length magnitude)) (raw ,magnitude)))
 
-(define (fraction-items top bottom)
+(define (coef0-items . items)
   `((str "nystroem-result") ,mlpack-u16s
                             (f64-matrix 1 1 1.0)
                             (str "rbf")
                             (f64 1.0)
                             (count 3)
-                            (u8 2)
-                            ,@(integer-items top)
-                            ,@(integer-items bottom)))
+                            ,@items))
+
+(define (fraction-items top bottom)
+  (apply coef0-items '(u8 2) (append (integer-items top) (integer-items bottom))))
+
+(define (whole-items magnitude)
+  (apply coef0-items '(u8 1) (integer-items magnitude)))
 
 (define (two-to bits)
   (define b (make-bytes (add1 (quotient bits 8)) 0))
   (bytes-set! b (quotient bits 8) (expt 2 (remainder bits 8)))
   b)
 
-(test-case "a fraction of more than 1024 bytes above or below is refused"
-  (define longest (/ 1 (expt 2 8191)))
+(test-case "an exact number of more than 1024 bytes is refused"
   (define (with-coef0 coef0)
     (nystroem-result one 'rbf 1.0 3 coef0))
-  (check-equal? (nystroem-result-coef0 (from-bytes (sealed (fraction-items (bytes 1) (two-to 8191)))))
-                longest)
-  (check-equal? (model->bytes (with-coef0 longest)) (sealed (fraction-items (bytes 1) (two-to 8191))))
+  (for ([coef0 (in-list (list (/ 1 (expt 2 8191)) (expt 2 8191)))]
+        [items (in-list (list (fraction-items (bytes 1) (two-to 8191)) (whole-items (two-to 8191))))])
+    (check-equal? (nystroem-result-coef0 (from-bytes (sealed items))) coef0)
+    (check-equal? (model->bytes (with-coef0 coef0)) (sealed items)))
   (check-all-refusals
-   (append
-    (for/list ([coef0 (in-list (list (/ 1 (expt 2 8192)) (/ (add1 (expt 2 8192)) 2)))])
-      (cons "model->bytes: nystroem-result: coef0: a fraction of more than 1024 bytes cannot be saved"
-            (lambda () (model->bytes (with-coef0 coef0)))))
-    (for/list ([sides (in-list (list (list (bytes 1) (two-to 8192))
-                                     (list (bytes-append (bytes 1) (subbytes (two-to 8192) 1))
-                                           (bytes 2))))])
-      (cons "bytes->model: the model is not valid: a fraction of more than 1024 bytes"
-            (lambda () (from-bytes (sealed (apply fraction-items sides)))))))))
+   (append (for/list ([coef0 (in-list (list (expt 2 8192)
+                                            (- (expt 2 8192))
+                                            (/ 1 (expt 2 8192))
+                                            (/ (add1 (expt 2 8192)) 2)))])
+             (cons (string-append "model->bytes: nystroem-result: coef0: "
+                                  "an exact number of more than 1024 bytes cannot be saved")
+                   (lambda () (model->bytes (with-coef0 coef0)))))
+           (for/list ([items (in-list (list (whole-items (two-to 8192))
+                                            (fraction-items (bytes 1) (two-to 8192))
+                                            (fraction-items (bytes-append (bytes 1)
+                                                                          (subbytes (two-to 8192) 1))
+                                                            (bytes 2))))])
+             (cons "bytes->model: the model is not valid: an exact number of more than 1024 bytes"
+                   (lambda () (from-bytes (sealed items))))))))
 
 (define (repeated trees xs)
   (apply append
@@ -402,7 +411,12 @@
          (* 32 1024 1024))
   (check-equal? (for/list ([column (in-list (list 0 1 (sub1 columns)))])
                   (host-vector-ref importances column))
-                '(1.0 0.0 0.0)))
+                '(1.0 0.0 0.0))
+  (define wide (expt 2 20))
+  (define tree (from-bytes (forged-n-features wide)))
+  (check <
+         (allocated (lambda () (decision-tree-regressor-result-feature-importances tree)))
+         (* 3 8 wide)))
 
 (define (kmeans-centroids-items rows cols)
   `((str "kmeans-result") ,mlpack-u16s (count ,rows) (count ,cols) (i64s) (f64 0.0) (count 0)))
@@ -437,17 +451,14 @@
               y)
       (lambda () ((cdr who+fit) X y))))))
 
-(test-case "vector labels with a class outside int64 are refused"
-  (check-refusals [(string-append labels-invalid
-                                  "a class of 1180591620717411303424 does not fit an int64 vector")
-                   (from-bytes (sealed (classifier-items `((u8 0) (u8 1)
-                                                                  (count 2)
-                                                                  (u8 0)
-                                                                  (count 1)
-                                                                  (u8 1)
-                                                                  (u8 0)
-                                                                  (count 9)
-                                                                  (u8 0 0 0 0 0 0 0 0 64)))))]))
+(test-case "vector labels with a class outside int64 are refused, whatever its length"
+  (define (with-class magnitude)
+    (sealed (classifier-items
+             `((u8 0) (u8 1) (count 2) ,@(integer-items (bytes 1)) ,@(integer-items magnitude)))))
+  (define refusal (string-append labels-invalid "a class does not fit an int64 vector"))
+  (check-refusals [refusal (from-bytes (with-class (bytes 0 0 0 0 0 0 0 0 64)))])
+  (define long (with-class (make-bytes 65536 255)))
+  (check < (allocated (lambda () (check-refusals [refusal (from-bytes long)]))) (* 16 1024 1024)))
 
 (test-case "a file name of 252 bytes saves and loads"
   (define path (build-path (fresh-directory) (make-string 252 #\a)))

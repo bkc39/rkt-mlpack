@@ -140,9 +140,8 @@
       kind))
 
 (define (classes-problem kind vector? classes)
-  (define too-wide (and vector? (findf (lambda (c) (not (int64? c))) classes)))
   (cond
-    [too-wide (format "a class of ~a does not fit an int64 vector" too-wide)]
+    [(and vector? (not (andmap int64? classes))) "a class does not fit an int64 vector"]
     [(not (sorted? kind classes)) "the classes are not sorted and distinct"]
     [else #f]))
 

@@ -43,7 +43,6 @@
                   flvector-length
                   flvector-ref
                   flvector-set!
-                  for/flvector
                   in-flvector
                   make-flvector)
          (only-in racket/list last)
@@ -305,14 +304,19 @@
   (for/fold ([sum 0.0]) ([x (in-flvector xs)])
     (fl+ sum x)))
 
-(define (divided xs by)
-  (for/flvector #:length (flvector-length xs) ([x (in-flvector xs)]) (fl/ x by)))
+(define (divide! xs by)
+  (for ([i (in-range (flvector-length xs))])
+    (flvector-set! xs i (fl/ (flvector-ref xs i) by))))
 
-(define (shares xs)
+(define (fill! xs x)
+  (for ([i (in-range (flvector-length xs))])
+    (flvector-set! xs i x)))
+
+(define (shares! xs)
   (define sum (flvector-sum xs))
   (if (fl> sum 0.0)
-      (divided xs sum)
-      (make-flvector (flvector-length xs) 0.0)))
+      (divide! xs sum)
+      (fill! xs 0.0)))
 
 ;; scikit-learn's feature_importances_. A tree's shares are worked out for the
 ;; columns it splits on only, so that a forest costs its nodes and its columns
@@ -349,7 +353,9 @@
     (for/sum ([root (in-list bounds)] [end (in-list (cdr bounds))] #:when (> (- end root) 1))
              (add-shares! root end)
              1))
-  (flvector->host-vector (shares (divided total (->fl (max count 1))))))
+  (divide! total (->fl (max count 1)))
+  (shares! total)
+  (flvector->host-vector total))
 
 ;; For a model's result struct, whose tree field holds a flat-tree.
 (define-syntax-parse-rule (define-tree-accessors result:id
