@@ -144,7 +144,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide nmf-kind) ;; noqa
   (define-model-kind nmf-kind
                      nmf-result
                      [components float64-matrix]

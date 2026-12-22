@@ -93,7 +93,7 @@
                      [fmatrix float64-matrix]
                      [imatrix int64-matrix])
 
-(test-case "S-a"
+(test-case "every type's edge values come back bit for bit, alone and in a record"
   (for* ([row (in-list edge-values)]
          [v (in-list (cdr row))])
     (check-equal? (->bits (decode (car row) (encode (car row) v))) (->bits v)))
@@ -128,7 +128,7 @@
 
 (define zero7 #"\0\0\0\0\0\0\0")
 
-(test-case "S-b"
+(test-case "each type writes the bytes the format describes"
   (for ([row (in-list
               (list (list count-codec 1 (bytes-append #"\1" zero7))
                     (list flonum-codec 1.0 #"\0\0\0\0\0\0\360?")
@@ -169,7 +169,7 @@
 (define (invalid detail)
   (string-append "bytes->model: the model is not valid: " detail))
 
-(test-case "S-c"
+(test-case "bytes that are not canonical are refused"
   (check-refusals
    [(invalid "an integer that is not canonical")
     (decode integer-codec (bytes-append #"\0\2" zero7 #"\1\0"))]
@@ -190,7 +190,7 @@
   (custodian-limit-memory custodian (* 64 1024 1024) custodian)
   (call-in-nested-thread thunk custodian))
 
-(test-case "S-d"
+(test-case "a count larger than the bytes left is refused within a small memory limit"
   (within-64-mib
    (lambda ()
      (check-refusals
@@ -207,7 +207,7 @@
 (define (refused-saving expected v)
   (format "model->bytes: kind: field: expected ~a, got ~e" expected v))
 
-(test-case "S-e"
+(test-case "a value a type cannot hold is refused on saving"
   (define uninterned (string->uninterned-symbol "x"))
   (define unreadable (string->unreadable-symbol "x"))
   (define mutable (string #\a))
@@ -231,7 +231,7 @@
                         [labels int64-vector]
                         [n-iter count])))
 
-(test-case "S-f"
+(test-case "a kind declares its structure type's fields, in order"
   (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]
                  [error-print-source-location #f])
     (check-exn (lambda (e)
@@ -244,6 +244,46 @@
                  (namespace-require 'racket/base)
                  (expand wrong-kind)))))
 
-(test-case "S-g"
+(test-case "a sequence cannot be made of a type that takes no bytes"
   (check-exn exn:fail:contract? (lambda () (vector-of-codec none-codec)))
   (check-exn exn:fail:contract? (lambda () (list-of-codec none-codec))))
+
+(define (expansion-message form)
+  (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]
+                 [error-print-source-location #f])
+    (with-handlers ([exn:fail:syntax? exn-message])
+      (namespace-require 'racket/base)
+      (expand form)
+      'expanded)))
+
+(define renamed-kind
+  '(module renamed racket/base
+     (require (rename-in (only-in mlpack/cluster kmeans-result) [kmeans-result kmeans-fitted])
+              (only-in mlpack/core/private/define-saved define-model-kind))
+     (define-model-kind _kind
+                        kmeans-fitted
+                        [centroids float64-matrix]
+                        [labels int64-vector]
+                        [inertia flonum]
+                        [n-iter count])))
+
+(define auto-kind
+  '(module auto racket/base
+     (require (only-in mlpack/core/private/define-saved define-model-kind))
+     (define-struct _pair (left [right #:auto]))
+     (define-model-kind _kind _pair [left count] [right count])))
+
+(test-case "a kind names its structure type by the type's own name"
+  (check-equal?
+   (expansion-message renamed-kind)
+   "define-model-kind: kmeans-fitted: expected the structure type's own name, kmeans-result"))
+
+(test-case "a kind's structure type has no automatic field"
+  (check-equal? (expansion-message auto-kind)
+                "define-model-kind: _pair has the automatic fields (right)"))
+
+(test-case "a matrix with no cells is saved only when each side is within what bytes stand behind"
+  (define wide (blank-matrix (add1 (expt 2 24)) 0))
+  (check-refusals [(refused-saving "a float64 host-matrix" wide)
+                   (check-saving float64-matrix-codec wide)])
+  (check-not-exn (lambda () (check-saving float64-matrix-codec (blank-matrix (expt 2 24) 0)))))

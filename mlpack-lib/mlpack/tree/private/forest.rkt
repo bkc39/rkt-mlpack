@@ -102,7 +102,7 @@
                                                    [predict-proba (named #'model "predict-proba")]))))
   #:with result (named #'model "result")
   #:with model-kind (named #'model "kind")
-  #:with model-submodule (datum->syntax #f 'model)
+  #:with model-submodule (quote-syntax model)
   #:with result-labels (named #'model "result-labels")
   #:with params (named #'model "params")
   #:with fit (named #'model "fit")
@@ -161,7 +161,6 @@
       ((targets-decode kind) (result-labels v) means))
     (module+ model-submodule
       (require (only-in mlpack/core/private/define-saved define-model-kind))
-      (provide model-kind)
       (define-model-kind model-kind
                          result
                          #:problem (targets-problem kind)

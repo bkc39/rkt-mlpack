@@ -70,7 +70,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide standard-scaler-kind) ;; noqa
   (define-model-kind standard-scaler-kind
                      standard-scaler-result
                      [mean float64-vector]

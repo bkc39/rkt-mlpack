@@ -85,7 +85,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide tsvd-kind) ;; noqa
   (define-model-kind tsvd-kind
                      tsvd-result
                      [components float64-matrix]

@@ -38,7 +38,6 @@
         "-result-n-features-in"
         "-result-tree"))
 
-;; The expressions of a saved field's type: e of every (codec e).
 (define (type-expressions stx)
   (syntax-parse stx
     #:datum-literals (codec)
@@ -110,15 +109,15 @@
                                    (apply append forest-suffixes (attribute option.suffixes)))])
                       (track-binding #'model (string-append "~a" suffix)))
                     (track-binding #'model "~a-kind" #:check-usages? #f)))
-  (pattern ((~and head (~or* define-model-kind define-model-record)) name:id
-                                                                     struct:id
-                                                                     (~optional (~seq #:problem
-                                                                                      problem))
-                                                                     [_:id type] ...)
+  (pattern ((~and head (~or* (~and kind define-model-kind) define-model-record))
+            name:id
+            struct:id
+            (~optional (~seq #:problem problem))
+            [_:id type] ...)
     #:attr review (lambda ()
                     (recur #'head)
                     (recur #'struct)
-                    (track-binding #'name)
+                    (track-binding #'name #:check-usages? (not (attribute kind)))
                     (when (attribute problem)
                       (recur #'problem))
                     (for-each recur (apply append (map type-expressions (attribute type))))))

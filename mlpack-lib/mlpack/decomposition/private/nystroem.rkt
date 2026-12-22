@@ -99,7 +99,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide nystroem-kind) ;; noqa
   (define-model-kind nystroem-kind
                      nystroem-result
                      [components float64-matrix]

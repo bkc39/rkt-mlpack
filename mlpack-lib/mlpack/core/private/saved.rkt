@@ -38,6 +38,7 @@
          real-codec
          string-codec
          symbol-codec
+         unbacked-count-max
          vector-of-codec)
 
 ;; check raises for a value it refuses; write and read are each other's inverse.
@@ -45,7 +46,6 @@
 
 (struct cursor (bytes [position #:mutable]))
 
-;; The where of the record being read, for its problems' messages.
 (define current-where (make-parameter #f))
 
 (define (raise-invalid who message . args)
@@ -91,6 +91,9 @@
   (write-byte n out))
 
 (define count-max (sub1 (expt 2 63)))
+
+;; A count no bytes stand behind is at most this, so that a forged one cannot make endless work.
+(define unbacked-count-max (expt 2 24))
 
 (define (write-count n out)
   (write-bytes (integer->integer-bytes n 8 #f #f) out))
@@ -265,10 +268,16 @@
             (bytes->memory! (host-vector-memory v) b)
             v)))
 
+(define (shape-backed? rows cols)
+  (or (positive? (* rows cols)) (and (<= rows unbacked-count-max) (<= cols unbacked-count-max))))
+
 (define (matrix-codec dtype expected)
   (simple expected
           16
-          (lambda (v) (and (host-matrix? v) (eq? (host-matrix-dtype v) dtype)))
+          (lambda (v)
+            (and (host-matrix? v)
+                 (eq? (host-matrix-dtype v) dtype)
+                 (shape-backed? (host-matrix-rows v) (host-matrix-cols v))))
           (lambda (_who v out)
             (define rows (host-matrix-rows v))
             (define cols (host-matrix-cols v))
@@ -278,6 +287,8 @@
           (lambda (who in)
             (define rows (read-count who in))
             (define cols (read-count who in))
+            (unless (shape-backed? rows cols)
+              (raise-invalid who "a matrix of ~a by ~a" rows cols))
             (define b (cursor-take! who in (* 8 rows cols)))
             (define m (blank-matrix rows cols dtype))
             (bytes->memory! (host-matrix-memory m) b)

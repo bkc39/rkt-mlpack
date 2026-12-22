@@ -2,7 +2,7 @@
 
 (require (only-in ffi/unsafe memcpy)
          mlpack
-         (only-in mlpack/core/private/array host-vector-memory)
+         (only-in mlpack/core/private/array blank-matrix host-vector-memory)
          (only-in racket/file file->bytes make-temporary-directory)
          (only-in racket/flonum flvector)
          rackunit
@@ -31,15 +31,15 @@
 (define (invalid detail)
   (string-append "bytes->model: the model is not valid: " detail))
 
-(test-case "M1"
+(test-case "a scaler saves to the bytes the format describes"
   (check-equal? (scaler-bytes) (sealed scaler-items))
   (check-equal? (bytes-length (scaler-bytes)) 128))
 
-(test-case "M2"
+(test-case "a model saves to the same bytes every time"
   (check-equal? (model->bytes scaler) (scaler-bytes))
   (check-equal? (model->bytes (scaler-of '((1 5) (3 5)))) (scaler-bytes)))
 
-(test-case "M3"
+(test-case "a loaded scaler transforms as the saved one did"
   (define loaded (bytes->model (scaler-bytes)))
   (define X (list*->host-matrix '((1 5) (3 5) (0 0))))
   (check-equal? (host-matrix->list* (standard-scaler-transform loaded X))
@@ -50,7 +50,7 @@
                 (host-vector->list (standard-scaler-result-scale scaler)))
   (check-equal? (standard-scaler-result-with-mean loaded) (standard-scaler-result-with-mean scaler)))
 
-(test-case "M4"
+(test-case "a file cut short anywhere is damaged"
   (define b (scaler-bytes))
   (check-all-refusals (for/list ([n (in-range 128)])
                         (cons damaged (lambda () (from-bytes (subbytes b 0 n)))))))
@@ -68,7 +68,7 @@
     [(= position 9) (newer (+ 1 (* 256 value)))]
     [else damaged]))
 
-(test-case "M5"
+(test-case "a file with any one byte changed is refused for what that byte holds"
   (define b (scaler-bytes))
   (check-all-refusals (for*/list ([position (in-range 128)]
                                   [value (in-range 256)]
@@ -76,29 +76,29 @@
                         (cons (flip-message position value)
                               (lambda () (from-bytes (flipped b position value)))))))
 
-(test-case "M6"
+(test-case "a file with a byte too many is refused"
   (define longer (bytes-append (scaler-bytes) #"\0"))
   (check-refusals [damaged (from-bytes longer)]
                   [(invalid "it ends at byte 128 of 129") (from-bytes (reseal longer))]))
 
-(test-case "M7"
+(test-case "bytes that are not a saved model are refused"
   (check-refusals ["bytes->model: not a saved model" (from-bytes #"not a model")]
                   [damaged (from-bytes #"")]
                   [damaged (from-bytes #"\211rkt")]))
 
-(test-case "M8"
+(test-case "a format version other than 1 is refused"
   (check-refusals [(newer 2) (from-bytes (sealed scaler-items #:version 2))]
                   [(newer 65535) (from-bytes (sealed scaler-items #:version 65535))]
                   [damaged (from-bytes (sealed scaler-items #:version 0))]))
 
-(test-case "M9"
+(test-case "an unknown kind of model is refused"
   (check-refusals ["bytes->model: unknown kind of model: lasso-result"
                    (from-bytes (sealed `((str "lasso-result") ,mlpack-u16s)))]))
 
 (define one (list*->host-matrix '((1))))
 (define pair (list->host-vector '(1.0 2.0)))
 
-(test-case "M11"
+(test-case "a model whose fields have the wrong types cannot be saved"
   (define int64s (list->host-vector '(1 2) #:dtype 'int64))
   (check-refusals
    [(string-append "model->bytes: kmeans-result: n-iter: expected an exact integer of at least 0, "
@@ -128,14 +128,14 @@
 (define (fresh-directory)
   (make-temporary-directory "rkt-mlpack-model-~a"))
 
-(test-case "M12"
+(test-case "a model held by mlpack cannot be saved yet"
   (define path (build-path (fresh-directory) "native.model"))
   (for ([m (in-list native-models)])
     (check-refusals [(refused-model 'model->bytes m) (model->bytes m)]
                     [(refused-model 'save-model m) (save-model m path)]))
   (check-false (file-exists? path)))
 
-(test-case "M13"
+(test-case "arguments of the wrong type are refused and write nothing"
   (define path (build-path (fresh-directory) "absent.model"))
   (check-refusals [(refused-model 'model->bytes 5) (model->bytes 5)]
                   ["bytes->model: bytes: expected a byte string, got \"x\"" (bytes->model "x")]
@@ -147,7 +147,7 @@
 (define (directory-names dir)
   (map path->string (directory-list dir)))
 
-(test-case "M14"
+(test-case "saving replaces the file and leaves no other"
   (define dir (fresh-directory))
   (define path (build-path dir "scaler.model"))
   (save-model scaler path)
@@ -168,7 +168,7 @@
     (delete-file probe)
     #t))
 
-(test-case "M15"
+(test-case "a failed save leaves the old file and nothing else"
   (define dir (fresh-directory))
   (define path (build-path dir "scaler.model"))
   (save-model scaler path)
@@ -194,7 +194,7 @@
     (check-unchanged))
   (file-or-directory-permissions dir #o755))
 
-(test-case "M16"
+(test-case "a missing file or directory is refused"
   (define dir (fresh-directory))
   (check-exn (lambda (e)
                (and (exn:fail:mlpack? e)
@@ -207,7 +207,7 @@
   (memcpy b (host-vector-memory v) (bytes-length b))
   b)
 
-(test-case "M18"
+(test-case "exact reals and the bits of floats survive a save"
   (for ([coef0 (in-list (list -7/2 3 0.25 (expt 2 70)))])
     (define m (nystroem-result one 'rbf 1.0 3 coef0))
     (check-equal? (nystroem-result-coef0 (bytes->model (model->bytes m))) coef0))
@@ -251,7 +251,7 @@
 (define tree-invalid
   (string-append "bytes->model: the model is not valid: decision-tree-regressor-result: "))
 
-(test-case "M10"
+(test-case "a tree made by hand loads and predicts, and a malformed one is refused"
   (define b (sealed (regressor-items)))
   (define tree (bytes->model b))
   (define X (list*->host-matrix '((0) (1))))
@@ -298,7 +298,7 @@
 (define labels-invalid
   "bytes->model: the model is not valid: decision-tree-classifier-result: labels: ")
 
-(test-case "M17"
+(test-case "labels of every kind survive a save, and malformed labels are refused"
   (define X (list*->host-matrix '((0) (1) (2) (3))))
   (for ([y (in-list (list '(3 -1 3 -1)
                           '("b" "a" "b" "a")
@@ -331,3 +331,64 @@
                                             `((u8 3) (u8 0) (count 2) (str "a") (str "b")))
                             (refused-labels "vector labels must be integers"
                                             `((u8 1) (u8 1) (count 2) (str "a") (str "b"))))))
+
+(define (forged-n-features n)
+  (sealed (regressor-items #:n-features n)))
+
+(test-case "a tree's feature count beyond what bytes stand behind is refused"
+  (check-all-refusals (for/list ([n (in-list (list (add1 (expt 2 24)) (expt 2 40) (expt 2 62)))])
+                        (cons (format "~atree: ~a features" tree-invalid n)
+                              (lambda () (from-bytes (forged-n-features n))))))
+  (check-equal?
+   (decision-tree-regressor-result-n-features-in (from-bytes (forged-n-features (expt 2 24))))
+   (expt 2 24)))
+
+(define (kmeans-centroids-items rows cols)
+  `((str "kmeans-result") ,mlpack-u16s (count ,rows) (count ,cols) (i64s) (f64 0.0) (count 0)))
+
+(test-case "a matrix with no cells and a side beyond what bytes stand behind is refused"
+  (check-all-refusals
+   (for/list ([shape (in-list (list (list (sub1 (expt 2 63)) 0)
+                                    (list 0 (sub1 (expt 2 63)))
+                                    (list (add1 (expt 2 24)) 0)))])
+     (cons (apply format "bytes->model: the model is not valid: a matrix of ~a by ~a" shape)
+           (lambda () (from-bytes (sealed (apply kmeans-centroids-items shape))))))))
+
+(test-case "a matrix with no cells keeps its shape"
+  (define m (kmeans-result (blank-matrix 0 3) (list->host-vector '() #:dtype 'int64) 0.0 0))
+  (define centroids (kmeans-result-centroids (bytes->model (model->bytes m))))
+  (check-equal? (list (host-matrix-rows centroids) (host-matrix-cols centroids)) '(0 3)))
+
+(test-case "a fit refuses labels holding a symbol that cannot be saved"
+  (define X (list*->host-matrix '((1 2) (3 4) (5 1) (7 9))))
+  (check-all-refusals
+   (for*/list ([odd (in-list (list (string->uninterned-symbol "a") (string->unreadable-symbol "a")))]
+               [who+fit
+                (in-list (list (cons 'decision-tree-classifier-fit decision-tree-classifier-fit)
+                               (cons 'kneighbors-classifier-fit
+                                     (lambda (rows y)
+                                       (kneighbors-classifier-fit rows y #:n-neighbors 2)))))])
+     (define y (list odd 'b 'b 'c))
+     (cons
+      (format (string-append "~a: y: expected an int64 host-vector, or a list of exact integers, "
+                             "strings or symbols, got ~e")
+              (car who+fit)
+              y)
+      (lambda () ((cdr who+fit) X y))))))
+
+(test-case "vector labels with a class outside int64 are refused"
+  (check-refusals [(string-append labels-invalid
+                                  "a class of 1180591620717411303424 does not fit an int64 vector")
+                   (from-bytes (sealed (classifier-items `((u8 0) (u8 1)
+                                                                  (count 2)
+                                                                  (u8 0)
+                                                                  (count 1)
+                                                                  (u8 1)
+                                                                  (u8 0)
+                                                                  (count 9)
+                                                                  (u8 0 0 0 0 0 0 0 0 64)))))]))
+
+(test-case "a file name of 252 bytes saves and loads"
+  (define path (build-path (fresh-directory) (make-string 252 #\a)))
+  (save-model scaler path)
+  (check-equal? (model->bytes (load-model path)) (scaler-bytes)))

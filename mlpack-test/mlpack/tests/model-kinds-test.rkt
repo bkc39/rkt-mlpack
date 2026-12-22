@@ -17,7 +17,7 @@
 (define (observed p m)
   ((probe-observe p) m))
 
-(test-case "K1"
+(test-case "the table holds every kind of model this library can save"
   (check-equal? (sort (map model-kind-name kinds) string<?)
                 '("dbscan-result" "decision-tree-classifier-result"
                                   "decision-tree-regressor-result"
@@ -44,7 +44,7 @@
                                 kneighbors-regressor-result?
                                 nearest-neighbors-result?))
 
-(test-case "K2"
+(test-case "every result of a fit this library can save has a kind"
   (define-values (variables _syntax) (module->exports 'mlpack))
   (define predicates
     (for*/list ([phase+names (in-list variables)]
@@ -61,17 +61,17 @@
     (check-true (predicate (hash-ref fitted kind-name)) kind-name)
     (check-not-false (memq predicate kind-predicates) kind-name)))
 
-(test-case "K3"
+(test-case "every kind loads as the model it saved"
   (for ([p (in-list probes)])
     (define m (hash-ref fitted (probe-name p)))
     (check-equal? (observed p (bytes->model (model->bytes m))) (observed p m) (probe-name p))))
 
-(test-case "K4"
+(test-case "a loaded model saves to the bytes it was loaded from"
   (for ([p (in-list probes)])
     (define b (model->bytes (hash-ref fitted (probe-name p))))
     (check-equal? (model->bytes (bytes->model b)) b (probe-name p))))
 
-(test-case "K5"
+(test-case "every kind saved to a file loads as the model it saved"
   (define dir (make-temporary-directory "rkt-mlpack-kinds-~a"))
   (for ([p (in-list probes)])
     (define m (hash-ref fitted (probe-name p)))
@@ -80,13 +80,13 @@
     (check-equal? (file->bytes path) (model->bytes m) (probe-name p))
     (check-equal? (observed p (load-model path)) (observed p m) (probe-name p))))
 
-(test-case "K6"
+(test-case "two fits on the same data save to the same bytes"
   (for ([p (in-list probes)])
     (check-equal? (model->bytes ((probe-fit p))) (model->bytes ((probe-fit p))) (probe-name p))))
 
 (define damaged "bytes->model: the model is damaged")
 
-(test-case "K7"
+(test-case "every kind refuses a file cut short or with a byte changed"
   (for ([p (in-list probes)])
     (define b (model->bytes (hash-ref fitted (probe-name p))))
     (check-all-refusals
@@ -100,7 +100,6 @@
 (define float64s (list->host-vector '(1.0)))
 (define int64s (list->host-vector '(1) #:dtype 'int64))
 
-;; type -> the words a refusal uses, and a value of another type
 (define wrong-values
   (hash 'float64-matrix (list "a float64 host-matrix" float64s)
         'int64-matrix (list "an int64 host-matrix" (list*->host-matrix '((1.0))))
@@ -146,7 +145,7 @@
 (define (exported name . parts)
   (dynamic-require 'mlpack (string->symbol (apply string-append name parts))))
 
-(test-case "K8"
+(test-case "a model built by hand saves, and a field of the wrong type is refused by name"
   (for ([entry (in-list struct-out-kinds)])
     (match-define (cons name typed-fields) entry)
     (define fields (map (lambda (field) (symbol->string (car field))) typed-fields))

@@ -61,7 +61,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide dbscan-kind) ;; noqa
   (define-model-kind dbscan-kind
                      dbscan-result
                      [labels int64-vector]

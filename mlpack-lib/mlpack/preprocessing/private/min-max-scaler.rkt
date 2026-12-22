@@ -95,7 +95,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide min-max-scaler-kind) ;; noqa
   (define-model-kind min-max-scaler-kind
                      min-max-scaler-result
                      [data-min float64-vector]

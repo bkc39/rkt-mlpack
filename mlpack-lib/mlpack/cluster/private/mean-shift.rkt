@@ -138,7 +138,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide mean-shift-kind) ;; noqa
   (define-model-kind mean-shift-kind
                      mean-shift-result
                      [centroids float64-matrix]

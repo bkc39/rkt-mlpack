@@ -109,7 +109,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide pca-kind) ;; noqa
   (define-model-kind pca-kind
                      pca-result
                      [components float64-matrix]

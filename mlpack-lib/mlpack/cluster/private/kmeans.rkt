@@ -144,7 +144,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide kmeans-kind) ;; noqa
   (define-model-kind kmeans-kind
                      kmeans-result
                      [centroids float64-matrix]

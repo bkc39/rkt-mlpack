@@ -54,5 +54,4 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide max-abs-scaler-kind) ;; noqa
   (define-model-kind max-abs-scaler-kind max-abs-scaler-result [scale float64-vector]))

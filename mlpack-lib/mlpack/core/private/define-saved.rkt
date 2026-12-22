@@ -2,7 +2,12 @@
 
 (require (for-syntax racket/base
                      (only-in racket/match match-define)
-                     (only-in racket/struct-info extract-struct-info)
+                     (only-in racket/string string-prefix?)
+                     (only-in racket/struct-info
+                              extract-struct-info
+                              struct-auto-info-lists
+                              struct-auto-info?)
+                     (only-in racket/syntax format-id)
                      syntax/parse/pre)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "exn.rkt" raise-mlpack)
@@ -92,30 +97,20 @@
                               string
                               symbol
                               vector-of)
-    (pattern float64-matrix
-      #:with value #'float64-matrix-codec)
-    (pattern int64-matrix
-      #:with value #'int64-matrix-codec)
-    (pattern float64-vector
-      #:with value #'float64-vector-codec)
-    (pattern int64-vector
-      #:with value #'int64-vector-codec)
-    (pattern flonum
-      #:with value #'flonum-codec)
-    (pattern count
-      #:with value #'count-codec)
-    (pattern integer
-      #:with value #'integer-codec)
-    (pattern real
-      #:with value #'real-codec)
-    (pattern boolean
-      #:with value #'boolean-codec)
-    (pattern symbol
-      #:with value #'symbol-codec)
-    (pattern string
-      #:with value #'string-codec)
-    (pattern none
-      #:with value #'none-codec)
+    (pattern (~and name
+                   (~or* boolean
+                         count
+                         float64-matrix
+                         float64-vector
+                         flonum
+                         int64-matrix
+                         int64-vector
+                         integer
+                         none
+                         real
+                         string
+                         symbol))
+      #:with value (format-id #'here "~a-codec" #'name))
     (pattern (or-false t:type)
       #:with value #'(or-false-codec t.value))
     (pattern (vector-of t:type)
@@ -135,28 +130,41 @@
     #:attributes (name type.value)
     (pattern [name:id type:type]))
 
-  (define (field-names struct-id accessors)
-    (define prefix (string-append (symbol->string (syntax-e struct-id)) "-"))
-    (for/list ([accessor (in-list (reverse accessors))])
+  (define (field-names prefix accessors)
+    (for/list ([accessor (in-list accessors)])
       (define name (symbol->string (syntax-e accessor)))
-      (string->symbol (substring name (min (string-length name) (string-length prefix))))))
+      (and (string-prefix? name prefix) (string->symbol (substring name (string-length prefix))))))
 
-  ;; The struct's constructor, predicate and accessors, once the fields declared
-  ;; are its own, in order.
   (define (struct-parts who form struct-id declared)
     (define (not-a-struct)
       (raise-syntax-error who "expected a structure type" form struct-id))
-    (match-define (list _ make ok? accessors _ super)
-      (extract-struct-info (syntax-local-value struct-id not-a-struct)))
-    (define names (and (andmap values accessors) (eq? super #t) (field-names struct-id accessors)))
+    (define info (syntax-local-value struct-id not-a-struct))
+    (match-define (list descriptor make ok? accessors _ super) (extract-struct-info info))
+    (define given-name (symbol->string (syntax-e struct-id)))
+    (define own-name
+      (and (identifier? descriptor)
+           (regexp-replace #rx"^struct:" (symbol->string (syntax-e descriptor)) "")))
+    (define names
+      (and (andmap values accessors)
+           (eq? super #t)
+           (field-names (string-append given-name "-") (reverse accessors))))
+    (define automatic
+      (if (struct-auto-info? info)
+          (field-names (string-append given-name "-") (car (struct-auto-info-lists info)))
+          '()))
     (define given (map syntax-e declared))
-    (unless (equal? names given)
-      (raise-syntax-error who
-                          (format "~a has the fields ~a, not ~a" (syntax-e struct-id) names given)
-                          form))
-    (list make ok? (reverse accessors)))
+    (cond
+      [(and own-name (not (equal? own-name given-name)))
+       (raise-syntax-error
+        who
+        (format "~a: expected the structure type's own name, ~a" given-name own-name)
+        form)]
+      [(not (equal? names given))
+       (raise-syntax-error who (format "~a has the fields ~a, not ~a" given-name names given) form)]
+      [(pair? automatic)
+       (raise-syntax-error who (format "~a has the automatic fields ~a" given-name automatic) form)]
+      [else (list make ok? (reverse accessors))]))
 
-  ;; The record codec a declaration makes, and the struct's predicate.
   (define (record-form who stx)
     (syntax-parse stx
       [(_ _:id struct-id:id options:maybe-problem field:field ...+)
@@ -176,4 +184,6 @@
 
 (define-syntax-parse-rule (define-model-kind id:id struct-id:id . _)
   #:with (record ok?) (record-form 'define-model-kind this-syntax)
-  (define id (model-kind (symbol->string 'struct-id) ok? record)))
+  (begin
+    (provide id)
+    (define id (model-kind (symbol->string 'struct-id) ok? record))))

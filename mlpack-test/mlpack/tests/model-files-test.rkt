@@ -14,7 +14,7 @@
 (define (file-of p extension)
   (build-path v1 (string-append (probe-name p) extension)))
 
-(test-case "F1"
+(test-case "there is a committed file and its observations for every kind"
   (check-equal? (sort (map path->string (directory-list v1)) string<?)
                 (sort (for*/list ([p (in-list probes)]
                                   [extension (in-list '(".model" ".rktd"))])
@@ -26,7 +26,7 @@
       v
       (list v)))
 
-(test-case "F2"
+(test-case "every committed file loads and observes as when it was written"
   (for ([p (in-list probes)])
     (define pinned (hash-ref (file->value (file-of p ".rktd")) 'probe))
     (define got ((probe-observe p) (load-model (file-of p ".model"))))
@@ -37,7 +37,7 @@
         [(list name 'exact v) (check-equal? v (caddr want) (format "~a ~a" (probe-name p) name))]
         [(list _ 'close v) (check-close (as-list v) (as-list (caddr want)) 1e-12)]))))
 
-(test-case "F3"
+(test-case "every committed file saves again to its own bytes"
   (for ([p (in-list probes)])
     (define saved (file->bytes (file-of p ".model")))
     (define again (model->bytes (load-model (file-of p ".model"))))

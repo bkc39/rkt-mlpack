@@ -34,13 +34,16 @@
 
 (struct labels (classes codes vector?))
 
+(define (interned-symbol? v)
+  (and (symbol? v) (symbol-interned? v)))
+
 (define (order-of given)
   (define (all? kind?)
     (and (pair? given) (list? given) (andmap kind? given)))
   (cond
     [(all? exact-integer?) <]
     [(all? string?) string<?]
-    [(all? symbol?) symbol<?]
+    [(all? interned-symbol?) symbol<?]
     [else #f]))
 
 (define (immutable label)
@@ -89,9 +92,7 @@
 
 ;; Class kinds 0, 1 and 2: exact integers, strings and symbols.
 (define class-saved?
-  (vector exact-integer?
-          (lambda (c) (and (string? c) (immutable? c)))
-          (lambda (c) (and (symbol? c) (symbol-interned? c)))))
+  (vector exact-integer? (lambda (c) (and (string? c) (immutable? c))) interned-symbol?))
 (define class-codecs (vector integer-codec string-codec symbol-codec))
 (define class-orders (vector < string<? symbol<?))
 
@@ -108,10 +109,15 @@
             [b (in-list (cdr classes))])
     (before? a b)))
 
+(define (int64? n)
+  (<= (- (expt 2 63)) n (sub1 (expt 2 63))))
+
 (define (check-labels who where v)
   (define kind (and (labels? v) (boolean? (labels-vector? v)) (class-kind (labels-classes v))))
   (cond
     [(not kind) (raise-expected who where "labels" v)]
+    [(and (labels-vector? v) (zero? kind) (not (andmap int64? (labels-classes v))))
+     (raise-expected who where "labels" v)]
     [(not (sorted? kind (labels-classes v)))
      (raise-mlpack who "~a: the classes are not sorted and distinct" where)]
     [(and (labels-vector? v) (positive? kind))
@@ -133,6 +139,13 @@
       (raise-problem who "a class kind of ~a" kind)
       kind))
 
+(define (classes-problem kind vector? classes)
+  (define too-wide (and vector? (findf (lambda (c) (not (int64? c))) classes)))
+  (cond
+    [too-wide (format "a class of ~a does not fit an int64 vector" too-wide)]
+    [(not (sorted? kind classes)) "the classes are not sorted and distinct"]
+    [else #f]))
+
 (define (read-labels who in)
   (define kind (read-class-kind who in))
   (define vector? ((codec-read boolean-codec) who in))
@@ -146,8 +159,9 @@
      (define classes
        (for/list ([_ (in-range n)])
          ((codec-read class-codec) who in)))
-     (if (sorted? kind classes)
-         (labels classes (vector) vector?)
-         (raise-problem who "the classes are not sorted and distinct"))]))
+     (define problem (classes-problem kind vector? classes))
+     (if problem
+         (raise-problem who "~a" problem)
+         (labels classes (vector) vector?))]))
 
 (define labels-codec (codec "labels" 1 check-labels write-labels read-labels))

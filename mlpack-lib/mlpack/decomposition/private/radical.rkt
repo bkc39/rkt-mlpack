@@ -96,7 +96,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide radical-kind) ;; noqa
   (define-model-kind radical-kind
                      radical-result
                      [components float64-matrix]

@@ -78,7 +78,6 @@
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in mlpack/core/private/labels labels-codec)
            (only-in "flat-tree.rkt" flat-tree-codec tree-problem))
-  (provide decision-tree-classifier-kind) ;; noqa
   (define-model-kind decision-tree-classifier-kind
                      decision-tree-classifier-result
                      #:problem (lambda (tree labels)

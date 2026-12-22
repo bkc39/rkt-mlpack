@@ -25,6 +25,7 @@
          (only-in mlpack/core/private/labels labels-codes)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model call-with-native-model)
+         (only-in mlpack/core/private/saved unbacked-count-max)
          (only-in mlpack/core/private/scalars
                   check-boolean
                   check-count
@@ -431,7 +432,7 @@
                  #:unless (< -1 (host-vector-ref feature node) n-features))
       (format "tree ~a splits on feature ~a of ~a" t (host-vector-ref feature node) n-features)))
   (cond
-    [(< n-features 1) (format "~a features" n-features)]
+    [(not (<= 1 n-features unbacked-count-max)) (format "~a features" n-features)]
     [(< width 1) (format "~a outputs" width)]
     [(not (offsets? bounds n)) "the tree offsets are not valid"]
     [(unshaped?) "the arrays have different lengths"]

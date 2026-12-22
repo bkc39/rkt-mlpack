@@ -58,7 +58,6 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind))
-  (provide single-linkage-kind) ;; noqa
   (define-model-kind single-linkage-kind
                      single-linkage-result
                      [labels int64-vector]

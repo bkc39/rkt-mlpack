@@ -13,16 +13,13 @@
 
 @(define ev (make-mlpack-eval #:writable (list (find-system-path 'temp-dir)) '(require racket/file)))
 
-Any result of a fit can be saved to a file or a byte string, and loaded as the same
-model. A loaded model predicts and transforms as the saved one did, bit for bit, and
-its accessors return what the saved one's did. Saving a loaded model again gives the
-same bytes as long as mlpack's version is the same. The same model always saves to the
-same bytes.
+Any result of a fit can be saved to a file or a byte string and loaded again. A loaded
+model predicts and transforms as the saved one did, bit for bit. The same model always
+saves to the same bytes.
 
-A saved model holds no code. A file that is damaged, cut short, too long, or not a
-saved model is refused; a file whose numbers cannot make a model is refused. A file
-written by a later version of this library may be refused. Load only files you trust:
-a file can be made by hand to load a model that predicts nonsense.
+A saved model holds no code. A file that is damaged or is not a saved model is refused,
+and so may be a file written by a later version of this library. Load only files you
+trust: a file made by hand can load as a model that predicts nonsense.
 
 Nearest neighbours, kernel density and AdaBoost cannot be saved yet.
 

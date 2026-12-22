@@ -65,7 +65,6 @@
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in "flat-tree.rkt" flat-tree-codec tree-problem))
-  (provide decision-tree-regressor-kind) ;; noqa
   (define-model-kind decision-tree-regressor-kind
                      decision-tree-regressor-result
                      #:problem (lambda (tree) (tree-problem tree #f #t))
