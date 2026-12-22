@@ -86,7 +86,6 @@ struct setting {
   uint64_t seed = 0;
 };
 
-// As mlpackrkt_adaboost_fit trains, on this thread.
 template <class Fitness>
 void train(boost<Fitness>& model, const data& d, const setting& s) {
   mlpackrkt::seed_tree(mlpackrkt::this_tree().generator, s.seed, 0, 0);
@@ -94,8 +93,6 @@ void train(boost<Fitness>& model, const data& d, const setting& s) {
               s.depth == 0 ? 0 : s.depth + 1, mlpackrkt::column_draw());
 }
 
-// Trains, then calls check(model) with mlpack's model, all on a stack deep
-// enough for the trees.
 template <class Check>
 void with_trained(const data& d, const setting& s, Check&& check) {
   mlpackrkt::on_stack(
@@ -112,9 +109,6 @@ void with_trained(const data& d, const setting& s, Check&& check) {
       });
 }
 
-// Walks mlpack's tree from the root and the arrays from `root`, expecting
-// each node at the next index in pre-order with what mlpack holds for it, and
-// zeros where AdaBoost keeps nothing.
 template <class Tree, class Split>
 void expect_flat(const Tree& tree, const Split&, const mlpackrkt_tree_arrays& a,
                  size_t root, size_t end, size_t classes) {
@@ -162,7 +156,6 @@ void expect_set(const Model& model, const Split& split,
                 static_cast<size_t>(a.starts[t + 1]), classes);
 }
 
-// mlpack's labels and shares against the vote over the flattened trees.
 void expect_mlpacks_vote(const data& d, const data& q, const setting& s) {
   with_trained(d, s, [&](const auto& model, const auto& split) {
     arma::Row<size_t> theirs;

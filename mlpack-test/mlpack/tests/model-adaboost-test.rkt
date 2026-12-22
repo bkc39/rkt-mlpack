@@ -7,6 +7,7 @@
          (only-in mlpack/tree/private/adaboost-classifier
                   adaboost-classifier-result
                   adaboost-classifier-result-tree)
+         (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
          (only-in racket/list make-list)
          (only-in racket/match match-define)
          rackunit
@@ -119,6 +120,25 @@
                    (model->bytes (by-hand #:weights (weights-of -1.0 0.5)))]
                   [(string-append unsavable "weights: expected 3, one for each tree, got 2")
                    (model->bytes (by-hand #:tree three-trees))]))
+
+(test-case "predict and predict-proba refuse a hand-made result whose weights, trees and classes disagree"
+  (define one-output
+    (decision-tree-regressor-result-tree
+     (decision-tree-regressor-fit three-rows (list->host-vector '(0.0 1.0 2.0)))))
+  (define made
+    `(("weights: expected 2, one for each tree, got 3" ,(by-hand #:weights (weights-of 1.0 0.5 0.25)))
+      ("weights: expected 2, one for each tree, got 1" ,(by-hand #:weights (weights-of 1.0)))
+      ("labels: expected at most 2 classes, got 3" ,(by-hand #:classes '(a b c)))
+      ("the tree has 1 outputs for 2 classes" ,(by-hand #:tree one-output
+                                                        #:weights (weights-of 1.0)))))
+  (check-all-refusals
+   (for*/list ([case (in-list made)]
+               [procedure (in-list `((adaboost-classifier-predict ,adaboost-classifier-predict)
+                                     (adaboost-classifier-predict-proba
+                                      ,adaboost-classifier-predict-proba)))])
+     (match-define (list message m) case)
+     (match-define (list who predict) procedure)
+     (cons (format "~a: ~a" who message) (lambda () (predict m three-rows))))))
 
 (test-case "a fit whose weight is changed to NaN cannot be saved"
   (define fitted (adaboost-classifier-fit X y #:n-estimators 3))

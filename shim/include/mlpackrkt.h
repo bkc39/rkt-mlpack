@@ -437,13 +437,11 @@ typedef struct mlpackrkt_boosted {
   int64_t n_features;
 } mlpackrkt_boosted;
 
-// For each row of x, mlpack's AdaBoost::Classify over the trees: each tree
-// adds half its weight to the class of the first largest value in the leaf
-// the row reaches, in tree order; each column is divided by its sum, and the
-// first largest share is the label. probabilities, which is rows x n_classes,
-// is the softmax over the classes of n_classes * s / (n_classes - 1)^2, where
-// s is the class's share; 1 with one class. Either output may be null. Any
-// number of threads can read the arrays at once.
+// For each row of x, mlpack's AdaBoost::Classify over the trees in labels,
+// and in probabilities, rows x n_classes, the softmax over the classes of
+// n_classes * s / (n_classes - 1)^2, where s is the class's share of the vote;
+// 1 with one class. Either output may be null. Any number of threads can read
+// the arrays at once.
 MLPACKRKT_API int mlpackrkt_adaboost_predict(mlpackrkt_call* call,
                                              const mlpackrkt_boosted* model,
                                              const double* x, int64_t rows,

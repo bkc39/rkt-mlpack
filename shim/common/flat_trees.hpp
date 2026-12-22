@@ -12,7 +12,7 @@ struct mlpackrkt_trees {
   int64_t width;
   std::vector<int64_t> starts{0}, feature, left, right, n_node_samples;
   std::vector<double> threshold, weighted_n_node_samples, impurity, value;
-  std::vector<double> weights;  // AdaBoost's alpha for each tree
+  std::vector<double> weights;
 
   mlpackrkt_tree_arrays arrays() {
     return {starts.data(),
@@ -47,9 +47,9 @@ struct no_visit {
   void operator()(const Node&, bool) const {}
 };
 
-// Appends mlpack's tree to the set in pre-order, without recursion, and calls
-// visit(node, leaf) once a node's arrays are pushed. The threshold is in the
-// split's auxiliary information, a base of every node.
+// Appends mlpack's tree to the set in pre-order, without recursion. The
+// threshold is in the split's auxiliary information, a base of every node.
+// Calls visit(node, leaf) once the node's arrays are pushed.
 template <class Split, class Tree, class Visit = no_visit>
 void flatten(const Tree& root, mlpackrkt_trees& set, Visit&& visit = Visit()) {
   const size_t first = set.feature.size();

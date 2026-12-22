@@ -10,8 +10,6 @@
 
 namespace boosted_entries {
 
-// A fit through the entries, its trees and weights copied out as the Racket
-// side copies them.
 struct boosted {
   int status = -1;
   std::string message;

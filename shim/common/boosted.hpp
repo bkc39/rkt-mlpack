@@ -10,9 +10,6 @@
 
 namespace mlpackrkt {
 
-// Appends each of AdaBoost's trees to the set, with mlpack's class
-// probabilities as a leaf's value row and zeros where it keeps nothing, and
-// its alpha to the weights.
 template <class Split, class Boost>
 void flatten_boost(const Boost& boost, size_t classes, mlpackrkt_trees& set) {
   set.width = static_cast<int64_t>(classes);
@@ -32,10 +29,8 @@ void flatten_boost(const Boost& boost, size_t classes, mlpackrkt_trees& set) {
   set.impurity.resize(nodes);
 }
 
-// shares, classes x rows: mlpack's AdaBoost::Classify over the model's trees
-// for each row of x, which has n_features columns. Each tree adds its alpha,
-// half its weight, to the class of the first largest value in its leaf, in
-// tree order, and each column is divided by its sum, as mlpack does.
+// As mlpack's AdaBoost::Classify: each tree adds half its weight to the first
+// largest value in its leaf, then each column is divided by its sum.
 inline void vote(const mlpackrkt_boosted& model, const double* x, size_t rows,
                  arma::mat& shares) {
   const mlpackrkt_tree_arrays& trees = *model.trees;

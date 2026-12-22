@@ -29,9 +29,11 @@
                   copying-trees
                   flat-tree->arrays
                   flat-tree-n-features
+                  flat-tree-starts
                   labels->codes
                   mlpackrkt-trees-free
-                  resolve-min-samples-leaf))
+                  resolve-min-samples-leaf
+                  tree-problem))
 
 (provide adaboost-classifier-fit
          adaboost-classifier-params
@@ -121,9 +123,10 @@
                              (host-vector-memory n-trees)
                              (host-vector-memory n-nodes)))
    (lambda ()
-     (define trees (host-vector-ref n-trees 0))
-     (define-values (tree copy) (copying-trees (host-vector-ref n-nodes 0) cols n-classes trees))
-     (define weights (blank-vector trees 'float64))
+     (define n-estimators (host-vector-ref n-trees 0))
+     (define-values (tree copy)
+       (copying-trees (host-vector-ref n-nodes 0) cols n-classes n-estimators))
+     (define weights (blank-vector n-estimators 'float64))
      (values (adaboost-classifier-result tree labels weights)
              (lambda (call grown)
                (define copied (copy call grown))
@@ -146,8 +149,22 @@
 (define/who (adaboost-classifier-result-estimator-weights who result)
   (adaboost-classifier-result-weights (fitted who result)))
 
+(define (shape-problem tree labels weights)
+  (define classes (length (labels-classes labels)))
+  (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
+  (define given (host-vector-length weights))
+  (cond
+    [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
+    [(tree-problem tree classes #f)]
+    [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
+    [else #f]))
+
 (define (checked who result X)
-  (check-width who 'X X (flat-tree-n-features (adaboost-classifier-result-tree (fitted who result))))
+  (match-define (adaboost-classifier-result tree labels weights) (fitted who result))
+  (define problem (shape-problem tree labels weights))
+  (when problem
+    (raise-mlpack who "~a" problem))
+  (check-width who 'X X (flat-tree-n-features tree))
   result)
 
 (define (vote who result X #:labels [codes #f] #:probabilities [probabilities #f])
@@ -187,27 +204,14 @@
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in mlpack/core/private/labels labels-codec)
            (only-in racket/flonum fl+ fl>)
-           (only-in "flat-tree.rkt" flat-tree-codec flat-tree-starts tree-problem))
-  (define (weights-problem trees weights)
-    (define given (host-vector-length weights))
-    (define (weight i)
-      (host-vector-ref weights i))
-    (cond
-      [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
-      [(not (for/and ([i (in-range given)])
-              (rational? (weight i))))
-       "weights: the trees' weights are not finite"]
-      [(not (fl> (for/fold ([total 0.0]) ([i (in-range given)])
-                   (fl+ total (weight i)))
-                 0.0))
-       "weights: no tree is better than chance"]
-      [else #f]))
+           (only-in "flat-tree.rkt" flat-tree-codec))
   (define (adaboost-problem tree labels weights)
-    (define classes (length (labels-classes labels)))
+    (define each (host-vector->list weights))
     (cond
-      [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
-      [(tree-problem tree classes #f)]
-      [else (weights-problem (sub1 (host-vector-length (flat-tree-starts tree))) weights)]))
+      [(shape-problem tree labels weights)]
+      [(not (andmap rational? each)) "weights: the trees' weights are not finite"]
+      [(not (fl> (foldl fl+ 0.0 each) 0.0)) "weights: no tree is better than chance"]
+      [else #f]))
   (define-model-kind adaboost-classifier-kind
                      adaboost-classifier-result
                      #:problem adaboost-problem
