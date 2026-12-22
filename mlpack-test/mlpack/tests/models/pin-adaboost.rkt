@@ -71,8 +71,8 @@
      (values X
              (for/list ([row (in-list (host-matrix->list* X))])
                (match row
-                 [(list a b c _ ...) (if (> (+ a (* b c)) 0.75) 1 0)]
-                 [(list a _ ...) (if (> a 0.5) 1 0)])))]
+                 [(list* a b c _) (if (> (+ a (* b c)) 0.75) 1 0)]
+                 [(cons a _) (if (> a 0.5) 1 0)])))]
     [`(chain ,n) (labelled (map list (range n)) (map (lambda (i) (modulo i 2)) (range n)))]
     [`(ties ,n)
      (labelled (map (lambda (i) (list (modulo i 3) (modulo i 2))) (range n))

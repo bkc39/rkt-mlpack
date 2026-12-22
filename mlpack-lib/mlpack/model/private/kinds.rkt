@@ -13,6 +13,7 @@
          (only-in (submod mlpack/preprocessing/private/max-abs-scaler model) max-abs-scaler-kind)
          (only-in (submod mlpack/preprocessing/private/min-max-scaler model) min-max-scaler-kind)
          (only-in (submod mlpack/preprocessing/private/standard-scaler model) standard-scaler-kind)
+         (only-in (submod mlpack/tree/private/adaboost-classifier model) adaboost-classifier-kind)
          (only-in (submod mlpack/tree/private/decision-tree-classifier model)
                   decision-tree-classifier-kind)
          (only-in (submod mlpack/tree/private/decision-tree-regressor model)
@@ -44,4 +45,5 @@
         random-forest-classifier-kind
         extra-trees-classifier-kind
         random-forest-regressor-kind
-        extra-trees-regressor-kind))
+        extra-trees-regressor-kind
+        adaboost-classifier-kind))
