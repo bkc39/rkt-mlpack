@@ -76,14 +76,15 @@
 (test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
   (define honest (big))
   (define refused (big '(n-samples-fit 7)))
-  (check-resident-growth #:bound (* 48 1024 1024)
-                         #:warm-up 10
-                         #:count 100
-                         (lambda ()
-                           (bytes->model honest)
-                           (check-refusals [(invalid "kernel-density-result"
-                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
-                                            (bytes->model refused)]))))
+  (check-resident-growth
+   #:bound (* 48 1024 1024)
+   #:warm-up 10
+   #:count 100
+   (lambda ()
+     (bytes->model honest)
+     (check-refusals [(invalid "kernel-density-result"
+                               "n-samples-fit: expected the tree's 20000 rows, got 7")
+                      (bytes->model refused)]))))
 
 (test-case "threads agree on a loaded model"
   (define m (reloaded (kernel-density-fit (noise 3000 4 #:seed 14) #:bandwidth 0.3 #:rtol 0.05)))

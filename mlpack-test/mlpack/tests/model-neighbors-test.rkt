@@ -182,14 +182,15 @@
 (test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
   (define honest (big))
   (define refused (big '(n-samples-fit 7)))
-  (check-resident-growth #:bound (* 48 1024 1024)
-                         #:warm-up 10
-                         #:count 100
-                         (lambda ()
-                           (bytes->model honest)
-                           (check-refusals [(invalid "nearest-neighbors-result"
-                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
-                                            (bytes->model refused)]))))
+  (check-resident-growth
+   #:bound (* 48 1024 1024)
+   #:warm-up 10
+   #:count 100
+   (lambda ()
+     (bytes->model honest)
+     (check-refusals [(invalid "nearest-neighbors-result"
+                               "n-samples-fit: expected the tree's 20000 rows, got 7")
+                      (bytes->model refused)]))))
 
 (test-case "a model of 300,000 rows, over 2 MiB, saves and loads with every 997th row at its own index"
   (define n 300000)
@@ -285,13 +286,13 @@
 
 (test-case "each forged problem of a neighbours model is refused with its message"
   (check-forged-refusals
-   (append (append-map (match-lambda
-                         [(list tag _ where)
-                          (map (match-lambda
-                                 [(list overrides message)
-                                  (list tag overrides (format "~a: ~a" where message))])
-                               tree-problems)])
-                       kinds)
+   (append (append-map
+            (match-lambda
+              [(list tag _ where)
+               (map (match-lambda
+                      [(list overrides message) (list tag overrides (format "~a: ~a" where message))])
+                    tree-problems)])
+            kinds)
            forged-problems)))
 
 (test-case "a loaded n-neighbors of 2^63 - 1 loads, and a search without k refuses with under 1 MB allocated"

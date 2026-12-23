@@ -119,8 +119,8 @@ void log_densities(const mlpackrkt::tree_on_stack<tree>& rows,
   });
 }
 
-int fit_named(mlpackrkt_call* call, const double* x, int64_t rows,
-              int64_t cols, mlpackrkt_density** fitted, const char* name) {
+int fit_named(mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
+              mlpackrkt_density** fitted, const char* name) {
   return mlpackrkt::guarded(call, [&] {
     const arma::mat& points =
         borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
