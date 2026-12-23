@@ -72,6 +72,20 @@
   (for/list ([X (in-list (list powers-query #f))])
     (computed mode predict m X)))
 
+(define (density-fit)
+  (kernel-density-fit powers #:bandwidth 6.0 #:kernel 'epanechnikov #:rtol 0.05))
+
+;; Log densities round differently with each libm, so they are compared with a fit
+;; in this process rather than pinned.
+(define (density-probe m)
+  (define (densities fitted)
+    (->data (kernel-density-score-samples fitted powers-query)))
+  (append ((stored kernel-density-result-n-samples-fit
+                   kernel-density-result-n-features-in
+                   kernel-density-result-bandwidth)
+           m)
+          (list (list 'densities-as-fitted 'exact (equal? (densities m) (densities (density-fit)))))))
+
 (define ((transforms transform inverse) m)
   (list (computed 'close transform m six3-query) (computed 'close inverse m six3-query)))
 
@@ -271,4 +285,5 @@
             (append ((stored kneighbors-regressor-result-n-samples-fit
                              kneighbors-regressor-result-n-features-in)
                      m)
-                    ((neighbors-predictions 'close kneighbors-regressor-predict) m))))))
+                    ((neighbors-predictions 'close kneighbors-regressor-predict) m))))
+   (probe "kernel-density-result" density-fit density-probe)))

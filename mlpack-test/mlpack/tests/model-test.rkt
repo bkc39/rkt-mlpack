@@ -120,19 +120,16 @@
                    "got -1")
     (model->bytes (nystroem-result one 'rbf 1.0 -1 1))]))
 
-(define native-models (list (kernel-density-fit six3)))
-
 (define (refused-model who v)
   (format "~a: model: expected a model this library can save, got ~e" who v))
 
 (define (fresh-directory)
   (make-temporary-directory "rkt-mlpack-model-~a"))
 
-(test-case "a model held by mlpack cannot be saved yet"
-  (define path (build-path (fresh-directory) "native.model"))
-  (for ([m (in-list native-models)])
-    (check-refusals [(refused-model 'model->bytes m) (model->bytes m)]
-                    [(refused-model 'save-model m) (save-model m path)]))
+(test-case "a value that is not a model, such as a matrix, is refused and writes nothing"
+  (define path (build-path (fresh-directory) "matrix.model"))
+  (check-refusals [(refused-model 'model->bytes six3) (model->bytes six3)]
+                  [(refused-model 'save-model six3) (save-model six3 path)])
   (check-false (file-exists? path)))
 
 (test-case "arguments of the wrong type are refused and write nothing"

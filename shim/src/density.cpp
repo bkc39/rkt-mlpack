@@ -167,3 +167,15 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
     estimate(fitted->rows, queries, bandwidth, rtol, log_weight, densities);
   });
 }
+
+int mlpackrkt_density_rows(mlpackrkt_call* call, const mlpackrkt_density*,
+                           int64_t, int64_t, double*) {
+  return mlpackrkt::guarded(
+      call, [&] { throw std::logic_error("unimplemented"); });
+}
+
+int mlpackrkt_density_rebuild(mlpackrkt_call* call, const double*, int64_t,
+                              int64_t, mlpackrkt_density**) {
+  return mlpackrkt::guarded(
+      call, [&] { throw std::logic_error("unimplemented"); });
+}

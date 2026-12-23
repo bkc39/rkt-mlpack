@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _double _fun _int _int64 _pointer _void)
+(require (only-in ffi/unsafe _double _fun _int _int64 _pointer)
          (only-in mlpack/core/private/array
                   blank-vector
                   host-matrix-cols
@@ -12,10 +12,7 @@
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
-         (only-in mlpack/core/private/native-model
-                  fit-native-model
-                  native-model-pointer
-                  search-tree-bytes)
+         (only-in mlpack/core/private/native-model native-model-pointer)
          (only-in mlpack/core/private/scalars
                   check-fraction
                   check-matrix
@@ -23,6 +20,7 @@
                   check-width
                   choice-code)
          (only-in racket/match match match-define)
+         (only-in "density-tree.rkt" density-tree-model fit-density-tree)
          (only-in "volumes.rkt" log-kernel-integral))
 
 (provide kernel-density-fit
@@ -34,7 +32,7 @@
          kernel-density-score
          kernel-density-score-samples)
 
-(struct kernel-density-result (model n-samples-fit n-features-in bandwidth kernel rtol))
+(struct kernel-density-result (tree n-samples-fit n-features-in bandwidth kernel rtol))
 
 (define-hyperparameters kernel-density-params
   [bandwidth 1.0]
@@ -42,11 +40,6 @@
   [rtol 0])
 
 (define kernel-codes (hasheq 'gaussian 0 'tophat 1 'epanechnikov 2 'exponential 3 'linear 4))
-
-(define-native mlpackrkt-density-fit
-               (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer -> _int))
-
-(define-native mlpackrkt-density-free (_fun _pointer -> _void))
 
 (define-native
  mlpackrkt-density-log
@@ -73,10 +66,8 @@
   (define resolved (bandwidth-for who bandwidth rows cols))
   (choice-code who 'kernel kernel-codes kernel)
   (check-fraction who 'rtol rtol)
-  (define (fit call fitted)
-    (mlpackrkt-density-fit call (host-matrix-memory X) rows cols fitted))
   (kernel-density-result
-   (fit-native-model who mlpackrkt-density-free (search-tree-bytes rows cols) fit)
+   (fit-density-tree who X)
    rows
    cols
    resolved
@@ -85,7 +76,7 @@
 
 (define (log-densities who result X)
   (check-result who 'kernel-density-result kernel-density-result? result)
-  (match-define (kernel-density-result model fitted cols bandwidth kernel rtol) result)
+  (match-define (kernel-density-result tree fitted cols bandwidth kernel rtol) result)
   (check-width who 'X X cols)
   (define rows (host-matrix-rows X))
   (define densities (blank-vector rows 'float64))
@@ -93,7 +84,7 @@
   (call-native who
                (lambda (call)
                  (mlpackrkt-density-log call
-                                        (native-model-pointer model)
+                                        (native-model-pointer (density-tree-model tree))
                                         (host-matrix-memory X)
                                         rows
                                         (hash-ref kernel-codes kernel)
@@ -107,3 +98,18 @@
 
 (define/who (kernel-density-score who result X)
   (apply + (host-vector->list (log-densities who result X))))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in "density-tree.rkt" density-tree-codec))
+  (define (kernel-density-problem _tree _n-samples-fit _n-features-in _bandwidth _kernel _rtol)
+    (raise-mlpack 'kernel-density-result "unimplemented"))
+  (define-model-kind kernel-density-kind
+                     kernel-density-result
+                     #:problem kernel-density-problem
+                     [tree (codec density-tree-codec)]
+                     [n-samples-fit count]
+                     [n-features-in count]
+                     [bandwidth flonum]
+                     [kernel symbol]
+                     [rtol flonum]))

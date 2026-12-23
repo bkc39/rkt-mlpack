@@ -7,11 +7,15 @@
          (only-in racket/match match)
          (only-in racket/string string-join))
 
-(provide body-of
+(provide bars
+         body-of
          invalid
          mlpack-u16s
          reseal
+         rows-item
+         rows-problems
          sealed
+         setting
          two-classes)
 
 (define magic #"\211rktmlpk")
@@ -65,3 +69,26 @@
 
 (define (invalid . where-and-detail)
   (string-append "bytes->model: the model is not valid: " (string-join where-and-detail ": ")))
+
+(define bars (make-string 400000 #\|))
+
+(define (setting overrides key default)
+  (match (assq key overrides)
+    [(list _ value) value]
+    [#f default]))
+
+;; Three rows of one column, but for the overrides.
+(define (rows-item overrides)
+  `(f64-matrix ,(setting overrides 'rows 3)
+               ,(setting overrides 'cols 1)
+               ,@(setting overrides 'values '(0.0 1.0 2.0))))
+
+(define rows-problems
+  '((((rows 0) (values ())) "rows: expected at least 1 row and 1 column, got 0 by 1")
+    (((cols 0) (values ())) "rows: expected at least 1 row and 1 column, got 3 by 0")
+    (((values (0.0 +nan.0 2.0))) "rows: expected finite values, got +nan.0 at row 1, column 0")
+    (((values (0.0 1.0 -inf.0))) "rows: expected finite values, got -inf.0 at row 2, column 0")
+    (((values (+inf.0 1.0 2.0))) "rows: expected finite values, got +inf.0 at row 0, column 0")
+    (((values (+nan.0 1.0 2.0))) "rows: expected finite values, got +nan.0 at row 0, column 0")
+    (((values (-inf.0 1.0 2.0))) "rows: expected finite values, got -inf.0 at row 0, column 0")
+    (((values (0.0 1e300 2.0))) "rows: the values are too large for their distances")))

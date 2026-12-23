@@ -8,10 +8,13 @@
 #include <utility>
 #include <vector>
 
+#include "density_entries.hpp"
 #include "mlpackrkt.h"
 #include "neighbors_entries.hpp"
 
 namespace {
+
+namespace density = density_entries;
 
 using neighbors_entries::fit;
 using neighbors_entries::matrix;
@@ -52,19 +55,29 @@ TEST(Rebuild, RowsComeBackAsTheyWereGiven) {
        {MLPACKRKT_EUCLIDEAN, MLPACKRKT_MANHATTAN, MLPACKRKT_CHEBYSHEV})
     EXPECT_EQ(bits(rows_of(fit(x, kCols, metric), rows, kCols)), bits(x))
         << metric;
+  EXPECT_EQ(bits(density::rows_of(density::fit(x, kCols), rows, kCols)),
+            bits(x));
 }
 
 TEST(Rebuild, RowsAreRefusedForAnotherShape) {
   const int64_t rows = 300;
-  const model fitted = fit(normal(rows, kCols, 1), kCols);
+  const matrix x = normal(rows, kCols, 1);
+  const model fitted = fit(x, kCols);
+  const density::model estimated = density::fit(x, kCols);
   for (const auto& [asked_rows, asked_cols] :
        {std::pair<int64_t, int64_t>{rows - 1, kCols}, {rows, kCols - 1}}) {
     mlpackrkt_call call = {1, {}};
+    mlpackrkt_call density_call = {1, {}};
     matrix out(rows * kCols);
     EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fitted.get(), asked_rows,
                                        asked_cols, out.data()),
               1);
+    EXPECT_EQ(mlpackrkt_density_rows(&density_call, estimated.get(),
+                                     asked_rows, asked_cols, out.data()),
+              1);
     EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
+    EXPECT_STREQ(density_call.message,
+                 "x: expected the shape of the fitted rows");
   }
 }
 
@@ -147,6 +160,36 @@ TEST(Rebuild, RowsItCannotMeasureAreRefusedByName) {
     EXPECT_EQ(got.status, 1);
     EXPECT_EQ(got.message, r.message);
     EXPECT_EQ(got.fitted, nullptr);
+    if (r.metric == 7)
+      continue;
+    // Squared distances refuse whatever any metric refuses, by its message.
+    const density::rebuilt estimated = density::rebuild(r.x, kCols);
+    EXPECT_EQ(estimated.status, 1);
+    EXPECT_EQ(estimated.message, r.message);
+    EXPECT_EQ(estimated.fitted, nullptr);
+  }
+}
+
+TEST(Rebuild, ARebuiltDensityTreeAnswersWithTheSameBits) {
+  const int64_t rows = 500;
+  const matrix x = normal(rows, kCols, 5);
+  const matrix queries = normal(80, kCols, 6);
+  const density::model fitted = density::fit(x, kCols);
+  const density::rebuilt again =
+      density::rebuild(density::rows_of(fitted, rows, kCols), kCols);
+  ASSERT_EQ(again.status, 0) << again.message;
+  for (const int64_t kernel : density::kernels) {
+    for (const double rtol : {0.0, 0.05}) {
+      SCOPED_TRACE(testing::Message() << kernel << " " << rtol);
+      const density::settings given = {kernel, 0.7, rtol, -1.5};
+      const density::outcome want =
+          density::densities(fitted, queries, kCols, given);
+      const density::outcome got =
+          density::densities(again.fitted, queries, kCols, given);
+      ASSERT_EQ(want.message, "");
+      ASSERT_EQ(got.message, "");
+      EXPECT_EQ(bits(got.densities), bits(want.densities));
+    }
   }
 }
 

@@ -6,29 +6,32 @@
          (only-in racket/match match match-define match-lambda)
          rackunit
          (only-in "private/laws.rkt"
-                  allocated
                   check-all-refusals
                   check-cheap-refusals
+                  check-collector-settles
                   check-refusals
+                  check-reloaded
+                  check-resident-growth
                   check-threads-agree
                   noise
-                  resident-memory
-                  settled-memory-use)
-         (only-in "private/model-bytes.rkt" invalid mlpack-u16s reseal sealed two-classes)
+                  reloaded
+                  test-refused-by-length)
+         (only-in "private/model-bytes.rkt"
+                  bars
+                  invalid
+                  mlpack-u16s
+                  reseal
+                  rows-item
+                  rows-problems
+                  sealed
+                  setting
+                  two-classes)
          (only-in "private/model-probes.rkt" ->data found->lists three-rows)
          (only-in "private/twin.rkt" check-close))
 
 (define X (noise 300 3 #:seed 6))
 (define queries (noise 40 3 #:seed 7))
 (define metrics '(euclidean manhattan chebyshev cosine))
-
-(define (reloaded m)
-  (bytes->model (model->bytes m)))
-
-(define (check-reloaded observe fitted [message ""])
-  (define once (reloaded fitted))
-  (check-equal? (observe once) (observe fitted) message)
-  (check-equal? (observe (reloaded once)) (observe fitted) message))
 
 (define (ranked->lists search m Q k)
   (define-values (distances indices) (search m Q #:n-neighbors k))
@@ -119,33 +122,17 @@
 (define big (model->bytes (nearest-neighbors-fit (noise 20000 8 #:seed 8))))
 
 (test-case "the collector's count settles after 20 loads of 20,000 by 8 rows, and holds a loaded model's"
-  (bytes->model big)
-  (define base (settled-memory-use))
-  (for ([_ (in-range 20)])
-    (bytes->model big))
-  (check-within (- (settled-memory-use) base) 0 1000000)
-  (define held (bytes->model big))
-  (check >= (- (settled-memory-use) base) (* 8 20000 8))
-  (check-equal? (nearest-neighbors-result-n-samples-fit held) 20000)
-  (check-within (- (settled-memory-use) base) 0 1000000))
+  (check-collector-settles big (* 8 20000 8) nearest-neighbors-result-n-samples-fit 20000))
 
 (test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
   (define seven (bytes-copy big))
   (bytes-copy! seven (- (bytes-length seven) 32) (integer->integer-bytes 7 8 #f #f))
   (define refused (reseal seven))
-  (define (load-and-refuse n)
-    (for ([_ (in-range n)])
-      (bytes->model big)
-      (check-refusals [(invalid "nearest-neighbors-result"
-                                "n-samples-fit: expected the tree's 20000 rows, got 7")
-                       (bytes->model refused)])))
-  (when (resident-memory)
-    (load-and-refuse 10)
-    (settled-memory-use)
-    (define base (resident-memory))
-    (load-and-refuse 100)
-    (settled-memory-use)
-    (check < (- (resident-memory) base) (* 48 1024 1024))))
+  (check-resident-growth (lambda ()
+                           (bytes->model big)
+                           (check-refusals [(invalid "nearest-neighbors-result"
+                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
+                                            (bytes->model refused)]))))
 
 (test-case "a model of 300,000 rows, over 2 MiB, saves and loads with every 997th row at its own index"
   (define n 300000)
@@ -187,16 +174,8 @@
   (match (assq kind kinds)
     [(list _ name _) name]))
 
-(define (setting overrides key default)
-  (match (assq key overrides)
-    [(list _ value) value]
-    [#f default]))
-
 (define (tree-items overrides)
-  (define (given key default)
-    (setting overrides key default))
-  `((str ,(given 'metric "euclidean"))
-    (f64-matrix ,(given 'rows 3) ,(given 'cols 1) ,@(given 'values '(0.0 1.0 2.0)))))
+  `((str ,(setting overrides 'metric "euclidean")) ,(rows-item overrides)))
 
 (define (terms-items terms)
   (cons `(count ,(length terms))
@@ -250,16 +229,9 @@
     (check-equal? (model->bytes (bytes->model b)) b)))
 
 (define tree-problems
-  '((((metric "minkowski"))
-     "metric: expected one of chebyshev, cosine, euclidean, manhattan, got 'minkowski")
-    (((rows 0) (values ())) "rows: expected at least 1 row and 1 column, got 0 by 1")
-    (((cols 0) (values ())) "rows: expected at least 1 row and 1 column, got 3 by 0")
-    (((values (0.0 +nan.0 2.0))) "rows: expected finite values, got +nan.0 at row 1, column 0")
-    (((values (0.0 1.0 -inf.0))) "rows: expected finite values, got -inf.0 at row 2, column 0")
-    (((values (+inf.0 1.0 2.0))) "rows: expected finite values, got +inf.0 at row 0, column 0")
-    (((values (+nan.0 1.0 2.0))) "rows: expected finite values, got +nan.0 at row 0, column 0")
-    (((values (-inf.0 1.0 2.0))) "rows: expected finite values, got -inf.0 at row 0, column 0")
-    (((values (0.0 1e300 2.0))) "rows: the values are too large for their distances")))
+  (cons '(((metric "minkowski"))
+          "metric: expected one of chebyshev, cosine, euclidean, manhattan, got 'minkowski")
+        rows-problems))
 
 (define int64-max (sub1 (expt 2 63)))
 
@@ -346,8 +318,6 @@
                           (sealed `(,@classifier (count 3) (count ,(expt 2 62))))))])
     (check-cheap-refusals [(invalid "it ends early") (bytes->model b)])))
 
-(define bars (make-string 400000 #\|))
-
 (for ([entry
        (in-list
         `((nearest
@@ -357,19 +327,7 @@
            weights
            "votes: weights: expected one of distance, uniform, got a symbol of 400000 characters")))])
   (match-define (list kind key message) entry)
-  (define b (sealed (forged kind `((,key ,bars)))))
-  (test-case (format "a ~a of 400,000 bars is refused by its length" key)
-    (check-refusals [(invalid (kind-name kind) message) (bytes->model b)]))
-  (for ([width (in-list '(256 1000000))])
-    (test-case (format
-                "a ~a of 400,000 bars costs at most 16 times the file's size to refuse, with errors printed to ~a characters"
-                key
-                width)
-      (check <
-             (allocated (lambda ()
-                          (parameterize ([error-print-width width])
-                            (check-exn exn:fail:mlpack? (lambda () (bytes->model b))))))
-             (* 16 (bytes-length b))))))
+  (test-refused-by-length key (invalid (kind-name kind) message) (sealed (forged kind `((,key ,bars))))))
 
 (test-case "a metric with a control character is refused by its length"
   (check-refusals

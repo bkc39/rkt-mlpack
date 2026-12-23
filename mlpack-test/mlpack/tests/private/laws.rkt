@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in mlpack/core current-thread-count exn:fail:mlpack? flvector->host-matrix)
+         (only-in mlpack/model bytes->model model->bytes)
          (only-in racket/file file->lines)
          (only-in racket/flonum for/flvector)
          (only-in racket/list take)
@@ -13,11 +14,15 @@
 (provide allocated
          check-all-refusals
          check-cheap-refusals
+         check-collector-settles
          check-refusals
+         check-reloaded
+         check-resident-growth
          check-threads-agree
          noise
-         resident-memory
-         settled-memory-use)
+         reloaded
+         settled-memory-use
+         test-refused-by-length)
 
 (define (noise rows cols #:seed [seed 1])
   (define generator (make-pseudo-random-generator))
@@ -55,6 +60,37 @@
         now
         (loop now (add1 tries)))))
 
+(define (check-collector-settles b least observe want)
+  (bytes->model b)
+  (define base (settled-memory-use))
+  (for ([_ (in-range 20)])
+    (bytes->model b))
+  (check-within (- (settled-memory-use) base) 0 1000000)
+  (define held (bytes->model b))
+  (check >= (- (settled-memory-use) base) least)
+  (check-equal? (observe held) want)
+  (check-within (- (settled-memory-use) base) 0 1000000))
+
+;; The collector's count cannot see what mlpack holds.
+(define (check-resident-growth round)
+  (when (resident-memory)
+    (for ([_ (in-range 10)])
+      (round))
+    (settled-memory-use)
+    (define base (resident-memory))
+    (for ([_ (in-range 100)])
+      (round))
+    (settled-memory-use)
+    (check < (- (resident-memory) base) (* 48 1024 1024))))
+
+(define (reloaded m)
+  (bytes->model (model->bytes m)))
+
+(define (check-reloaded observe fitted [message ""])
+  (define once (reloaded fitted))
+  (check-equal? (observe once) (observe fitted) message)
+  (check-equal? (observe (reloaded once)) (observe fitted) message))
+
 (define (check-threads-agree fit)
   (define (fit-on threads)
     (parameterize ([current-thread-count threads])
@@ -91,3 +127,17 @@
 
 (define-syntax-parse-rule (check-cheap-refusals [message:expr call:expr] ...)
   (check < (allocated (lambda () (check-refusals [message call] ...))) (* 1024 1024)))
+
+(define (test-refused-by-length key message b)
+  (test-case (format "a ~a of 400,000 bars is refused by its length" key)
+    (check-refusals [message (bytes->model b)]))
+  (for ([width (in-list '(256 1000000))])
+    (test-case (format
+                "a ~a of 400,000 bars costs at most 16 times the file's size to refuse, with errors printed to ~a characters"
+                key
+                width)
+      (check <
+             (allocated (lambda ()
+                          (parameterize ([error-print-width width])
+                            (check-exn exn:fail:mlpack? (lambda () (bytes->model b))))))
+             (* 16 (bytes-length b))))))

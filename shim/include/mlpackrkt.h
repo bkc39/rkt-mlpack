@@ -344,6 +344,15 @@ MLPACKRKT_API int mlpackrkt_density_log(mlpackrkt_call* call,
                                         int64_t kernel, double bandwidth,
                                         double rtol, double log_weight,
                                         double* densities);
+// The fitted rows, in the order they were given, rows x cols.
+MLPACKRKT_API int mlpackrkt_density_rows(mlpackrkt_call* call,
+                                         const mlpackrkt_density* fitted,
+                                         int64_t rows, int64_t cols, double* x);
+// mlpackrkt_density_fit, naming the rows "rows".
+MLPACKRKT_API int mlpackrkt_density_rebuild(mlpackrkt_call* call,
+                                            const double* x, int64_t rows,
+                                            int64_t cols,
+                                            mlpackrkt_density** fitted);
 
 enum { MLPACKRKT_GINI = 0, MLPACKRKT_ENTROPY = 1 };
 enum { MLPACKRKT_BEST = 0, MLPACKRKT_RANDOM = 1 };
