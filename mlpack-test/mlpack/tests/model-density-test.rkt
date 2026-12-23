@@ -48,7 +48,8 @@
 
 (test-case "a loaded kernel density saves to the bytes it was loaded from"
   (for ([kernel (in-list kernels)])
-    (define b (model->bytes (kernel-density-fit X #:kernel kernel #:rtol 0.05 #:bandwidth 'silverman)))
+    (define b
+      (model->bytes (kernel-density-fit X #:kernel kernel #:rtol 0.05 #:bandwidth 'silverman)))
     (check-equal? (model->bytes (bytes->model b)) b (symbol->string kernel))))
 
 (define big (model->bytes (kernel-density-fit (noise 20000 8 #:seed 13))))
@@ -60,11 +61,12 @@
   (define seven (bytes-copy big))
   (bytes-copy! seven (- (bytes-length seven) 48) (integer->integer-bytes 7 8 #f #f))
   (define refused (reseal seven))
-  (check-resident-growth (lambda ()
-                           (bytes->model big)
-                           (check-refusals [(invalid "kernel-density-result"
-                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
-                                            (bytes->model refused)]))))
+  (check-resident-growth
+   (lambda ()
+     (bytes->model big)
+     (check-refusals [(invalid "kernel-density-result"
+                               "n-samples-fit: expected the tree's 20000 rows, got 7")
+                      (bytes->model refused)]))))
 
 (test-case "threads agree on a loaded model"
   (define m (reloaded (kernel-density-fit (noise 3000 4 #:seed 14) #:bandwidth 0.3 #:rtol 0.05)))
@@ -97,12 +99,12 @@
 
 (define forged-problems
   `((((n-samples-fit 4)) "n-samples-fit: expected the tree's 3 rows, got 4")
-    (((n-samples-fit ,int64-max))
-     ,(format "n-samples-fit: expected the tree's 3 rows, got ~a" int64-max))
+    (((n-samples-fit ,int64-max)) ,(format "n-samples-fit: expected the tree's 3 rows, got ~a"
+                                           int64-max))
     (((n-features-in 2)) "n-features-in: expected the tree's 1 columns, got 2")
     ,@(for/list ([bandwidth (in-list '(0.0 -0.0 -1.0 +nan.0 +inf.0))])
-        `(((bandwidth ,bandwidth))
-          ,(format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)))
+        `(((bandwidth ,bandwidth)) ,(format "bandwidth: expected a finite real of more than 0, got ~a"
+                                            bandwidth)))
     (((kernel "cosine")) ,(string-append kernel-message ", got 'cosine"))
     (((kernel "\e[31mred")) ,(string-append kernel-message ", got a symbol of 8 characters"))
     ,@(for/list ([rtol (in-list '(-0.5 1.5 +nan.0 -inf.0))])
@@ -122,10 +124,10 @@
     (define b (sealed (forged overrides)))
     (check-equal? (model->bytes (bytes->model b)) b (format "~a" overrides))))
 
-(test-refused-by-length
- 'kernel
- (invalid "kernel-density-result" (string-append kernel-message ", got a symbol of 400000 characters"))
- (sealed (forged `((kernel ,bars)))))
+(test-refused-by-length 'kernel
+                        (invalid "kernel-density-result"
+                                 (string-append kernel-message ", got a symbol of 400000 characters"))
+                        (sealed (forged `((kernel ,bars)))))
 
 (test-case "a rows count no bytes stand behind ends early, under 1 MB allocated"
   (define b (sealed (forged `((rows ,(expt 2 40)) (values ())))))

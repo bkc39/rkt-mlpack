@@ -180,8 +180,7 @@ int mlpackrkt_density_rows(mlpackrkt_call* call,
                            int64_t cols, double* x) {
   return mlpackrkt::guarded(call, [&] {
     mlpackrkt::write_rows(fitted->rows->Dataset(), fitted->order, x,
-                          static_cast<size_t>(rows),
-                          static_cast<size_t>(cols));
+                          static_cast<size_t>(rows), static_cast<size_t>(cols));
   });
 }
 

@@ -72,8 +72,8 @@ TEST(Rebuild, RowsAreRefusedForAnotherShape) {
     EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fitted.get(), asked_rows,
                                        asked_cols, out.data()),
               1);
-    EXPECT_EQ(mlpackrkt_density_rows(&density_call, estimated.get(),
-                                     asked_rows, asked_cols, out.data()),
+    EXPECT_EQ(mlpackrkt_density_rows(&density_call, estimated.get(), asked_rows,
+                                     asked_cols, out.data()),
               1);
     EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
     EXPECT_STREQ(density_call.message,

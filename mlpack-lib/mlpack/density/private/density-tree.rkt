@@ -48,7 +48,8 @@
   (write-tree-rows who mlpackrkt-density-rows model rows cols out))
 
 (define (read-density-tree who in)
-  (define-values (model rows cols) (read-tree-rows who mlpackrkt-density-free mlpackrkt-density-rebuild in))
+  (define-values (model rows cols)
+    (read-tree-rows who mlpackrkt-density-free mlpackrkt-density-rebuild in))
   (density-tree model rows cols))
 
 (define density-tree-codec

@@ -66,13 +66,12 @@
   (define resolved (bandwidth-for who bandwidth rows cols))
   (choice-code who 'kernel kernel-codes kernel)
   (check-fraction who 'rtol rtol)
-  (kernel-density-result
-   (fit-density-tree who X)
-   rows
-   cols
-   resolved
-   kernel
-   (real->double-flonum rtol)))
+  (kernel-density-result (fit-density-tree who X)
+                         rows
+                         cols
+                         resolved
+                         kernel
+                         (real->double-flonum rtol)))
 
 (define (log-densities who result X)
   (check-result who 'kernel-density-result kernel-density-result? result)
@@ -106,7 +105,10 @@
            (only-in "density-tree.rkt" density-tree-codec density-tree-cols density-tree-rows))
   (define (kernel-density-problem tree n-samples-fit n-features-in bandwidth kernel rtol)
     (cond
-      [(tree-shape-problem (density-tree-rows tree) (density-tree-cols tree) n-samples-fit n-features-in)]
+      [(tree-shape-problem (density-tree-rows tree)
+                           (density-tree-cols tree)
+                           n-samples-fit
+                           n-features-in)]
       [(not (< 0.0 bandwidth +inf.0))
        (format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)]
       [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]

@@ -1,7 +1,11 @@
 #lang racket/base
 
 (require (only-in ffi/unsafe _fun _int _int64 _pointer _void)
-         (only-in mlpack/core/private/array blank-matrix host-matrix-cols host-matrix-memory host-matrix-rows)
+         (only-in mlpack/core/private/array
+                  blank-matrix
+                  host-matrix-cols
+                  host-matrix-memory
+                  host-matrix-rows)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model

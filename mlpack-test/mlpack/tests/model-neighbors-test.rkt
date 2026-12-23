@@ -128,11 +128,12 @@
   (define seven (bytes-copy big))
   (bytes-copy! seven (- (bytes-length seven) 32) (integer->integer-bytes 7 8 #f #f))
   (define refused (reseal seven))
-  (check-resident-growth (lambda ()
-                           (bytes->model big)
-                           (check-refusals [(invalid "nearest-neighbors-result"
-                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
-                                            (bytes->model refused)]))))
+  (check-resident-growth
+   (lambda ()
+     (bytes->model big)
+     (check-refusals [(invalid "nearest-neighbors-result"
+                               "n-samples-fit: expected the tree's 20000 rows, got 7")
+                      (bytes->model refused)]))))
 
 (test-case "a model of 300,000 rows, over 2 MiB, saves and loads with every 997th row at its own index"
   (define n 300000)
@@ -327,7 +328,9 @@
            weights
            "votes: weights: expected one of distance, uniform, got a symbol of 400000 characters")))])
   (match-define (list kind key message) entry)
-  (test-refused-by-length key (invalid (kind-name kind) message) (sealed (forged kind `((,key ,bars))))))
+  (test-refused-by-length key
+                          (invalid (kind-name kind) message)
+                          (sealed (forged kind `((,key ,bars))))))
 
 (test-case "a metric with a control character is refused by its length"
   (check-refusals
