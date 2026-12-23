@@ -1,9 +1,13 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _intptr _pointer cast)
+(require (only-in ffi/unsafe _fun _int _intptr _pointer _size _ssize cast ffi-lib get-ffi-obj)
          mlpack/core
-         (only-in mlpack/core/private/array blank-matrix blank-vector host-matrix-memory)
-         (only-in racket/flonum flvector)
+         (only-in mlpack/core/private/array
+                  blank-matrix
+                  blank-vector
+                  host-matrix-memory
+                  host-vector-memory)
+         (only-in racket/flonum flvector make-flvector)
          (only-in racket/math nan?)
          rackunit)
 
@@ -62,6 +66,61 @@
   (check-equal? (addresses) before)
   (for ([m (in-list matrices)])
     (check-equal? (host-matrix->list* m) rows)))
+
+(define (address memory)
+  (cast memory _pointer _intptr))
+
+(define (moves-at-first-collection make memory)
+  (for/list ([_ (in-range 5)])
+    (collect-garbage 'minor)
+    (define array (make))
+    (define before (address (memory array)))
+    (collect-garbage 'minor)
+    (- (address (memory array)) before)))
+
+(define none '(0 0 0 0 0))
+
+(test-case "a fresh array of 2 MiB or more keeps its address over its first collection"
+  (for ([elements (in-list '(262142 524288 4194304))])
+    (define (matrix)
+      (blank-matrix elements 1))
+    (define (vector)
+      (blank-vector elements 'int64))
+    (check-equal? (moves-at-first-collection matrix host-matrix-memory)
+                  none
+                  (format "a matrix of ~a elements" elements))
+    (check-equal? (moves-at-first-collection vector host-vector-memory)
+                  none
+                  (format "a vector of ~a elements" elements)))
+  (define (from-flvector)
+    (flvector->host-matrix (make-flvector 300000 1.0) 150000 2))
+  (check-equal? (moves-at-first-collection from-flvector host-matrix-memory) none))
+
+(define libc (ffi-lib #f))
+(define pipe (get-ffi-obj "pipe" libc (_fun _pointer -> _int)))
+(define read-while-racket-runs
+  (get-ffi-obj "read" libc (_fun #:blocking? #t _int _pointer _size -> _ssize)))
+(define write-now (get-ffi-obj "write" libc (_fun _int _pointer _size -> _ssize)))
+(define close (get-ffi-obj "close" libc (_fun _int -> _int)))
+
+(test-case "what a foreign call writes into a fresh large matrix during a collection arrives"
+  (define ends (make-bytes 8))
+  (check-equal? (pipe ends) 0)
+  (define in (integer-bytes->integer ends #t (system-big-endian?) 0 4))
+  (define out (integer-bytes->integer ends #t (system-big-endian?) 4 8))
+  (for ([sent (in-list '(1.5 2.5 3.5 4.5 5.5))])
+    (collect-garbage 'minor)
+    (define m (blank-matrix 300000 1))
+    (define reader
+      (thread #:pool 'own
+              #:keep 'results
+              (lambda () (read-while-racket-runs in (host-matrix-memory m) 8))))
+    (sleep 0.05)
+    (collect-garbage 'minor)
+    (check-equal? (write-now out (real->floating-point-bytes sent 8) 8) 8)
+    (check-equal? (thread-wait reader) 8)
+    (check-equal? (host-matrix-ref m 0 0) sent))
+  (for-each close (list in out)))
 
 (test-case "a blank array holds zeros"
   (for ([_ (in-range 100)])
