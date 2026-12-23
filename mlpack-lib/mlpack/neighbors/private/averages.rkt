@@ -2,11 +2,15 @@
 
 (require (only-in mlpack/core/private/array flvector->host-matrix host-matrix-ref host-matrix-rows)
          (only-in mlpack/core/private/define-saved define-model-record)
-         (only-in mlpack/core/private/exn raise-mlpack)
-         (only-in mlpack/core/private/scalars choice-code)
+         (only-in mlpack/core/private/scalars choice-code choice-problem)
          (only-in racket/flonum fl* fl+ fl/ flvector-ref flvector-set! make-flvector)
          (only-in racket/match match-define)
-         (only-in "search.rkt" check-neighbors fit-search-tree ranked search-tree-codec))
+         (only-in "search.rkt"
+                  check-neighbors
+                  fit-search-tree
+                  ranked
+                  search-tree-codec
+                  search-tree-rows))
 
 (provide averages-codec
          averages-terms
@@ -31,8 +35,23 @@
   (choice-code who 'weights weight-functions weights)
   (averages (fit-search-tree who X metric) terms width n-neighbors weights))
 
-(define (averages-problem _tree _terms _width _n-neighbors _weights)
-  (raise-mlpack 'averages "unimplemented"))
+(define (averages-problem tree terms width n-neighbors weights)
+  (define rows (search-tree-rows tree))
+  (define outside
+    (for*/first ([(row-terms row) (in-parallel terms (in-naturals))]
+                 [term (in-list row-terms)]
+                 #:unless (< (car term) width))
+      (format "terms: expected columns below ~a, got ~a at row ~a" width (car term) row)))
+  (cond
+    [(not (= (vector-length terms) rows))
+     (format "terms: expected ~a rows of terms, got ~a" rows (vector-length terms))]
+    [(zero? width) "width: expected at least 1, got 0"]
+    [outside]
+    [(not (<= 1 n-neighbors rows))
+     (format "n-neighbors: expected an exact integer from 1 to ~a, got ~a" rows n-neighbors)]
+    [(not (hash-has-key? weight-functions weights))
+     (choice-problem 'weights weight-functions weights)]
+    [else #f]))
 
 (define-model-record averages-codec
                      averages

@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require mlpack
+(require (only-in ffi/unsafe void/reference-sink)
+         mlpack
          (only-in racket/list append* make-list take)
          (only-in racket/match match-define)
          rackunit
@@ -57,8 +58,14 @@
                              (modulo i 4))
                            #:dtype 'int64)))
 
+(define (as-data v)
+  (cond
+    [(host-matrix? v) (host-matrix->list* v)]
+    [(host-vector? v) (host-vector->list v)]
+    [else v]))
+
 (define (classifier-answers m)
-  (list (kneighbors-classifier-predict m queries)
+  (list (as-data (kneighbors-classifier-predict m queries))
         (host-matrix->list* (kneighbors-classifier-predict-proba m queries))
         (host-matrix->list* (kneighbors-classifier-predict-proba m))
         (kneighbors-classifier-result-classes m)
@@ -66,10 +73,6 @@
         (kneighbors-classifier-result-n-features-in m)))
 
 (define (regressor-answers m)
-  (define (as-data v)
-    (if (host-matrix? v)
-        (host-matrix->list* v)
-        (host-vector->list v)))
   (list (as-data (kneighbors-regressor-predict m queries))
         (as-data (kneighbors-regressor-predict m))
         (kneighbors-regressor-result-n-samples-fit m)
@@ -105,6 +108,7 @@
 
 (test-case "memory settles after 20 loads of 20,000 by 8 rows, and is held while a loaded model lives"
   (define b (model->bytes (nearest-neighbors-fit (noise 20000 8 #:seed 8))))
+  (bytes->model b)
   (define base (settled-memory-use))
   (for ([_ (in-range 20)])
     (bytes->model b))
@@ -112,7 +116,8 @@
   (let ([held (bytes->model b)])
     (check >= (- (settled-memory-use) base) (* 8 20000 8))
     (check-equal? (nearest-neighbors-result-n-samples-fit held) 20000))
-  (check-within (- (settled-memory-use) base) 0 1000000))
+  (check-within (- (settled-memory-use) base) 0 1000000)
+  (void/reference-sink b))
 
 (test-case "threads agree on a loaded model"
   (define many (noise 3000 4 #:seed 9))

@@ -68,9 +68,36 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in "averages.rkt" averages-codec))
-  (define (kneighbors-regressor-problem _averages _vector? _n-samples-fit _n-features-in)
-    (raise-mlpack 'kneighbors-regressor-result "unimplemented"))
+           (only-in "averages.rkt" averages-codec averages-terms averages-tree averages-width)
+           (only-in "search.rkt" fitted-shape-problem))
+  (define (targets? row-terms width)
+    (and (= (length row-terms) width)
+         (for/and ([term (in-list row-terms)]
+                   [column (in-naturals)])
+           (= (car term) column))))
+  (define (kneighbors-regressor-problem fitted vector? n-samples-fit n-features-in)
+    (define terms (averages-terms fitted))
+    (define width (averages-width fitted))
+    (define unheld
+      (for/first ([row-terms (in-vector terms)]
+                  [row (in-naturals)]
+                  #:unless (targets? row-terms width))
+        (format "averages: row ~a does not hold the ~a targets" row width)))
+    (define infinite
+      (for*/first ([(row-terms row) (in-parallel terms (in-naturals))]
+                   [term (in-list row-terms)]
+                   #:unless (rational? (cdr term)))
+        (format "averages: expected finite values, got ~a at row ~a, column ~a"
+                (cdr term)
+                row
+                (car term))))
+    (cond
+      [(fitted-shape-problem (averages-tree fitted) n-samples-fit n-features-in)]
+      [(and vector? (not (= width 1)))
+       (format "averages: expected 1 column for vector targets, got ~a" width)]
+      [unheld]
+      [infinite]
+      [else #f]))
   (define-model-kind kneighbors-regressor-kind
                      kneighbors-regressor-result
                      #:problem kneighbors-regressor-problem

@@ -97,10 +97,14 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in mlpack/core/private/exn raise-mlpack)
-           (only-in "search.rkt" search-tree-codec))
-  (define (nearest-neighbors-problem _tree _n-samples-fit _n-features-in _n-neighbors _radius)
-    (raise-mlpack 'nearest-neighbors-result "unimplemented"))
+           (only-in "search.rkt" fitted-shape-problem search-tree-codec))
+  (define (nearest-neighbors-problem tree n-samples-fit n-features-in n-neighbors radius)
+    (cond
+      [(fitted-shape-problem tree n-samples-fit n-features-in)]
+      [(zero? n-neighbors) "n-neighbors: expected an exact integer of at least 1, got 0"]
+      [(not (and (< -inf.0 radius +inf.0) (>= radius 0.0)))
+       (format "radius: expected a finite real of at least 0, got ~a" radius)]
+      [else #f]))
   (define-model-kind nearest-neighbors-kind
                      nearest-neighbors-result
                      #:problem nearest-neighbors-problem

@@ -51,11 +51,26 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in mlpack/core/private/exn raise-mlpack)
            (only-in mlpack/core/private/labels labels-codec)
-           (only-in "averages.rkt" averages-codec))
-  (define (kneighbors-classifier-problem _votes _labels _n-samples-fit _n-features-in)
-    (raise-mlpack 'kneighbors-classifier-result "unimplemented"))
+           (only-in racket/match match)
+           (only-in "averages.rkt" averages-codec averages-terms averages-tree averages-width)
+           (only-in "search.rkt" fitted-shape-problem))
+  (define (kneighbors-classifier-problem votes labels n-samples-fit n-features-in)
+    (define classes (length (labels-classes labels)))
+    (define width (averages-width votes))
+    (define split
+      (for/first ([row-terms (in-vector (averages-terms votes))]
+                  [row (in-naturals)]
+                  #:unless (match row-terms
+                             [(list (cons _ 1.0)) #t]
+                             [_ #f]))
+        (format "votes: row ~a does not vote once for one class" row)))
+    (cond
+      [(fitted-shape-problem (averages-tree votes) n-samples-fit n-features-in)]
+      [(not (= width classes))
+       (format "votes: expected ~a columns, one for each class, got ~a" classes width)]
+      [split]
+      [else #f]))
   (define-model-kind kneighbors-classifier-kind
                      kneighbors-classifier-result
                      #:problem kneighbors-classifier-problem

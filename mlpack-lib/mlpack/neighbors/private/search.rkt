@@ -12,11 +12,20 @@
                   fit-native-model
                   native-model-pointer
                   search-tree-bytes)
-         (only-in mlpack/core/private/saved codec raise-expected)
-         (only-in mlpack/core/private/scalars check-count check-width choice-code))
+         (only-in mlpack/core/private/saved
+                  codec
+                  codec-read
+                  codec-write
+                  float64-matrix-codec
+                  raise-expected
+                  raise-problem
+                  symbol-codec)
+         (only-in mlpack/core/private/scalars check-count check-width choice-code choice-problem)
+         (only-in racket/match match-define))
 
 (provide check-neighbors
          fit-search-tree
+         fitted-shape-problem
          query-count
          ranked
          search
@@ -32,6 +41,12 @@
                (_fun #:blocking? #t _pointer _pointer _int64 _int64 _int64 _pointer -> _int))
 
 (define-native mlpackrkt-neighbors-free (_fun _pointer -> _void))
+
+(define-native mlpackrkt-neighbors-rows
+               (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer -> _int))
+
+(define-native mlpackrkt-neighbors-rebuild
+               (_fun #:blocking? #t _pointer _pointer _int64 _int64 _int64 _pointer -> _int))
 
 (define-native mlpackrkt-neighbors-ranked
                (_fun #:blocking? #t _pointer _pointer _pointer _int64 _int64 _int64 _pointer _pointer
@@ -52,11 +67,50 @@
   (unless (search-tree? v)
     (raise-expected who where "a search tree" v)))
 
-(define (write-search-tree who _tree _out)
-  (raise-mlpack who "unimplemented"))
+(define (write-search-tree who tree out)
+  (match-define (search-tree model rows cols metric) tree)
+  (define x (blank-matrix rows cols))
+  (call-native who
+               (lambda (call)
+                 (mlpackrkt-neighbors-rows call
+                                           (native-model-pointer model)
+                                           rows
+                                           cols
+                                           (host-matrix-memory x))))
+  ((codec-write symbol-codec) who metric out)
+  ((codec-write float64-matrix-codec) who x out))
 
-(define (read-search-tree who _in)
-  (raise-mlpack who "unimplemented"))
+(define (read-search-tree who in)
+  (define metric ((codec-read symbol-codec) who in))
+  (define code
+    (hash-ref metric-codes
+              metric
+              (lambda () (raise-problem who "~a" (choice-problem 'metric metric-codes metric)))))
+  (define x ((codec-read float64-matrix-codec) who in))
+  (define rows (host-matrix-rows x))
+  (define cols (host-matrix-cols x))
+  (unless (and (positive? rows) (positive? cols))
+    (raise-problem who "rows: expected at least 1 row and 1 column, got ~a by ~a" rows cols))
+  (define (rebuild call cell)
+    (mlpackrkt-neighbors-rebuild call (host-matrix-memory x) rows cols code cell))
+  (search-tree (fit-native-model who
+                                 mlpackrkt-neighbors-free
+                                 (search-tree-bytes rows cols)
+                                 rebuild
+                                 #:refuse (lambda (message) (raise-problem who "~a" message)))
+               rows
+               cols
+               metric))
+
+(define (fitted-shape-problem tree n-samples-fit n-features-in)
+  (define rows (search-tree-rows tree))
+  (define cols (search-tree-cols tree))
+  (cond
+    [(not (= n-samples-fit rows))
+     (format "n-samples-fit: expected the tree's ~a rows, got ~a" rows n-samples-fit)]
+    [(not (= n-features-in cols))
+     (format "n-features-in: expected the tree's ~a columns, got ~a" cols n-features-in)]
+    [else #f]))
 
 (define search-tree-codec
   (codec "a search tree" 24 check-search-tree write-search-tree read-search-tree))
