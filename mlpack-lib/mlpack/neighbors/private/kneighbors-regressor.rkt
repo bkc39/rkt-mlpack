@@ -65,3 +65,16 @@
   (if (kneighbors-regressor-result-vector? result)
       (column->vector averages)
       averages))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in "averages.rkt" averages-codec))
+  (define (kneighbors-regressor-problem _averages _vector? _n-samples-fit _n-features-in)
+    (raise-mlpack 'kneighbors-regressor-result "unimplemented"))
+  (define-model-kind kneighbors-regressor-kind
+                     kneighbors-regressor-result
+                     #:problem kneighbors-regressor-problem
+                     [averages (codec averages-codec)]
+                     [vector? boolean]
+                     [n-samples-fit count]
+                     [n-features-in count]))

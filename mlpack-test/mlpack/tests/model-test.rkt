@@ -113,14 +113,7 @@
                    "got -1")
     (model->bytes (nystroem-result one 'rbf 1.0 -1 1))]))
 
-(define six3-classes '(a b a b b a))
-
-(define native-models
-  (list
-   (nearest-neighbors-fit six3 #:n-neighbors 2)
-   (kneighbors-classifier-fit six3 six3-classes #:n-neighbors 2)
-   (kneighbors-regressor-fit six3 (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)) #:n-neighbors 2)
-   (kernel-density-fit six3)))
+(define native-models (list (kernel-density-fit six3)))
 
 (define (refused-model who v)
   (format "~a: model: expected a model this library can save, got ~e" who v))

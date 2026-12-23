@@ -12,6 +12,7 @@
                   fit-native-model
                   native-model-pointer
                   search-tree-bytes)
+         (only-in mlpack/core/private/saved codec raise-expected)
          (only-in mlpack/core/private/scalars check-count check-width choice-code))
 
 (provide check-neighbors
@@ -19,10 +20,11 @@
          query-count
          ranked
          search
+         search-tree-codec
          search-tree-cols
          search-tree-rows)
 
-(struct search-tree (model rows cols))
+(struct search-tree (model rows cols metric))
 
 (define metric-codes (hasheq 'euclidean 0 'manhattan 1 'chebyshev 2 'cosine 3))
 
@@ -43,7 +45,21 @@
     (mlpackrkt-neighbors-fit call (host-matrix-memory X) rows cols metric-code fitted))
   (search-tree (fit-native-model who mlpackrkt-neighbors-free (search-tree-bytes rows cols) fit)
                rows
-               cols))
+               cols
+               metric))
+
+(define (check-search-tree who where v)
+  (unless (search-tree? v)
+    (raise-expected who where "a search tree" v)))
+
+(define (write-search-tree who _tree _out)
+  (raise-mlpack who "unimplemented"))
+
+(define (read-search-tree who _in)
+  (raise-mlpack who "unimplemented"))
+
+(define search-tree-codec
+  (codec "a search tree" 24 check-search-tree write-search-tree read-search-tree))
 
 (define (query-count who tree X)
   (cond

@@ -48,3 +48,18 @@
 (define/who (kneighbors-classifier-predict who result [X #f])
   (define votes (proportions who result X))
   (shares->labels (kneighbors-classifier-result-labels result) votes))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in mlpack/core/private/exn raise-mlpack)
+           (only-in mlpack/core/private/labels labels-codec)
+           (only-in "averages.rkt" averages-codec))
+  (define (kneighbors-classifier-problem _votes _labels _n-samples-fit _n-features-in)
+    (raise-mlpack 'kneighbors-classifier-result "unimplemented"))
+  (define-model-kind kneighbors-classifier-kind
+                     kneighbors-classifier-result
+                     #:problem kneighbors-classifier-problem
+                     [votes (codec averages-codec)]
+                     [labels (codec labels-codec)]
+                     [n-samples-fit count]
+                     [n-features-in count]))

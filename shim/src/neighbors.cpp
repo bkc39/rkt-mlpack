@@ -26,6 +26,7 @@ struct mlpackrkt_neighbors {
   virtual void within(const double* x, size_t rows, double radius,
                       const int64_t* starts, double* distances,
                       int64_t* indices) const = 0;
+  virtual void rows(double* x) const = 0;
 };
 
 namespace {
@@ -139,6 +140,10 @@ class search_tree : public mlpackrkt_neighbors {
         indices[next++] = static_cast<int64_t>(index);
       }
     });
+  }
+
+  void rows(double*) const override {
+    throw std::logic_error("unimplemented");
   }
 
  private:
@@ -318,5 +323,30 @@ int mlpackrkt_neighbors_within(mlpackrkt_call* call,
   return mlpackrkt::guarded(call, [&] {
     fitted->within(x, static_cast<size_t>(rows), radius, starts, distances,
                    indices);
+  });
+}
+
+int mlpackrkt_neighbors_rows(mlpackrkt_call* call,
+                             const mlpackrkt_neighbors* fitted, int64_t rows,
+                             int64_t cols, double* x) {
+  return mlpackrkt::guarded(call, [&] {
+    static_cast<void>(fitted);
+    static_cast<void>(rows);
+    static_cast<void>(cols);
+    static_cast<void>(x);
+    throw std::logic_error("unimplemented");
+  });
+}
+
+int mlpackrkt_neighbors_rebuild(mlpackrkt_call* call, const double* x,
+                                int64_t rows, int64_t cols, int64_t metric,
+                                mlpackrkt_neighbors** fitted) {
+  return mlpackrkt::guarded(call, [&] {
+    static_cast<void>(x);
+    static_cast<void>(rows);
+    static_cast<void>(cols);
+    static_cast<void>(metric);
+    static_cast<void>(fitted);
+    throw std::logic_error("unimplemented");
   });
 }

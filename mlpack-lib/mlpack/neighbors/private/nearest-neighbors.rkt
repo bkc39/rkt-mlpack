@@ -94,3 +94,18 @@
       (define start (host-vector-ref starts row))
       (vector-slice found start (- (host-vector-ref starts (add1 row)) start))))
   (values (by-row distances) (by-row indices)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in mlpack/core/private/exn raise-mlpack)
+           (only-in "search.rkt" search-tree-codec))
+  (define (nearest-neighbors-problem _tree _n-samples-fit _n-features-in _n-neighbors _radius)
+    (raise-mlpack 'nearest-neighbors-result "unimplemented"))
+  (define-model-kind nearest-neighbors-kind
+                     nearest-neighbors-result
+                     #:problem nearest-neighbors-problem
+                     [tree (codec search-tree-codec)]
+                     [n-samples-fit count]
+                     [n-features-in count]
+                     [n-neighbors count]
+                     [radius flonum]))

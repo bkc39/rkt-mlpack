@@ -43,6 +43,22 @@
 (define (tree-entry tree)
   (list 'tree 'exact (flat-tree->hash tree)))
 
+(define (searched name search m X)
+  (define-values (distances indices) (search m X))
+  (define (->lists found)
+    (if (vector? found)
+        (map host-vector->list (vector->list found))
+        (->data found)))
+  (list name 'exact (list (->lists distances) (->lists indices))))
+
+(define (neighbors-probe m)
+  (append ((stored nearest-neighbors-result-n-samples-fit nearest-neighbors-result-n-features-in) m)
+          (for*/list ([search (in-list (list nearest-neighbors-kneighbors
+                                             nearest-neighbors-kfurthest
+                                             nearest-neighbors-radius-neighbors))]
+                      [X (in-list (list six3-query #f))])
+            (searched (object-name search) search m X))))
+
 (define ((transforms transform inverse) m)
   (list (computed 'close transform m six3-query) (computed 'close inverse m six3-query)))
 
@@ -221,4 +237,28 @@
                                         adaboost-classifier-result-classes
                                         adaboost-classifier-result-estimator-weights)
                       #:predictions (list adaboost-classifier-predict)
-                      #:close-predictions (list adaboost-classifier-predict-proba)))))
+                      #:close-predictions (list adaboost-classifier-predict-proba)))
+   (probe "nearest-neighbors-result"
+          (lambda ()
+            (nearest-neighbors-fit six3 #:n-neighbors 2 #:radius 4.0 #:metric 'manhattan))
+          neighbors-probe)
+   (probe "kneighbors-classifier-result"
+          (lambda ()
+            (kneighbors-classifier-fit six3 six3-classes #:n-neighbors 3 #:weights 'distance))
+          (lambda (m)
+            (append ((stored kneighbors-classifier-result-classes
+                             kneighbors-classifier-result-n-samples-fit
+                             kneighbors-classifier-result-n-features-in)
+                     m)
+                    (list (computed 'exact kneighbors-classifier-predict m six3-query)
+                          (computed 'close kneighbors-classifier-predict-proba m six3-query)
+                          (computed 'close kneighbors-classifier-predict-proba m #f)))))
+   (probe "kneighbors-regressor-result"
+          (lambda ()
+            (kneighbors-regressor-fit six3 six3-targets #:n-neighbors 2 #:metric 'chebyshev))
+          (lambda (m)
+            (append ((stored kneighbors-regressor-result-n-samples-fit
+                             kneighbors-regressor-result-n-features-in)
+                     m)
+                    (list (computed 'close kneighbors-regressor-predict m six3-query)
+                          (computed 'close kneighbors-regressor-predict m #f)))))))

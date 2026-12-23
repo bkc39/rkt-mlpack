@@ -27,7 +27,8 @@
          check-positive
          check-result
          check-width
-         choice-code)
+         choice-code
+         choice-problem)
 
 (define int64-max (sub1 (expt 2 63)))
 
@@ -113,12 +114,11 @@
   (unless (= (host-matrix-cols m) cols)
     (raise-mlpack who "~a: expected ~a columns, got ~a" key cols (host-matrix-cols m))))
 
+(define (choice-problem key codes v)
+  (format "~a: expected one of ~a, got ~e"
+          key
+          (string-join (sort (map symbol->string (hash-keys codes)) string<?) ", ")
+          v))
+
 (define (choice-code who key codes v)
-  (hash-ref codes
-            v
-            (lambda ()
-              (raise-mlpack who
-                            "~a: expected one of ~a, got ~e"
-                            key
-                            (string-join (sort (map symbol->string (hash-keys codes)) string<?) ", ")
-                            v))))
+  (hash-ref codes v (lambda () (raise-mlpack who "~a" (choice-problem key codes v)))))
