@@ -144,16 +144,16 @@
    [(string-append unsavable "weights: no tree is better than chance")
     (model->bytes (by-hand #:tree three-stumps #:weights (weights-of 1.0 -1.0 1e-300)))]))
 
-(test-case "weights an honest fit can give load, vote without NaN and save back to their bytes"
-  (for ([weights
-         (in-list '((f64s 37.42994775023705 2.0) (f64s 1.0 0.0) (f64s 1e-9 1e-9) (f64s 1.0 -1e-17)))])
-    (define b (sealed (boosted-items #:weights weights)))
+(define honest-weights '((37.42994775023705 2.0) (1.0 0.0) (1e-9 1e-9) (1.0 -1.1102230246251565e-16)))
+
+(test-case "weights an honest fit can give load, vote in shares that add up to 1 and save back to their bytes"
+  (for ([weights (in-list honest-weights)])
+    (define b (sealed (boosted-items #:weights `(f64s ,@weights))))
     (define m (bytes->model b))
-    (check-equal? (host-vector->list (adaboost-classifier-result-estimator-weights m)) (cdr weights))
-    (check-true
-     (for*/and ([row (in-list (host-matrix->list* (adaboost-classifier-predict-proba m three-rows)))]
-                [share (in-list row)])
-       (rational? share)))
+    (define shares (host-matrix->list* (adaboost-classifier-predict-proba m three-rows)))
+    (check-equal? (host-vector->list (adaboost-classifier-result-estimator-weights m)) weights)
+    (check-equal? (filter (lambda (share) (not (<= 0.0 share 1.0))) (append* shares)) '())
+    (check-close (map (lambda (row) (apply + row)) shares) '(1.0 1.0 1.0) 1e-12)
     (check-equal? (model->bytes m) b)))
 
 (define two-columns (list*->host-matrix '((0 0) (1 1) (2 2))))
