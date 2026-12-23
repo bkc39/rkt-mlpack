@@ -1,8 +1,8 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe void/reference-sink)
-         mlpack
-         (only-in racket/list append* make-list take)
+(require mlpack
+         (only-in racket/flonum for/flvector)
+         (only-in racket/list append* make-list range take)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt"
@@ -11,13 +11,16 @@
                   check-refusals
                   check-threads-agree
                   noise
+                  resident-memory
                   settled-memory-use)
-         (only-in "private/model-bytes.rkt" mlpack-u16s sealed)
+         (only-in "private/model-bytes.rkt" mlpack-u16s reseal sealed)
          (only-in "private/twin.rkt" check-close))
 
 (define X (noise 300 3 #:seed 6))
 (define queries (noise 40 3 #:seed 7))
 (define metrics '(euclidean manhattan chebyshev cosine))
+
+(define invalid "bytes->model: the model is not valid: ")
 
 (define (reloaded m)
   (bytes->model (model->bytes m)))
@@ -38,13 +41,30 @@
                            (vectors->lists distances)
                            (vectors->lists indices))))))
 
+(define (check-reloaded observe fitted [message ""])
+  (define once (reloaded fitted))
+  (check-equal? (observe once) (observe fitted) message)
+  (check-equal? (observe (reloaded once)) (observe fitted) message))
+
 (test-case "a loaded nearest neighbours model answers every query as the fitted one, for each metric, loaded once or twice"
   (for ([metric (in-list metrics)])
     (define radius (if (eq? metric 'cosine) 0.02 0.3))
-    (define fitted (nearest-neighbors-fit X #:n-neighbors 4 #:radius radius #:metric metric))
-    (define once (reloaded fitted))
-    (check-equal? (answers once) (answers fitted) (symbol->string metric))
-    (check-equal? (answers (reloaded once)) (answers fitted) (symbol->string metric))))
+    (check-reloaded answers
+                    (nearest-neighbors-fit X #:n-neighbors 4 #:radius radius #:metric metric)
+                    (symbol->string metric))))
+
+(test-case "cosine rows whose stored lengths round away from 1 load and answer as fitted, once and twice"
+  (define rows
+    '((5e-324 5e-324 0.0) (5e-324 1e-323 0.0)
+                          (1.5e-323 5e-324 5e-324)
+                          (2e-323 1.5e-323 5e-324)
+                          (1e307 1e307 1e307)
+                          (1.0 2.0 -3.0)))
+  (check-reloaded answers
+                  (nearest-neighbors-fit (list*->host-matrix rows)
+                                         #:n-neighbors 3
+                                         #:radius 0.5
+                                         #:metric 'cosine)))
 
 (define rows (host-matrix-rows X))
 (define label-kinds
@@ -88,16 +108,11 @@
   (for* ([weights (in-list '(uniform distance))]
          [metric (in-list '(euclidean cosine))])
     (for ([y (in-list label-kinds)])
-      (define fitted
-        (kneighbors-classifier-fit X y #:n-neighbors 5 #:weights weights #:metric metric))
-      (define once (reloaded fitted))
-      (check-equal? (classifier-answers once) (classifier-answers fitted))
-      (check-equal? (classifier-answers (reloaded once)) (classifier-answers fitted)))
+      (check-reloaded classifier-answers
+                      (kneighbors-classifier-fit X y #:n-neighbors 5 #:weights weights #:metric metric)))
     (for ([y (in-list targets)])
-      (define fitted (kneighbors-regressor-fit X y #:n-neighbors 4 #:weights weights #:metric metric))
-      (define once (reloaded fitted))
-      (check-equal? (regressor-answers once) (regressor-answers fitted))
-      (check-equal? (regressor-answers (reloaded once)) (regressor-answers fitted)))))
+      (check-reloaded regressor-answers
+                      (kneighbors-regressor-fit X y #:n-neighbors 4 #:weights weights #:metric metric)))))
 
 (test-case "a loaded neighbours model saves to the bytes it was loaded from"
   (for ([metric (in-list metrics)])
@@ -107,18 +122,51 @@
       (define b (model->bytes fitted))
       (check-equal? (model->bytes (bytes->model b)) b (symbol->string metric)))))
 
-(test-case "memory settles after 20 loads of 20,000 by 8 rows, and is held while a loaded model lives"
-  (define b (model->bytes (nearest-neighbors-fit (noise 20000 8 #:seed 8))))
-  (bytes->model b)
+(define big (model->bytes (nearest-neighbors-fit (noise 20000 8 #:seed 8))))
+
+(test-case "the collector's count settles after 20 loads of 20,000 by 8 rows, and holds a loaded model's"
+  (bytes->model big)
   (define base (settled-memory-use))
   (for ([_ (in-range 20)])
-    (bytes->model b))
+    (bytes->model big))
   (check-within (- (settled-memory-use) base) 0 1000000)
-  (let ([held (bytes->model b)])
+  (let ([held (bytes->model big)])
     (check >= (- (settled-memory-use) base) (* 8 20000 8))
     (check-equal? (nearest-neighbors-result-n-samples-fit held) 20000))
-  (check-within (- (settled-memory-use) base) 0 1000000)
-  (void/reference-sink b))
+  (check-within (- (settled-memory-use) base) 0 1000000))
+
+(test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
+  (define forged (bytes-copy big))
+  (bytes-copy! forged (- (bytes-length forged) 32) (integer->integer-bytes 7 8 #f #f))
+  (define refused (reseal forged))
+  (define (load-and-refuse n)
+    (for ([_ (in-range n)])
+      (bytes->model big)
+      (check-refusals
+       [(string-append invalid
+                       "nearest-neighbors-result: n-samples-fit: expected the tree's 20000 rows, got 7")
+        (bytes->model refused)])))
+  (when (resident-memory)
+    (load-and-refuse 10)
+    (settled-memory-use)
+    (define base (resident-memory))
+    (load-and-refuse 100)
+    (settled-memory-use)
+    (check < (- (resident-memory) base) (* 48 1024 1024))))
+
+(test-case "a model of 300,000 rows, over 2 MiB, saves and loads with every 997th row at its own index"
+  (define n 300000)
+  (define m
+    (reloaded (nearest-neighbors-fit
+               (flvector->host-matrix (for/flvector #:length n ([i (in-range n)]) (exact->inexact (* 3 i))) n 1))))
+  (define sample (range 0 n 997))
+  (define-values (distances indices)
+    (nearest-neighbors-kneighbors m
+                                  (list*->host-matrix (for/list ([i (in-list sample)])
+                                                        (list (* 3 i))))
+                                  #:n-neighbors 1))
+  (check-equal? (host-matrix->list* indices) (map list sample))
+  (check-equal? (host-matrix->list* distances) (make-list (length sample) '(0.0))))
 
 (test-case "threads agree on a loaded model"
   (define many (noise 3000 4 #:seed 9))
@@ -133,8 +181,6 @@
                          (list (ranked->lists nearest-neighbors-kneighbors nearest asked #f)
                                (host-matrix->list* (kneighbors-classifier-predict-proba classifier
                                                                                         asked))))))
-
-(define invalid "bytes->model: the model is not valid: ")
 
 (define (tree-items #:metric [metric "euclidean"]
                     #:rows [n 3]
@@ -267,6 +313,8 @@
                                                                                  ((1 . 1.0))))))
      ("kneighbors-classifier-result: votes: row 2 does not vote once for one class"
       ,(classifier-items #:votes (averages-items #:terms '(((0 . 1.0)) ((1 . 1.0)) ()))))
+     ("kneighbors-classifier-result: votes: no row votes for column 1"
+      ,(classifier-items #:votes (averages-items #:terms '(((0 . 1.0)) ((0 . 1.0)) ((0 . 1.0))))))
      ("kneighbors-regressor-result: n-samples-fit: expected the tree's 3 rows, got 1"
       ,(regressor-items #:n-samples-fit 1))
      ("kneighbors-regressor-result: n-features-in: expected the tree's 1 columns, got 3"
@@ -355,12 +403,24 @@
                         (check-refusals [(string-append invalid "it ends early") (bytes->model b)])))
            (* 1024 1024))))
 
-(test-case "a long metric costs at most 16 times the file's size to refuse"
-  (define long (make-string 400000 #\m))
-  (define b (sealed (nearest-items #:tree (tree-items #:metric long))))
-  (check <
-         (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (bytes->model b)))))
-         (* 16 (bytes-length b))))
+(define bars (make-string 400000 #\|))
+
+(for ([case
+       (in-list
+        `(("metric"
+           "nearest-neighbors-result: tree: metric: expected one of chebyshev, cosine, euclidean, manhattan, got a symbol of 400000 characters"
+           ,(nearest-items #:tree (tree-items #:metric bars)))
+          ("weights"
+           "kneighbors-classifier-result: votes: weights: expected one of distance, uniform, got a symbol of 400000 characters"
+           ,(classifier-items #:votes (averages-items #:weights bars)))))])
+  (match-define (list field message items) case)
+  (define b (sealed items))
+  (test-case (format "a ~a of 400,000 bars is refused by its length" field)
+    (check-refusals [(string-append invalid message) (bytes->model b)]))
+  (test-case (format "a ~a of 400,000 bars costs at most 16 times the file's size to refuse" field)
+    (check <
+           (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (bytes->model b)))))
+           (* 16 (bytes-length b)))))
 
 (define (brute-cosine fitted q k)
   (define (unit v)

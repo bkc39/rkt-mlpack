@@ -74,7 +74,8 @@
     (and (= (length row-terms) width)
          (for/and ([term (in-list row-terms)]
                    [column (in-naturals)])
-           (= (car term) column))))
+           (match term
+             [(cons held _) (= held column)]))))
   (define (kneighbors-regressor-problem fitted vector? n-samples-fit n-features-in)
     (define terms (averages-terms fitted))
     (define width (averages-width fitted))

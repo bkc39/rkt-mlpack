@@ -214,10 +214,10 @@
 (define (integer-items magnitude)
   `((u8 0) (count ,(bytes-length magnitude)) (raw ,magnitude)))
 
-(define (coef0-items . items)
+(define (coef0-items #:kernel [kernel "rbf"] . items)
   `((str "nystroem-result") ,mlpack-u16s
                             (f64-matrix 1 1 1.0)
-                            (str "rbf")
+                            (str ,kernel)
                             (f64 1.0)
                             (count 3)
                             ,@items))
@@ -255,6 +255,20 @@
                                                             (bytes 2))))])
              (cons "bytes->model: the model is not valid: an exact number of more than 1024 bytes"
                    (lambda () (from-bytes (sealed items))))))))
+
+(define bars (sealed (coef0-items #:kernel (make-string 400000 #\|) '(u8 0) '(f64 0.0))))
+
+(test-case "a loaded Nystroem kernel of 400,000 bars is refused by its length when used"
+  (check-refusals
+   [(string-append "nystroem-transform: kernel: expected one of cosine, linear, poly, rbf, sigmoid, "
+                   "got a symbol of 400000 characters")
+    (nystroem-transform (from-bytes bars) one)]))
+
+(test-case "a loaded Nystroem kernel of 400,000 bars costs at most 16 times the file's size to refuse"
+  (define m (from-bytes bars))
+  (check <
+         (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (nystroem-transform m one)))))
+         (* 16 (bytes-length bars))))
 
 (define (repeated trees xs)
   (apply append

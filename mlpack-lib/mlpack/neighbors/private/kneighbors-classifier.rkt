@@ -55,21 +55,34 @@
            (only-in racket/match match)
            (only-in "averages.rkt" averages-codec averages-terms averages-tree averages-width)
            (only-in "search.rkt" fitted-shape-problem))
+  (define (one-vote? row-terms)
+    (match row-terms
+      [(list (cons _ 1.0)) #t]
+      [_ #f]))
   (define (kneighbors-classifier-problem votes labels n-samples-fit n-features-in)
     (define classes (length (labels-classes labels)))
     (define width (averages-width votes))
+    (define terms (averages-terms votes))
     (define split
-      (for/first ([row-terms (in-vector (averages-terms votes))]
+      (for/first ([row-terms (in-vector terms)]
                   [row (in-naturals)]
-                  #:unless (match row-terms
-                             [(list (cons _ 1.0)) #t]
-                             [_ #f]))
+                  #:unless (one-vote? row-terms))
         (format "votes: row ~a does not vote once for one class" row)))
+    (define voted
+      (for*/hasheqv ([row-terms (in-vector terms)]
+                     [column (in-list (map car row-terms))])
+        (values column #t)))
+    ;; The first column no row votes for is at most the number of rows, whatever the width.
+    (define unvoted
+      (for/first ([column (in-range width)]
+                  #:unless (hash-ref voted column #f))
+        (format "votes: no row votes for column ~a" column)))
     (cond
       [(fitted-shape-problem (averages-tree votes) n-samples-fit n-features-in)]
       [(not (= width classes))
        (format "votes: expected ~a columns, one for each class, got ~a" classes width)]
       [split]
+      [unvoted]
       [else #f]))
   (define-model-kind kneighbors-classifier-kind
                      kneighbors-classifier-result

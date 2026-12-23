@@ -1,8 +1,10 @@
 #lang racket/base
 
 (require (only-in mlpack/core current-thread-count exn:fail:mlpack? flvector->host-matrix)
+         (only-in racket/file file->lines)
          (only-in racket/flonum for/flvector)
          (only-in racket/list take)
+         (only-in racket/match match)
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
@@ -13,6 +15,7 @@
          check-refusals
          check-threads-agree
          noise
+         resident-memory
          settled-memory-use)
 
 (define (noise rows cols #:seed [seed 1])
@@ -28,6 +31,15 @@
   (define before (current-memory-use 'cumulative))
   (thunk)
   (- (current-memory-use 'cumulative) before))
+
+(define status "/proc/self/status")
+
+(define (resident-memory)
+  (and (file-exists? status)
+       (for/or ([line (in-list (file->lines status))])
+         (match (regexp-match #px"^VmRSS:\\s*([0-9]+) kB$" line)
+           [(list _ kilobytes) (* 1024 (string->number kilobytes))]
+           [_ #f]))))
 
 ;; Dropped models give their bytes back only once their finalizers have run, after a
 ;; collection, so collect until the use stops moving.

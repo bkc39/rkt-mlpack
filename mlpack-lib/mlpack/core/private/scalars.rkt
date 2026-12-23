@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/string string-join)
+         (only-in racket/symbol symbol->immutable-string)
          (only-in "array.rkt"
                   check-float64
                   host-matrix-cols
@@ -114,11 +115,23 @@
   (unless (= (host-matrix-cols m) cols)
     (raise-mlpack who "~a: expected ~a columns, got ~a" key cols (host-matrix-cols m))))
 
+;; A long symbol or string may come from a file, and printing it can cost hundreds
+;; of times its length, so it is shown by its length alone.
+(define (shown v)
+  (define text
+    (cond
+      [(symbol? v) (symbol->immutable-string v)]
+      [(string? v) v]
+      [else ""]))
+  (if (> (string-length text) (error-print-width))
+      (format "a ~a of ~a characters" (if (symbol? v) "symbol" "string") (string-length text))
+      (format "~e" v)))
+
 (define (choice-problem key codes v)
-  (format "~a: expected one of ~a, got ~e"
+  (format "~a: expected one of ~a, got ~a"
           key
           (string-join (sort (map symbol->string (hash-keys codes)) string<?) ", ")
-          v))
+          (shown v)))
 
 (define (choice-code who key codes v)
   (hash-ref codes v (lambda () (raise-mlpack who "~a" (choice-problem key codes v)))))
