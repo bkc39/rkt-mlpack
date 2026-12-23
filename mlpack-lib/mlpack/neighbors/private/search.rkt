@@ -1,20 +1,18 @@
 #lang racket/base
 
 (require (only-in ffi/unsafe _fun _int _int64 _pointer _void)
-         (only-in mlpack/core/private/array
-                  blank-matrix
-                  host-matrix-cols
-                  host-matrix-memory
-                  host-matrix-rows)
+         (only-in mlpack/core/private/array blank-matrix host-matrix-memory host-matrix-rows)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/native call-native define-native)
-         (only-in mlpack/core/private/native-model
-                  fit-native-model
-                  native-model-pointer
-                  read-tree-rows
-                  search-tree-bytes
+         (only-in mlpack/core/private/native-model native-model-pointer)
+         (only-in mlpack/core/private/rows-tree
+                  fit-rows-tree
+                  read-rows-tree
+                  rows-tree-cols
+                  rows-tree-model
+                  rows-tree-rows
                   tree-shape-problem
-                  write-tree-rows)
+                  write-rows-tree)
          (only-in mlpack/core/private/saved
                   codec
                   codec-read
@@ -35,7 +33,7 @@
          search-tree-cols
          search-tree-rows)
 
-(struct search-tree (model rows cols metric))
+(struct search-tree (metric tree))
 
 (define metric-codes (hasheq 'euclidean 0 'manhattan 1 'chebyshev 2 'cosine 3))
 
@@ -54,25 +52,26 @@
                (_fun #:blocking? #t _pointer _pointer _pointer _int64 _int64 _int64 _pointer _pointer
                      -> _int))
 
+(define (search-tree-rows tree)
+  (rows-tree-rows (search-tree-tree tree)))
+
+(define (search-tree-cols tree)
+  (rows-tree-cols (search-tree-tree tree)))
+
 (define (fit-search-tree who X metric)
-  (define metric-code (choice-code who 'metric metric-codes metric))
-  (define rows (host-matrix-rows X))
-  (define cols (host-matrix-cols X))
-  (define (fit call fitted)
-    (mlpackrkt-neighbors-fit call (host-matrix-memory X) rows cols metric-code fitted))
-  (search-tree (fit-native-model who mlpackrkt-neighbors-free (search-tree-bytes rows cols) fit)
-               rows
-               cols
-               metric))
+  (define code (choice-code who 'metric metric-codes metric))
+  (define (fit call x rows cols fitted)
+    (mlpackrkt-neighbors-fit call x rows cols code fitted))
+  (search-tree metric (fit-rows-tree who mlpackrkt-neighbors-free fit X)))
 
 (define (check-search-tree who where v)
   (unless (search-tree? v)
     (raise-expected who where "a search tree" v)))
 
 (define (write-search-tree who tree out)
-  (match-define (search-tree model rows cols metric) tree)
+  (match-define (search-tree metric rows) tree)
   ((codec-write symbol-codec) who metric out)
-  (write-tree-rows who mlpackrkt-neighbors-rows model rows cols out))
+  (write-rows-tree who mlpackrkt-neighbors-rows rows out))
 
 (define (read-search-tree who in)
   (define metric ((codec-read symbol-codec) who in))
@@ -82,11 +81,10 @@
               (lambda () (raise-problem who "~a" (choice-problem 'metric metric-codes metric)))))
   (define (rebuild call x rows cols cell)
     (mlpackrkt-neighbors-rebuild call x rows cols code cell))
-  (define-values (model rows cols) (read-tree-rows who mlpackrkt-neighbors-free rebuild in))
-  (search-tree model rows cols metric))
+  (search-tree metric (read-rows-tree who mlpackrkt-neighbors-free rebuild in)))
 
 (define (fitted-shape-problem tree n-samples-fit n-features-in)
-  (tree-shape-problem (search-tree-rows tree) (search-tree-cols tree) n-samples-fit n-features-in))
+  (tree-shape-problem (search-tree-tree tree) n-samples-fit n-features-in))
 
 (define search-tree-codec
   (codec "a search tree" 24 check-search-tree write-search-tree read-search-tree))
@@ -103,7 +101,7 @@
                (lambda (call)
                  (apply entry
                         call
-                        (native-model-pointer (search-tree-model tree))
+                        (native-model-pointer (rows-tree-model (search-tree-tree tree)))
                         (and X (host-matrix-memory X))
                         arguments))))
 
