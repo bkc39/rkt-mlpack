@@ -31,11 +31,15 @@ inline size_t stack_for(const mlpackrkt_tree_options& options, size_t rows) {
   return stack_for(options.max_depth, options.min_samples_leaf, rows);
 }
 
-// Runs body on `threads` threads of their own, each with a stack of `bytes`
-// rounded up to a mebibyte, joins every one that started, and then throws
-// std::bad_alloc if not all did, or else the first exception one threw.
+using thread_start = int (*)(pthread_t*, const pthread_attr_t*,
+                             void* (*)(void*), void*);
+
+// Runs body on up to `threads` threads of their own, each with a stack of
+// `bytes` rounded up to a mebibyte. Throws std::bad_alloc if none starts, or
+// else the first exception a body threw.
 template <class Body>
-void on_stacks(size_t bytes, int threads, Body&& body) {
+void on_stacks(size_t bytes, int threads, Body&& body,
+               thread_start start = pthread_create) {
   struct job {
     Body& body;
     std::mutex lock;
@@ -60,13 +64,13 @@ void on_stacks(size_t bytes, int threads, Body&& body) {
     if (pthread_attr_setstacksize(
             &attributes, (bytes + kMebibyte - 1) / kMebibyte * kMebibyte) == 0)
       while (started < threads &&
-             pthread_create(&team[started], &attributes, run, &work) == 0)
+             start(&team[started], &attributes, run, &work) == 0)
         ++started;
     pthread_attr_destroy(&attributes);
   }
   for (int thread = 0; thread < started; ++thread)
     pthread_join(team[thread], nullptr);
-  if (started < threads)
+  if (started == 0)
     throw std::bad_alloc();
   if (work.failure)
     std::rethrow_exception(work.failure);

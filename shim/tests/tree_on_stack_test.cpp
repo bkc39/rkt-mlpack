@@ -1,9 +1,11 @@
 #include "tree_on_stack.hpp"
 
 #include <gtest/gtest.h>
+#include <pthread.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstddef>
 #include <mutex>
@@ -141,6 +143,23 @@ TEST(TreeOnStack, AFailingBlockReachesTheCallerOnceAfterEveryThreadEnds) {
   const std::lock_guard<std::mutex> hold(got.lock);
   EXPECT_EQ(got.threads.size(), size_t(threads));
   EXPECT_EQ(exited, int(got.threads.size()));
+}
+
+int starts = 0;
+
+int start_the_first(pthread_t* thread, const pthread_attr_t* attributes,
+                    void* (*run)(void*), void* argument) {
+  return starts++ == 0 ? pthread_create(thread, attributes, run, argument)
+                       : EAGAIN;
+}
+
+TEST(TreeOnStack, ATeamThatStartsInPartRunsOnTheThreadsItHas) {
+  starts = 0;
+  std::atomic<int> ran{0};
+  mlpackrkt::on_stacks(
+      mlpackrkt::kMebibyte, 4, [&] { ++ran; }, start_the_first);
+  EXPECT_EQ(starts, 2);
+  EXPECT_EQ(ran, 1);
 }
 
 TEST(TreeOnStack, NoTeamStartsOnStacksLargerThanMemory) {

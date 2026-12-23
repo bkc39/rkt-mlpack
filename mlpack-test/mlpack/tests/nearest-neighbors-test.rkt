@@ -126,18 +126,18 @@
       (vector-ref row-at r)))
   (define (manhattan a b)
     (for/sum ([x (in-list a)] [y (in-list b)]) (abs (- x y))))
-  (define (distances-from q others)
-    (map (lambda (row) (manhattan q row)) others))
+  (define (distances-from point candidates)
+    (map (lambda (candidate) (manhattan point candidate)) candidates))
   (match-define (list distances indices)
     (neighbors (nearest-neighbors-fit (list*->host-matrix rows) #:metric 'manhattan)
                (list*->host-matrix queries)
                #:n-neighbors 3))
   (check-equal? distances
-                (for/list ([q (in-list queries)])
-                  (take (sort (distances-from q rows) <) 3)))
-  (check-equal? (for/list ([q (in-list queries)]
+                (for/list ([point (in-list queries)])
+                  (take (sort (distances-from point rows) <) 3)))
+  (check-equal? (for/list ([point (in-list queries)]
                            [found (in-list indices)])
-                  (distances-from q (map (lambda (i) (vector-ref row-at i)) found)))
+                  (distances-from point (map (lambda (i) (vector-ref row-at i)) found)))
                 distances))
 
 (test-case "a model answers side by side searches on any number of threads"

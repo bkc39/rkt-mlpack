@@ -40,8 +40,8 @@ constexpr size_t kShallowStack = kSmallStack;
 struct chain {
   int64_t metric;
   int64_t chained;
-  int lo;
-  int64_t n;
+  int first_power;
+  int64_t count;
   bool ones = false;
 
   int64_t cols() const {
@@ -49,10 +49,10 @@ struct chain {
   }
 
   matrix rows() const {
-    matrix x(n * cols(), 0.0);
-    for (int64_t row = 0; row < n; ++row) {
+    matrix x(count * cols(), 0.0);
+    for (int64_t row = 0; row < count; ++row) {
       x[row * cols() + row % chained] =
-          std::ldexp(1.0, lo + static_cast<int>(row / chained));
+          std::ldexp(1.0, first_power + static_cast<int>(row / chained));
       if (ones)
         x[row * cols() + chained] = 1;
     }
@@ -168,7 +168,7 @@ void expect_within(const chain& c, const matrix& x, const double* query,
   for (size_t j = 0; j < all.size(); ++j) {
     want.push_back(all[j].second);
     ASSERT_GE(rows[j], 0);
-    ASSERT_LT(rows[j], c.n);
+    ASSERT_LT(rows[j], c.count);
     c.expect_reported(query, &x[rows[j] * c.cols()],
                       got.found.distances[start + j]);
   }
@@ -212,12 +212,12 @@ size_t depth_of(const chain& c) {
 
 chain at_the_shallow_limit(const chain& deep) {
   chain c = deep;
-  int64_t shallow = 1, too_deep = deep.n + 1;
+  int64_t shallow = 1, too_deep = deep.count + 1;
   while (too_deep - shallow > 1) {
-    c.n = (shallow + too_deep) / 2;
-    (depth_of(c) <= mlpackrkt::kShallowDepth ? shallow : too_deep) = c.n;
+    c.count = (shallow + too_deep) / 2;
+    (depth_of(c) <= mlpackrkt::kShallowDepth ? shallow : too_deep) = c.count;
   }
-  c.n = shallow;
+  c.count = shallow;
   return c;
 }
 
@@ -262,11 +262,11 @@ void expect_alike(const outcome& one, const outcome& team) {
   EXPECT_EQ(one.indices, team.indices);
 }
 
-TEST(DeepTrees, AChainAnswersAlikeOnOneThreadAndOnFour) {
+TEST(DeepTrees, AChainAnswersAlikeOnOneThreadAndOnATeam) {
   // Manhattan's chain is a kd-tree like Euclidean's, at ten times the cost.
   for (const chain& c : {kDeep[1], kDeep[2], kDeep[3]}) {
     SCOPED_TRACE(testing::Message() << "metric " << c.metric);
-    const matrix x = c.rows(), queries = queries_of(c, x, c.n / 1000);
+    const matrix x = c.rows(), queries = queries_of(c, x, c.count / 1000);
     const model fitted = neighbors_entries::fit(x, c.cols(), c.metric);
     ASSERT_TRUE(fitted);
     const answers one = ask(c, fitted, queries, 1),
@@ -277,7 +277,7 @@ TEST(DeepTrees, AChainAnswersAlikeOnOneThreadAndOnFour) {
     EXPECT_EQ(one.found.starts, team.found.starts);
   }
   const chain c = kDeep[2];
-  const matrix x = c.rows(), queries = queries_of(c, x, c.n / 1000);
+  const matrix x = c.rows(), queries = queries_of(c, x, c.count / 1000);
   const density_entries::model fitted = density_entries::fit(x, c.cols());
   for (const int64_t kernel : density_entries::kernels) {
     SCOPED_TRACE(testing::Message() << "kernel " << kernel);

@@ -67,8 +67,7 @@ class tree_on_stack {
     return tree_.get();
   }
 
-  // As mlpackrkt::for_blocks, and for a deep tree on as many threads of its
-  // own, which take the blocks in turn.
+  // mlpackrkt::for_blocks, on threads with deep stacks when the tree is deep.
   template <class Body>
   void for_blocks(size_t count, size_t size, Body&& body) const {
     if (deep_stack_ == 0)
