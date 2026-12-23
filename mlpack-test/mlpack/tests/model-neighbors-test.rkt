@@ -360,10 +360,23 @@
   (define b (sealed (forged kind `((,key ,bars)))))
   (test-case (format "a ~a of 400,000 bars is refused by its length" key)
     (check-refusals [(invalid (kind-name kind) message) (bytes->model b)]))
-  (test-case (format "a ~a of 400,000 bars costs at most 16 times the file's size to refuse" key)
-    (check <
-           (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (bytes->model b)))))
-           (* 16 (bytes-length b)))))
+  (for ([width (in-list '(256 1000000))])
+    (test-case (format
+                "a ~a of 400,000 bars costs at most 16 times the file's size to refuse, with errors printed to ~a characters"
+                key
+                width)
+      (check <
+             (allocated (lambda ()
+                          (parameterize ([error-print-width width])
+                            (check-exn exn:fail:mlpack? (lambda () (bytes->model b))))))
+             (* 16 (bytes-length b))))))
+
+(test-case "a metric with a control character is refused by its length"
+  (check-refusals
+   [(invalid
+     "nearest-neighbors-result"
+     "tree: metric: expected one of chebyshev, cosine, euclidean, manhattan, got a symbol of 8 characters")
+    (bytes->model (sealed (forged 'nearest '((metric "\e[31mred")))))]))
 
 (define (brute-cosine fitted q k)
   (define (unit v)

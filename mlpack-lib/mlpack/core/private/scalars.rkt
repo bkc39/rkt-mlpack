@@ -29,7 +29,8 @@
          check-result
          check-width
          choice-code
-         choice-problem)
+         choice-problem
+         shown)
 
 (define int64-max (sub1 (expt 2 63)))
 
@@ -115,17 +116,24 @@
   (unless (= (host-matrix-cols m) cols)
     (raise-mlpack who "~a: expected ~a columns, got ~a" key cols (host-matrix-cols m))))
 
-;; A long symbol or string may come from a file, and printing it can cost hundreds
-;; of times its length, so it is shown by its length alone.
-(define (shown v)
+(define most-shown 256)
+
+;; A symbol or string may come from a file. Printing a long one can cost hundreds
+;; of times its length, and one with control characters would write them to a
+;; terminal, so either is shown by its length alone.
+(define (shown v [directive "~e"])
   (define text
     (cond
       [(symbol? v) (symbol->immutable-string v)]
       [(string? v) v]
       [else ""]))
-  (if (> (string-length text) (error-print-width))
-      (format "a ~a of ~a characters" (if (symbol? v) "symbol" "string") (string-length text))
-      (format "~e" v)))
+  (define plain?
+    (and (<= (string-length text) most-shown)
+         (for/and ([c (in-string text)])
+           (or (char-graphic? c) (char=? c #\space)))))
+  (if plain?
+      (format directive v)
+      (format "a ~a of ~a characters" (if (symbol? v) "symbol" "string") (string-length text))))
 
 (define (choice-problem key codes v)
   (format "~a: expected one of ~a, got ~a"

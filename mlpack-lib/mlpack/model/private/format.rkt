@@ -19,6 +19,7 @@
                   cursor-take!
                   raise-invalid
                   string-codec)
+         (only-in mlpack/core/private/scalars shown)
          (only-in racket/match match)
          (only-in "kinds.rkt" kinds))
 
@@ -78,7 +79,9 @@
      (define in (cursor b header-size))
      (define name ((codec-read string-codec) who in))
      (define kind
-       (hash-ref kinds-by-name name (lambda () (raise-mlpack who "unknown kind of model: ~a" name))))
+       (hash-ref kinds-by-name
+                 name
+                 (lambda () (raise-mlpack who "unknown kind of model: ~a" (shown name "~a")))))
      (cursor-take! who in (* 2 (length saved-version)))
      (define model ((codec-read (model-kind-codec kind)) who in))
      (unless (= (cursor-position in) n)

@@ -93,6 +93,16 @@
   (check-refusals ["bytes->model: unknown kind of model: lasso-result"
                    (from-bytes (sealed `((str "lasso-result") ,mlpack-u16s)))]))
 
+(test-case "an unknown kind with a long or unprintable name is refused by its length, for at most 16 times the file's size"
+  (define long (sealed `((str ,(make-string 400000 #\|)) ,mlpack-u16s)))
+  (check-refusals ["bytes->model: unknown kind of model: a string of 400000 characters"
+                   (from-bytes long)]
+                  ["bytes->model: unknown kind of model: a string of 8 characters"
+                   (from-bytes (sealed `((str "\e[31mred") ,mlpack-u16s)))])
+  (check <
+         (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (from-bytes long)))))
+         (* 16 (bytes-length long))))
+
 (define one (list*->host-matrix '((1))))
 (define pair (list->host-vector '(1.0 2.0)))
 
