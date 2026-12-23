@@ -1,21 +1,21 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
 
 #include "big_stack.hpp"
+#include "blocks.hpp"
 
 namespace mlpackrkt {
 
-// The deepest tree searched on the caller's thread. A level of a range search,
-// the dearest of mlpack's searches, takes 512 bytes: 128 KiB at this depth, a
-// quarter of the 512 KiB that macOS gives a secondary thread.
+// A level of a range search takes 512 bytes from GCC -O2 on x86-64: 128 KiB at
+// this depth, a quarter of macOS's 512 KiB.
 constexpr size_t kShallowDepth = 256;
 
-// The levels of an mlpack tree, counted without recursion.
 template <class Tree>
 size_t tree_depth(const Tree& root) {
   size_t deepest = 0;
@@ -30,10 +30,8 @@ size_t tree_depth(const Tree& root) {
   return deepest;
 }
 
-// An mlpack tree, which mlpack builds, searches and frees by recursion, once a
-// level, and which is as deep as its rows on a chain of powers of two. It is
-// built on a stack for its rows, and searched and freed on the caller's thread
-// only when it is shallow.
+// Built on a stack for its rows, and searched and freed on the caller's thread
+// only when shallow.
 template <class Tree>
 class tree_on_stack {
  public:
@@ -43,17 +41,17 @@ class tree_on_stack {
       auto built =
           std::make_unique<Tree>(std::forward<Arguments>(arguments)...);
       const size_t depth = tree_depth(*built);
-      stack_ = depth > kShallowDepth ? stack_for(0, 1, depth) : 0;
+      deep_stack_ = depth > kShallowDepth ? stack_for(0, 1, depth) : 0;
       tree_ = std::move(built);
     });
   }
 
-  // A deep tree with no thread to free it on is left rather than freed here.
+  // Leaks a deep tree when no thread starts, rather than free it here.
   ~tree_on_stack() {
-    if (stack_ == 0)
+    if (deep_stack_ == 0)
       return;
     try {
-      on_stack(stack_, [&] { tree_.reset(); });
+      on_stack(deep_stack_, [&] { tree_.reset(); });
     } catch (...) {
       static_cast<void>(tree_.release());
     }
@@ -69,18 +67,33 @@ class tree_on_stack {
     return tree_.get();
   }
 
-  // Calls body here, or for a deep tree on one thread with a stack for it.
+  // As mlpackrkt::for_blocks, and for a deep tree on as many threads of its
+  // own, which take the blocks in turn.
   template <class Body>
-  void search(Body&& body) const {
-    if (stack_ == 0)
-      body();
-    else
-      on_stack(stack_, body);
+  void for_blocks(size_t count, size_t size, Body&& body) const {
+    if (deep_stack_ == 0)
+      return mlpackrkt::for_blocks(count, size, body);
+    const size_t blocks = (count + size - 1) / size;
+    if (blocks == 0)
+      return;
+    std::atomic<size_t> next{0};
+    const auto threads = std::min<size_t>(most_threads(), blocks);
+    on_stacks(deep_stack_, static_cast<int>(threads), [&] {
+      try {
+        for (size_t block = next++; block < blocks; block = next++) {
+          const size_t first = block * size;
+          body(first, std::min(first + size, count));
+        }
+      } catch (...) {
+        next = blocks;
+        throw;
+      }
+    });
   }
 
  private:
   std::unique_ptr<Tree> tree_;
-  size_t stack_ = 0;
+  size_t deep_stack_ = 0;
 };
 
 }  // namespace mlpackrkt

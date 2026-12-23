@@ -6,11 +6,10 @@
 #include <mlpack/methods/neighbor_search/neighbor_search.hpp>
 #include <stdexcept>
 
-#include "blocks.hpp"
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
-#include "tree_depth.hpp"
+#include "tree_on_stack.hpp"
 
 namespace {
 
@@ -40,7 +39,6 @@ struct mlpackrkt_density {
 namespace {
 
 using mlpackrkt::borrow_rows;
-using mlpackrkt::for_blocks;
 using mlpackrkt::require;
 using mlpackrkt::require_measurable;
 
@@ -87,10 +85,11 @@ void search(Rules& rules, size_t query, const tree& rows) {
 }
 
 template <int64_t kind>
-void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
-                   double rtol, double log_weight, double* densities) {
-  const arma::mat& points = rows.Dataset();
-  for_blocks(queries.n_cols, 64, [&](size_t first, size_t last) {
+void log_densities(const mlpackrkt::tree_on_stack<tree>& rows,
+                   const arma::mat& queries, double bandwidth, double rtol,
+                   double log_weight, double* densities) {
+  const arma::mat& points = rows->Dataset();
+  rows.for_blocks(queries.n_cols, 64, [&](size_t first, size_t last) {
     const arma::mat block = queries.cols(first, last - 1);
     const size_t count = block.n_cols;
     metric distance;
@@ -99,7 +98,7 @@ void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
     if (kernel<kind>::endless) {
       nearest_rules near(points, block, 1, distance);
       for (size_t query = 0; query < count; ++query)
-        search(near, query, rows);
+        search(near, query, *rows);
       near.GetResults(found, nearest);
     }
     kernel<kind> shares = {bandwidth};
@@ -110,7 +109,7 @@ void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
                                                      shares, false, false);
     for (size_t query = 0; query < count; ++query) {
       shares.nearest = nearest(query);
-      search(sum, query, rows);
+      search(sum, query, *rows);
       densities[first + query] =
           log_weight + shares.log_at_nearest() + std::log(sums(query));
     }
@@ -165,8 +164,6 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
           throw std::invalid_argument("kernel: unknown code");
       }
     }();
-    fitted->rows.search([&] {
-      estimate(points, queries, bandwidth, rtol, log_weight, densities);
-    });
+    estimate(fitted->rows, queries, bandwidth, rtol, log_weight, densities);
   });
 }

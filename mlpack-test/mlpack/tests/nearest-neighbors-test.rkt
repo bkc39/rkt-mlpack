@@ -110,30 +110,34 @@
                   (list (map take distances near) (map take indices near)))))
 
 (test-case "the nearest rows of a chain as deep as its rows are found"
-  (define rows
-    (for/list ([r (in-range 20860)])
-      (for/list ([column (in-range 10)])
-        (if (= column (modulo r 10))
-            (exact->inexact (expt 2 (+ -1070 (quotient r 10))))
+  (define chain-rows 20860)
+  (define columns 10)
+  (define first-power -1070)
+  (define query-every 997)
+  (define row-at
+    (for/vector ([r (in-range chain-rows)])
+      (for/list ([column (in-range columns)])
+        (if (= column (modulo r columns))
+            (expt 2.0 (+ first-power (quotient r columns)))
             0.0))))
+  (define rows (vector->list row-at))
   (define queries
-    (for/list ([row (in-list rows)]
-               [r (in-naturals)]
-               #:when (zero? (modulo r 997)))
-      row))
+    (for/list ([r (in-range 0 chain-rows query-every)])
+      (vector-ref row-at r)))
   (define (manhattan a b)
     (for/sum ([x (in-list a)] [y (in-list b)]) (abs (- x y))))
+  (define (distances-from query rows)
+    (map (lambda (row) (manhattan query row)) rows))
   (match-define (list distances indices)
     (neighbors (nearest-neighbors-fit (list*->host-matrix rows) #:metric 'manhattan)
                (list*->host-matrix queries)
                #:n-neighbors 3))
-  (define row-at (list->vector rows))
   (check-equal? distances
-                (for/list ([query (in-list queries)])
-                  (take (sort (map (lambda (row) (manhattan query row)) rows) <) 3)))
-  (check-equal? (for/list ([query (in-list queries)]
+                (for/list ([q (in-list queries)])
+                  (take (sort (distances-from q rows) <) 3)))
+  (check-equal? (for/list ([q (in-list queries)]
                            [found (in-list indices)])
-                  (map (lambda (i) (manhattan query (vector-ref row-at i))) found))
+                  (distances-from q (map (lambda (i) (vector-ref row-at i)) found)))
                 distances))
 
 (test-case "a model answers side by side searches on any number of threads"

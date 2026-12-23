@@ -10,11 +10,10 @@
 #include <utility>
 #include <vector>
 
-#include "blocks.hpp"
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
-#include "tree_depth.hpp"
+#include "tree_on_stack.hpp"
 
 // Without `x`, the queries are the fitted rows, and none finds itself.
 struct mlpackrkt_neighbors {
@@ -32,7 +31,6 @@ struct mlpackrkt_neighbors {
 namespace {
 
 using mlpackrkt::borrow_rows;
-using mlpackrkt::for_blocks;
 using mlpackrkt::require;
 using mlpackrkt::require_measurable;
 using mlpackrkt::thread_count;
@@ -112,40 +110,34 @@ class search_tree : public mlpackrkt_neighbors {
 
   void ranked(bool furthest, const double* x, size_t rows, size_t n_neighbors,
               double* distances, int64_t* indices) const override {
-    tree_.search([&] {
-      if (furthest)
-        ranked<furthest_first>(x, rows, n_neighbors, distances, indices);
-      else
-        ranked<mlpack::NearestNS>(x, rows, n_neighbors, distances, indices);
-    });
+    if (furthest)
+      ranked<furthest_first>(x, rows, n_neighbors, distances, indices);
+    else
+      ranked<mlpack::NearestNS>(x, rows, n_neighbors, distances, indices);
   }
 
   void count_within(const double* x, size_t rows, double radius,
                     int64_t* starts) const override {
-    tree_.search([&] {
-      starts[0] = 0;
-      each_within(x, rows, radius, [&](size_t row, const auto& found) {
-        starts[row + 1] = static_cast<int64_t>(found.size());
-      });
-      std::partial_sum(starts, starts + rows + 1, starts);
+    starts[0] = 0;
+    each_within(x, rows, radius, [&](size_t row, const auto& found) {
+      starts[row + 1] = static_cast<int64_t>(found.size());
     });
+    std::partial_sum(starts, starts + rows + 1, starts);
   }
 
   void within(const double* x, size_t rows, double radius,
               const int64_t* starts, double* distances,
               int64_t* indices) const override {
-    tree_.search([&] {
-      each_within(x, rows, radius, [&](size_t row, auto& found) {
-        require(
-            starts[row + 1] - starts[row] == static_cast<int64_t>(found.size()),
-            "X: changed during the search");
-        std::sort(found.begin(), found.end());
-        int64_t next = starts[row];
-        for (const auto& [distance, index] : found) {
-          distances[next] = distance;
-          indices[next++] = static_cast<int64_t>(index);
-        }
-      });
+    each_within(x, rows, radius, [&](size_t row, auto& found) {
+      require(
+          starts[row + 1] - starts[row] == static_cast<int64_t>(found.size()),
+          "X: changed during the search");
+      std::sort(found.begin(), found.end());
+      int64_t next = starts[row];
+      for (const auto& [distance, index] : found) {
+        distances[next] = distance;
+        indices[next++] = static_cast<int64_t>(index);
+      }
     });
   }
 
@@ -173,7 +165,7 @@ class search_tree : public mlpackrkt_neighbors {
                   Body&& body) const {
     const thread_count team(team_for(rows));
     if (!x) {
-      for_blocks(rows, size, [&](size_t first, size_t last) {
+      tree_.for_blocks(rows, size, [&](size_t first, size_t last) {
         body(block{points().cols(first, last - 1),
                    {rows_.begin() + first, rows_.begin() + last},
                    first});
@@ -183,7 +175,7 @@ class search_tree : public mlpackrkt_neighbors {
     const arma::mat& given = borrow_rows(x, rows, points().n_rows).points;
     arma::mat unit;
     const arma::mat& queries = measured<Metric>(given, cosine_, unit);
-    for_blocks(rows, size, [&](size_t first, size_t last) {
+    tree_.for_blocks(rows, size, [&](size_t first, size_t last) {
       std::vector<size_t> order(last - first);
       std::iota(order.begin(), order.end(), first);
       body(block{queries.cols(first, last - 1), std::move(order),

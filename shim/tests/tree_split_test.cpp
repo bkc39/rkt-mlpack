@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <pthread.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +12,7 @@
 #include "best_split.hpp"
 #include "column_draw.hpp"
 #include "mlpackrkt.h"
+#include "small_stack.hpp"
 
 namespace {
 
@@ -128,7 +128,7 @@ TEST(TreeSplit, ANodeGoesOnUntilAColumnVaries) {
   EXPECT_EQ(columns.size(), 5u);
 }
 
-void* chain(void* fitted) {
+int64_t chain() {
   const int64_t rows = 6000;
   std::vector<double> x(rows);
   std::vector<int64_t> y(rows);
@@ -144,19 +144,12 @@ void* chain(void* fitted) {
   const int status = mlpackrkt_tree_classifier_fit(
       &call, &options, x.data(), y.data(), nullptr, &grown, &nodes);
   mlpackrkt_trees_free(grown);
-  *static_cast<int64_t*>(fitted) = status == 0 ? nodes : -1;
-  return nullptr;
+  return status == 0 ? nodes : -1;
 }
 
 TEST(TreeSplit, AChainOfSixThousandLevelsGrowsFromASmallStack) {
-  pthread_attr_t attributes;
-  pthread_attr_init(&attributes);
-  pthread_attr_setstacksize(&attributes, 512 * 1024);
-  pthread_t thread;
   int64_t nodes = 0;
-  ASSERT_EQ(pthread_create(&thread, &attributes, chain, &nodes), 0);
-  pthread_join(thread, nullptr);
-  pthread_attr_destroy(&attributes);
+  small_stack::on_thread(small_stack::kSmallStack, [&] { nodes = chain(); });
   EXPECT_EQ(nodes, 2 * 6000 - 1);
 }
 

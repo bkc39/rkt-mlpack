@@ -1,7 +1,6 @@
 #include "boosted.hpp"
 
 #include <gtest/gtest.h>
-#include <pthread.h>
 
 #include <cstdint>
 #include <cstring>
@@ -18,6 +17,7 @@
 #include "column_draw.hpp"
 #include "flat_trees.hpp"
 #include "mlpackrkt.h"
+#include "small_stack.hpp"
 
 namespace {
 
@@ -296,21 +296,12 @@ TEST(Boosted, ADeepChainFitsPredictsAndFreesFromA512KibThread) {
     boosted_entries::boosted fitted;
     boosted_entries::predicted out;
   } result;
-  const auto run = [](void* argument) -> void* {
-    auto& r = *static_cast<outcome*>(argument);
-    r.fitted = boosted_entries::fit(boosted_entries::options(3000, 1, 2, 0),
-                                    line(3000), alternating(3000));
-    if (r.fitted.status == 0)
-      r.out = boosted_entries::predict(r.fitted, line(3000), 1);
-    return nullptr;
-  };
-  pthread_attr_t attributes;
-  pthread_t thread;
-  ASSERT_EQ(pthread_attr_init(&attributes), 0);
-  ASSERT_EQ(pthread_attr_setstacksize(&attributes, 512 * 1024), 0);
-  ASSERT_EQ(pthread_create(&thread, &attributes, run, &result), 0);
-  pthread_attr_destroy(&attributes);
-  pthread_join(thread, nullptr);
+  small_stack::on_thread(small_stack::kSmallStack, [&] {
+    result.fitted = boosted_entries::fit(
+        boosted_entries::options(3000, 1, 2, 0), line(3000), alternating(3000));
+    if (result.fitted.status == 0)
+      result.out = boosted_entries::predict(result.fitted, line(3000), 1);
+  });
   ASSERT_EQ(result.fitted.status, 0) << result.fitted.message;
   ASSERT_EQ(result.out.status, 0) << result.out.message;
   EXPECT_EQ(result.out.labels, alternating(3000));
