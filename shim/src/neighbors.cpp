@@ -143,11 +143,7 @@ class search_tree : public mlpackrkt_neighbors {
   }
 
   void write_rows(double* x, size_t rows, size_t cols) const override {
-    const arma::mat& held = points();
-    require(rows == held.n_cols && cols == held.n_rows,
-            "x: expected the shape of the fitted rows");
-    for (size_t n = 0; n < held.n_cols; ++n)
-      std::copy(held.colptr(n), held.colptr(n) + cols, x + rows_[n] * cols);
+    mlpackrkt::write_rows(points(), rows_, x, rows, cols);
   }
 
  private:

@@ -101,9 +101,17 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in "density-tree.rkt" density-tree-codec))
-  (define (kernel-density-problem _tree _n-samples-fit _n-features-in _bandwidth _kernel _rtol)
-    (raise-mlpack 'kernel-density-result "unimplemented"))
+           (only-in mlpack/core/private/native-model tree-shape-problem)
+           (only-in mlpack/core/private/scalars choice-problem)
+           (only-in "density-tree.rkt" density-tree-codec density-tree-cols density-tree-rows))
+  (define (kernel-density-problem tree n-samples-fit n-features-in bandwidth kernel rtol)
+    (cond
+      [(tree-shape-problem (density-tree-rows tree) (density-tree-cols tree) n-samples-fit n-features-in)]
+      [(not (< 0.0 bandwidth +inf.0))
+       (format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)]
+      [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]
+      [(not (<= 0.0 rtol 1.0)) (format "rtol: expected a real from 0 to 1, got ~a" rtol)]
+      [else #f]))
   (define-model-kind kernel-density-kind
                      kernel-density-result
                      #:problem kernel-density-problem
