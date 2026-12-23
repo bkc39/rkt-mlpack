@@ -4,8 +4,8 @@
 #include <cstring>
 #include <limits>
 #include <mlpack/core.hpp>
-#include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "mlpackrkt.h"
@@ -16,55 +16,24 @@ namespace {
 using neighbors_entries::fit;
 using neighbors_entries::matrix;
 using neighbors_entries::model;
+using neighbors_entries::normal;
 using neighbors_entries::outcome;
 using neighbors_entries::ranked;
+using neighbors_entries::rebuild;
+using neighbors_entries::rebuilt;
 using neighbors_entries::region;
+using neighbors_entries::rows_of;
 using neighbors_entries::within;
 
 constexpr int64_t kCols = 3;
 constexpr int64_t kMetrics[] = {MLPACKRKT_EUCLIDEAN, MLPACKRKT_MANHATTAN,
                                 MLPACKRKT_CHEBYSHEV, MLPACKRKT_COSINE};
 
-matrix normal(int64_t rows, int64_t cols, unsigned seed) {
-  std::mt19937_64 generator(seed);
-  std::normal_distribution<double> draw;
-  matrix x(rows * cols);
-  for (double& value : x)
-    value = draw(generator);
-  return x;
-}
-
 std::vector<uint64_t> bits(const matrix& x) {
   std::vector<uint64_t> out(x.size());
   if (!x.empty())
     std::memcpy(out.data(), x.data(), x.size() * sizeof(double));
   return out;
-}
-
-matrix rows_of(const model& fitted, int64_t rows, int64_t cols) {
-  mlpackrkt_call call = {1, {}};
-  matrix x(rows * cols, -1);
-  EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fitted.get(), rows, cols, x.data()),
-            0)
-      << call.message;
-  return x;
-}
-
-struct rebuilt {
-  int status = -1;
-  std::string message;
-  model fitted;
-};
-
-rebuilt rebuild(const matrix& x, int64_t cols, int64_t metric) {
-  mlpackrkt_call call = {1, {}};
-  mlpackrkt_neighbors* fitted = nullptr;
-  rebuilt result;
-  result.status = mlpackrkt_neighbors_rebuild(&call, x.data(), x.size() / cols,
-                                              cols, metric, &fitted);
-  result.message = call.message;
-  result.fitted = model(fitted);
-  return result;
 }
 
 void expect_same(const outcome& got, const outcome& want) {
@@ -83,12 +52,20 @@ TEST(Rebuild, RowsComeBackAsTheyWereGiven) {
        {MLPACKRKT_EUCLIDEAN, MLPACKRKT_MANHATTAN, MLPACKRKT_CHEBYSHEV})
     EXPECT_EQ(bits(rows_of(fit(x, kCols, metric), rows, kCols)), bits(x))
         << metric;
-  mlpackrkt_call call = {1, {}};
-  matrix out(rows * kCols);
-  EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fit(x, kCols).get(), rows - 1,
-                                     kCols, out.data()),
-            1);
-  EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
+}
+
+TEST(Rebuild, RowsAreRefusedForAnotherShape) {
+  const int64_t rows = 300;
+  const model fitted = fit(normal(rows, kCols, 1), kCols);
+  for (const auto& [asked_rows, asked_cols] :
+       {std::pair<int64_t, int64_t>{rows - 1, kCols}, {rows, kCols - 1}}) {
+    mlpackrkt_call call = {1, {}};
+    matrix out(rows * kCols);
+    EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fitted.get(), asked_rows,
+                                       asked_cols, out.data()),
+              1);
+    EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
+  }
 }
 
 TEST(Rebuild, CosineRowsAreUnitRowsAndAreNotDividedAgain) {

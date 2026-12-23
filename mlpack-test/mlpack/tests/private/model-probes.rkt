@@ -11,16 +11,20 @@
                   random-forest-classifier-result-tree
                   random-forest-regressor-result-tree))
 
-(provide line
+(provide ->data
+         found->lists
+         line
          (struct-out probe)
          probes
-         six3)
+         six3
+         three-rows)
 
 ;; observe gives a list of (name exact-or-close value): close for values computed
 ;; in floating point after loading, which another platform may round differently.
 (struct probe (name fit observe))
 
 (define line (list*->host-matrix '((0) (1) (2) (10) (11) (12))))
+(define three-rows (list*->host-matrix '((0) (1) (2))))
 (define six3 (list*->host-matrix '((1 2 0) (2 4 1) (3 5 0) (4 9 2) (5 9 1) (6 12 3))))
 (define line-query (list*->host-matrix '((0.5) (11.5) (6))))
 (define six3-query (list*->host-matrix '((1 3 1) (5 10 2) (0 0 0))))
@@ -37,6 +41,11 @@
     [(host-vector? v) (host-vector->list v)]
     [else v]))
 
+(define (found->lists found)
+  (if (vector? found)
+      (map host-vector->list (vector->list found))
+      (->data found)))
+
 (define ((stored . accessors) m)
   (for/list ([accessor (in-list accessors)])
     (list (object-name accessor) 'exact (->data (accessor m)))))
@@ -47,13 +56,9 @@
 (define (tree-entry tree)
   (list 'tree 'exact (flat-tree->hash tree)))
 
-(define (searched name search m X)
+(define (search-entry search m X)
   (define-values (distances indices) (search m X))
-  (define (->lists found)
-    (if (vector? found)
-        (map host-vector->list (vector->list found))
-        (->data found)))
-  (list name 'exact (list (->lists distances) (->lists indices))))
+  (list (object-name search) 'exact (list (found->lists distances) (found->lists indices))))
 
 (define (neighbors-probe m)
   (append ((stored nearest-neighbors-result-n-samples-fit nearest-neighbors-result-n-features-in) m)
@@ -61,7 +66,7 @@
                                              nearest-neighbors-kfurthest
                                              nearest-neighbors-radius-neighbors))]
                       [X (in-list (list powers-query #f))])
-            (searched (object-name search) search m X))))
+            (search-entry search m X))))
 
 (define ((neighbors-predictions mode predict) m)
   (for/list ([X (in-list (list powers-query #f))])

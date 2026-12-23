@@ -256,7 +256,6 @@ class search_tree : public mlpackrkt_neighbors {
   mlpackrkt::tree_on_stack<tree> tree_;
 };
 
-// Rebuilt rows are those a tree held, which for cosine distances are unit rows.
 template <class Metric, template <class, class, class> class Tree>
 std::unique_ptr<mlpackrkt_neighbors> make_tree(const arma::mat& points,
                                                bool cosine, bool rebuilt) {

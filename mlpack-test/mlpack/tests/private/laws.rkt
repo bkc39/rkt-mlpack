@@ -12,6 +12,7 @@
 
 (provide allocated
          check-all-refusals
+         check-cheap-refusals
          check-refusals
          check-threads-agree
          noise
@@ -87,3 +88,6 @@
 (define-syntax-parse-rule (check-refusals [message:expr call:expr] ...)
   (begin
     (refused message (lambda () call)) ...))
+
+(define-syntax-parse-rule (check-cheap-refusals [message:expr call:expr] ...)
+  (check < (allocated (lambda () (check-refusals [message call] ...))) (* 1024 1024)))

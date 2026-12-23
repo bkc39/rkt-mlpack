@@ -8,7 +8,7 @@
          (only-in racket/list range)
          rackunit
          (only-in "private/laws.rkt" allocated check-all-refusals check-refusals)
-         (only-in "private/model-bytes.rkt" mlpack-u16s reseal sealed)
+         (only-in "private/model-bytes.rkt" invalid mlpack-u16s reseal sealed)
          (only-in "private/model-probes.rkt" six3))
 
 (define (scaler-of rows)
@@ -28,9 +28,6 @@
 
 (define (newer v)
   (format "bytes->model: format version ~a is newer than this library's 1" v))
-
-(define (invalid detail)
-  (string-append "bytes->model: the model is not valid: " detail))
 
 (test-case "a scaler saves to the bytes the format describes"
   (check-equal? (scaler-bytes) (sealed scaler-items))

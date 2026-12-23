@@ -19,7 +19,8 @@
          (only-in racket/flonum fl/)
          (only-in racket/list last)
          rackunit
-         (only-in "private/laws.rkt" check-refusals))
+         (only-in "private/laws.rkt" check-refusals)
+         (only-in "private/model-bytes.rkt" invalid))
 
 (define who 'bytes->model)
 
@@ -165,9 +166,6 @@
                           '(1 . #t)
                           (bytes-append #"\1" zero7 #"\1"))))])
     (check-equal? (encode (car row) (cadr row)) (caddr row) (format "~e" (cadr row)))))
-
-(define (invalid detail)
-  (string-append "bytes->model: the model is not valid: " detail))
 
 (test-case "bytes that are not canonical are refused"
   (check-refusals

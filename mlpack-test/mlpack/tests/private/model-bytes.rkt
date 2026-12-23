@@ -4,12 +4,15 @@
 ;; sharing no code with the library's.
 
 (require (only-in mlpack/core mlpack-version)
-         (only-in racket/match match))
+         (only-in racket/match match)
+         (only-in racket/string string-join))
 
 (provide body-of
+         invalid
          mlpack-u16s
          reseal
-         sealed)
+         sealed
+         two-classes)
 
 (define magic #"\211rktmlpk")
 
@@ -57,3 +60,8 @@
 (define mlpack-u16s
   (match (regexp-match #px"^([0-9]+)\\.([0-9]+)\\.([0-9]+)$" mlpack-version)
     [(list _ major minor patch) `(u16 ,@(map string->number (list major minor patch)))]))
+
+(define two-classes '((u8 2) (u8 0) (count 2) (str "a") (str "b")))
+
+(define (invalid . where-and-detail)
+  (string-append "bytes->model: the model is not valid: " (string-join where-and-detail ": ")))

@@ -4,7 +4,6 @@
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,19 +18,11 @@ using neighbors_entries::fit;
 using neighbors_entries::matrix;
 using neighbors_entries::model;
 using neighbors_entries::nearest;
+using neighbors_entries::normal;
 using neighbors_entries::outcome;
 using neighbors_entries::ranked;
 using neighbors_entries::region;
 using neighbors_entries::within;
-
-matrix normal(int64_t rows, int64_t cols, unsigned seed) {
-  std::mt19937_64 generator(seed);
-  std::normal_distribution<double> draw;
-  matrix x(rows * cols);
-  for (double& value : x)
-    value = draw(generator);
-  return x;
-}
 
 std::string fit_refusal(const matrix& x, int64_t cols,
                         int64_t metric = MLPACKRKT_EUCLIDEAN) {
