@@ -83,6 +83,12 @@ TEST(Rebuild, RowsComeBackAsTheyWereGiven) {
        {MLPACKRKT_EUCLIDEAN, MLPACKRKT_MANHATTAN, MLPACKRKT_CHEBYSHEV})
     EXPECT_EQ(bits(rows_of(fit(x, kCols, metric), rows, kCols)), bits(x))
         << metric;
+  mlpackrkt_call call = {1, {}};
+  matrix out(rows * kCols);
+  EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fit(x, kCols).get(), rows - 1,
+                                     kCols, out.data()),
+            1);
+  EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
 }
 
 TEST(Rebuild, CosineRowsAreUnitRowsAndAreNotDividedAgain) {
