@@ -110,8 +110,7 @@ TEST(Rebuild, ARebuiltTreeAnswersEveryQueryWithTheSameBits) {
   for (const int64_t metric : kMetrics) {
     SCOPED_TRACE(metric);
     const model fitted = fit(x, kCols, metric);
-    const rebuilt again =
-        rebuild(rows_of(fitted, rows, kCols), kCols, metric);
+    const rebuilt again = rebuild(rows_of(fitted, rows, kCols), kCols, metric);
     ASSERT_EQ(again.status, 0) << again.message;
     const double radius = metric == MLPACKRKT_COSINE ? 0.05 : 0.6;
     for (const bool furthest : {false, true}) {
@@ -120,7 +119,8 @@ TEST(Rebuild, ARebuiltTreeAnswersEveryQueryWithTheSameBits) {
       expect_same(ranked(again.fitted, nullptr, rows, k, 2, furthest),
                   ranked(fitted, nullptr, rows, k, 2, furthest));
     }
-    for (const matrix* given : {&queries, static_cast<const matrix*>(nullptr)}) {
+    for (const matrix* given :
+         {&queries, static_cast<const matrix*>(nullptr)}) {
       const int64_t count = given ? 50 : rows;
       const region want = within(fitted, given, count, radius, 2);
       const region got = within(again.fitted, given, count, radius, 2);

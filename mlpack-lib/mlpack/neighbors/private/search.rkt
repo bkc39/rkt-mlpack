@@ -70,13 +70,10 @@
 (define (write-search-tree who tree out)
   (match-define (search-tree model rows cols metric) tree)
   (define x (blank-matrix rows cols))
-  (call-native who
-               (lambda (call)
-                 (mlpackrkt-neighbors-rows call
-                                           (native-model-pointer model)
-                                           rows
-                                           cols
-                                           (host-matrix-memory x))))
+  (call-native
+   who
+   (lambda (call)
+     (mlpackrkt-neighbors-rows call (native-model-pointer model) rows cols (host-matrix-memory x))))
   ((codec-write symbol-codec) who metric out)
   ((codec-write float64-matrix-codec) who x out))
 

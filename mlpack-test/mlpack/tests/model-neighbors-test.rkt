@@ -88,7 +88,8 @@
   (for* ([weights (in-list '(uniform distance))]
          [metric (in-list '(euclidean cosine))])
     (for ([y (in-list label-kinds)])
-      (define fitted (kneighbors-classifier-fit X y #:n-neighbors 5 #:weights weights #:metric metric))
+      (define fitted
+        (kneighbors-classifier-fit X y #:n-neighbors 5 #:weights weights #:metric metric))
       (define once (reloaded fitted))
       (check-equal? (classifier-answers once) (classifier-answers fitted))
       (check-equal? (classifier-answers (reloaded once)) (classifier-answers fitted)))
@@ -204,18 +205,20 @@
     (check-equal? (model->bytes (bytes->model b)) b)))
 
 (define (tree-problems kind items)
-  (for/list ([problem (in-list `(("metric: expected one of chebyshev, cosine, euclidean, manhattan, got 'minkowski"
-                                  ,(tree-items #:metric "minkowski"))
-                                 ("rows: expected at least 1 row and 1 column, got 0 by 1"
-                                  ,(tree-items #:rows 0 #:values '()))
-                                 ("rows: expected at least 1 row and 1 column, got 3 by 0"
-                                  ,(tree-items #:cols 0 #:values '()))
-                                 ("rows: expected finite values, got +nan.0 at row 1, column 0"
-                                  ,(tree-items #:values '(0.0 +nan.0 2.0)))
-                                 ("rows: expected finite values, got -inf.0 at row 2, column 0"
-                                  ,(tree-items #:values '(0.0 1.0 -inf.0)))
-                                 ("rows: the values are too large for their distances"
-                                  ,(tree-items #:values '(0.0 1e300 2.0)))))])
+  (for/list ([problem
+              (in-list
+               `(("metric: expected one of chebyshev, cosine, euclidean, manhattan, got 'minkowski"
+                  ,(tree-items #:metric "minkowski"))
+                 ("rows: expected at least 1 row and 1 column, got 0 by 1" ,(tree-items #:rows 0
+                                                                                        #:values '()))
+                 ("rows: expected at least 1 row and 1 column, got 3 by 0" ,(tree-items #:cols 0
+                                                                                        #:values '()))
+                 ("rows: expected finite values, got +nan.0 at row 1, column 0"
+                  ,(tree-items #:values '(0.0 +nan.0 2.0)))
+                 ("rows: expected finite values, got -inf.0 at row 2, column 0"
+                  ,(tree-items #:values '(0.0 1.0 -inf.0)))
+                 ("rows: the values are too large for their distances"
+                  ,(tree-items #:values '(0.0 1e300 2.0)))))])
     (match-define (list message tree) problem)
     (list (string-append kind message) (items tree))))
 
@@ -226,7 +229,8 @@
                   (lambda (tree) (classifier-items #:votes (averages-items #:tree tree))))
    `(("nearest-neighbors-result: n-samples-fit: expected the tree's 3 rows, got 4"
       ,(nearest-items #:n-samples-fit 4))
-     (,(format "nearest-neighbors-result: n-samples-fit: expected the tree's 3 rows, got ~a" int64-max)
+     (,(format "nearest-neighbors-result: n-samples-fit: expected the tree's 3 rows, got ~a"
+               int64-max)
       ,(nearest-items #:n-samples-fit int64-max))
      ("nearest-neighbors-result: n-features-in: expected the tree's 1 columns, got 2"
       ,(nearest-items #:n-features-in 2))
@@ -259,7 +263,8 @@
      ("kneighbors-classifier-result: votes: row 1 does not vote once for one class"
       ,(classifier-items #:votes (averages-items #:terms '(((0 . 1.0)) ((1 . 0.5)) ((1 . 1.0))))))
      ("kneighbors-classifier-result: votes: row 0 does not vote once for one class"
-      ,(classifier-items #:votes (averages-items #:terms '(((0 . 1.0) (1 . 1.0)) ((1 . 1.0)) ((1 . 1.0))))))
+      ,(classifier-items #:votes (averages-items #:terms '(((0 . 1.0) (1 . 1.0)) ((1 . 1.0))
+                                                                                 ((1 . 1.0))))))
      ("kneighbors-classifier-result: votes: row 2 does not vote once for one class"
       ,(classifier-items #:votes (averages-items #:terms '(((0 . 1.0)) ((1 . 1.0)) ()))))
      ("kneighbors-regressor-result: n-samples-fit: expected the tree's 3 rows, got 1"
@@ -267,19 +272,19 @@
      ("kneighbors-regressor-result: n-features-in: expected the tree's 1 columns, got 3"
       ,(regressor-items #:n-features-in 3))
      ("kneighbors-regressor-result: averages: expected 1 column for vector targets, got 2"
-      ,(regressor-items #:averages (averages-items #:terms '(((0 . 1.0) (1 . 1.0))
-                                                             ((0 . 2.0) (1 . 1.0))
-                                                             ((0 . 4.0) (1 . 1.0))))))
+      ,(regressor-items #:averages
+                        (averages-items #:terms '(((0 . 1.0) (1 . 1.0)) ((0 . 2.0) (1 . 1.0))
+                                                                        ((0 . 4.0) (1 . 1.0))))))
      ("kneighbors-regressor-result: averages: row 2 does not hold the 2 targets"
       ,(regressor-items #:vector? #f
-                        #:averages (averages-items #:terms '(((0 . 1.0) (1 . 1.0))
-                                                             ((0 . 2.0) (1 . 1.0))
-                                                             ((1 . 4.0) (0 . 1.0))))))
+                        #:averages
+                        (averages-items #:terms '(((0 . 1.0) (1 . 1.0)) ((0 . 2.0) (1 . 1.0))
+                                                                        ((1 . 4.0) (0 . 1.0))))))
      ("kneighbors-regressor-result: averages: row 1 does not hold the 2 targets"
       ,(regressor-items #:vector? #f
-                        #:averages (averages-items #:terms '(((0 . 1.0) (1 . 1.0))
-                                                             ((0 . 2.0))
-                                                             ((0 . 4.0) (1 . 1.0))))))
+                        #:averages
+                        (averages-items #:terms '(((0 . 1.0) (1 . 1.0)) ((0 . 2.0))
+                                                                        ((0 . 4.0) (1 . 1.0))))))
      ("kneighbors-regressor-result: averages: expected finite values, got +nan.0 at row 1, column 0"
       ,(regressor-items #:averages (averages-items #:terms '(((0 . 1.0)) ((0 . +nan.0)) ((0 . 4.0)))
                                                    #:width 1)))
@@ -298,64 +303,72 @@
 (test-case "a loaded n-neighbors of 2^63 - 1 loads, and a search without k refuses with under 1 MB allocated"
   (define m (bytes->model (sealed (nearest-items #:n-neighbors int64-max))))
   (define three (list*->host-matrix '((0) (1) (2))))
-  (check <
-         (allocated
-          (lambda ()
-            (check-refusals
-             [(format "nearest-neighbors-kneighbors: n-neighbors: expected at most 2, the other fitted rows, got ~a"
-                      int64-max)
-              (nearest-neighbors-kneighbors m)]
-             [(format "nearest-neighbors-kfurthest: n-neighbors: expected at most 3, the fitted rows, got ~a"
-                      int64-max)
-              (nearest-neighbors-kfurthest m three)])))
-         (* 1024 1024)))
+  (check
+   <
+   (allocated
+    (lambda ()
+      (check-refusals
+       [(format
+         "nearest-neighbors-kneighbors: n-neighbors: expected at most 2, the other fitted rows, got ~a"
+         int64-max)
+        (nearest-neighbors-kneighbors m)]
+       [(format
+         "nearest-neighbors-kfurthest: n-neighbors: expected at most 3, the fitted rows, got ~a"
+         int64-max)
+        (nearest-neighbors-kfurthest m three)])))
+   (* 1024 1024)))
 
 (define wide (expt 2 60))
 
 (test-case "a width of 2^60 with honest terms is refused on loading, under 1 MB allocated"
   (define cases
-    `((,(format "kneighbors-classifier-result: votes: expected 2 columns, one for each class, got ~a" wide)
+    `((,(format "kneighbors-classifier-result: votes: expected 2 columns, one for each class, got ~a"
+                wide)
        ,(classifier-items #:votes (averages-items #:width wide)))
-      (,(format "kneighbors-regressor-result: averages: expected 1 column for vector targets, got ~a" wide)
+      (,(format "kneighbors-regressor-result: averages: expected 1 column for vector targets, got ~a"
+                wide)
        ,(regressor-items #:averages (averages-items #:terms '(((0 . 1.0)) ((0 . 2.0)) ((0 . 4.0)))
                                                     #:width wide)))
       (,(format "kneighbors-regressor-result: averages: row 0 does not hold the ~a targets" wide)
        ,(regressor-items #:vector? #f
                          #:averages (averages-items #:terms '(((0 . 1.0)) ((0 . 2.0)) ((0 . 4.0)))
                                                     #:width wide)))))
-  (for ([case (in-list cases)])
-    (match-define (list message items) case)
+  (for ([entry (in-list cases)])
+    (match-define (list message items) entry)
     (define b (sealed items))
-    (check < (allocated (lambda () (check-refusals [(string-append invalid message) (bytes->model b)])))
+    (check <
+           (allocated (lambda () (check-refusals [(string-append invalid message) (bytes->model b)])))
            (* 1024 1024))))
 
 (test-case "counts no bytes stand behind end early, under 1 MB allocated"
   (define forged
-    (list (sealed (nearest-items #:tree (tree-items #:rows (expt 2 40) #:values '())))
-          (sealed `((str "kneighbors-classifier-result") ,mlpack-u16s
-                                                         ,@(tree-items)
-                                                         (count ,(expt 2 62))))
-          (sealed `((str "kneighbors-classifier-result") ,mlpack-u16s
-                                                         ,@(tree-items)
-                                                         (count 3)
-                                                         (count ,(expt 2 62))))))
+    (list
+     (sealed (nearest-items #:tree (tree-items #:rows (expt 2 40) #:values '())))
+     (sealed `((str "kneighbors-classifier-result") ,mlpack-u16s ,@(tree-items) (count ,(expt 2 62))))
+     (sealed `((str "kneighbors-classifier-result") ,mlpack-u16s
+                                                    ,@(tree-items)
+                                                    (count 3)
+                                                    (count ,(expt 2 62))))))
   (for ([b (in-list forged)])
-    (check < (allocated (lambda () (check-refusals [(string-append invalid "it ends early") (bytes->model b)])))
+    (check <
+           (allocated (lambda ()
+                        (check-refusals [(string-append invalid "it ends early") (bytes->model b)])))
            (* 1024 1024))))
 
 (test-case "a long metric costs at most 16 times the file's size to refuse"
   (define long (make-string 400000 #\m))
   (define b (sealed (nearest-items #:tree (tree-items #:metric long))))
-  (check < (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (bytes->model b)))))
+  (check <
+         (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (bytes->model b)))))
          (* 16 (bytes-length b))))
 
-(define (brute-cosine rows q k)
+(define (brute-cosine fitted q k)
   (define (unit v)
-    (define length (sqrt (apply + (map * v v))))
-    (map (lambda (x) (/ x length)) v))
+    (define norm (sqrt (apply + (map * v v))))
+    (map (lambda (x) (/ x norm)) v))
   (define u (unit q))
   (define scored
-    (for/list ([r (in-list rows)]
+    (for/list ([r (in-list fitted)]
                [i (in-naturals)])
       (cons (/ (apply + (map (lambda (a b) (* (- a b) (- a b))) u r)) 2) i)))
   (take (sort scored < #:key car) k))
@@ -367,7 +380,9 @@
                   (ranked->lists nearest-neighbors-kneighbors fitted Q k)))
   (define duplicates (list*->host-matrix (append (make-list 50 '(1 2)) (make-list 30 '(3 -1)))))
   (loaded-answers (nearest-neighbors-fit duplicates) (list*->host-matrix '((0 0) (3 -1) (2 2))) 40)
-  (loaded-answers (nearest-neighbors-fit (list*->host-matrix '((4 5)))) (list*->host-matrix '((0 0))) 1)
+  (loaded-answers (nearest-neighbors-fit (list*->host-matrix '((4 5))))
+                  (list*->host-matrix '((0 0)))
+                  1)
   (define chain
     (list*->host-matrix (for/list ([i (in-range 1000)])
                           (list (expt 2.0 (- i 1070))))))
@@ -378,12 +393,11 @@
     (nearest-neighbors-kneighbors small (list*->host-matrix '((0))) #:n-neighbors 5)])
   (define zero-row '((1.0 0.0) (0.0 0.0) (0.0 1.0) (0.6 0.8)))
   (define cosine
-    (bytes->model (sealed (nearest-items #:tree (tree-items #:metric "cosine"
-                                                             #:rows 4
-                                                             #:cols 2
-                                                             #:values (append* zero-row))
-                                         #:n-samples-fit 4
-                                         #:n-features-in 2))))
+    (bytes->model
+     (sealed (nearest-items
+              #:tree (tree-items #:metric "cosine" #:rows 4 #:cols 2 #:values (append* zero-row))
+              #:n-samples-fit 4
+              #:n-features-in 2))))
   (for ([q (in-list '((3.0 0.0) (0.0 -2.0) (1.0 2.0)))])
     (match-define (list distances indices)
       (ranked->lists nearest-neighbors-kneighbors cosine (list*->host-matrix (list q)) 4))
@@ -395,22 +409,21 @@
   (define (refusal kind value)
     (format "~a~a: rows: expected finite values, got ~a at row 0, column 0" invalid kind value))
   (check-all-refusals
-   (append* (for/list ([value (in-list '(+nan.0 +inf.0 -inf.0))])
-              (define tree (tree-items #:values (list value 1.0 2.0)))
-              (list (cons (refusal "nearest-neighbors-result: tree" value)
-                          (lambda () (bytes->model (sealed (nearest-items #:tree tree)))))
-                    (cons (refusal "kneighbors-classifier-result: votes: tree" value)
-                          (lambda ()
-                            (bytes->model (sealed (classifier-items
-                                                   #:votes (averages-items #:tree tree))))))
-                    (cons (refusal "kneighbors-regressor-result: averages: tree" value)
-                          (lambda ()
-                            (bytes->model
-                             (sealed (regressor-items
-                                      #:averages (averages-items
-                                                  #:tree tree
-                                                  #:terms '(((0 . 1.0)) ((0 . 2.0)) ((0 . 4.0)))
-                                                  #:width 1)))))))))))
+   (append*
+    (for/list ([value (in-list '(+nan.0 +inf.0 -inf.0))])
+      (define tree (tree-items #:values (list value 1.0 2.0)))
+      (list (cons (refusal "nearest-neighbors-result: tree" value)
+                  (lambda () (bytes->model (sealed (nearest-items #:tree tree)))))
+            (cons (refusal "kneighbors-classifier-result: votes: tree" value)
+                  (lambda ()
+                    (bytes->model (sealed (classifier-items #:votes (averages-items #:tree tree))))))
+            (cons (refusal "kneighbors-regressor-result: averages: tree" value)
+                  (lambda ()
+                    (bytes->model (sealed (regressor-items
+                                           #:averages (averages-items
+                                                       #:tree tree
+                                                       #:terms '(((0 . 1.0)) ((0 . 2.0)) ((0 . 4.0)))
+                                                       #:width 1)))))))))))
 
 (test-case "a loaded radius of 1e308 finds every row, and a radius of 0 only equal rows"
   (define far (bytes->model (sealed (nearest-items #:radius 1e308))))

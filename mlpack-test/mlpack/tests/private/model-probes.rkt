@@ -247,8 +247,7 @@
                       #:predictions (list adaboost-classifier-predict)
                       #:close-predictions (list adaboost-classifier-predict-proba)))
    (probe "nearest-neighbors-result"
-          (lambda ()
-            (nearest-neighbors-fit powers #:n-neighbors 2 #:radius 4.0 #:metric 'manhattan))
+          (lambda () (nearest-neighbors-fit powers #:n-neighbors 2 #:radius 4.0 #:metric 'manhattan))
           neighbors-probe)
    (probe "kneighbors-classifier-result"
           (lambda ()
