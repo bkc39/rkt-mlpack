@@ -10,6 +10,7 @@
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
+#include "tree_depth.hpp"
 
 namespace {
 
@@ -30,9 +31,10 @@ using nearest_rules =
 }  // namespace
 
 struct mlpackrkt_density {
-  explicit mlpackrkt_density(const arma::mat& points) : rows(points) {}
+  explicit mlpackrkt_density(const arma::mat& points)
+      : rows(points.n_cols, points) {}
 
-  tree rows;
+  mlpackrkt::tree_on_stack<tree> rows;
 };
 
 namespace {
@@ -137,7 +139,7 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
                           double bandwidth, double rtol, double log_weight,
                           double* densities) {
   return mlpackrkt::guarded(call, [&] {
-    const tree& points = fitted->rows;
+    const tree& points = *fitted->rows;
     const arma::mat& queries =
         borrow_rows(x, static_cast<size_t>(rows), points.Dataset().n_rows)
             .points;
@@ -163,6 +165,8 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
           throw std::invalid_argument("kernel: unknown code");
       }
     }();
-    estimate(points, queries, bandwidth, rtol, log_weight, densities);
+    fitted->rows.search([&] {
+      estimate(points, queries, bandwidth, rtol, log_weight, densities);
+    });
   });
 }

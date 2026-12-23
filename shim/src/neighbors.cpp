@@ -14,6 +14,7 @@
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
+#include "tree_depth.hpp"
 
 // Without `x`, the queries are the fitted rows, and none finds itself.
 struct mlpackrkt_neighbors {
@@ -107,38 +108,44 @@ template <class Metric, template <class, class, class> class Tree>
 class search_tree : public mlpackrkt_neighbors {
  public:
   search_tree(const arma::mat& points, bool cosine)
-      : cosine_(cosine), tree_(points, rows_) {}
+      : cosine_(cosine), tree_(points.n_cols, points, rows_) {}
 
   void ranked(bool furthest, const double* x, size_t rows, size_t n_neighbors,
               double* distances, int64_t* indices) const override {
-    if (furthest)
-      ranked<furthest_first>(x, rows, n_neighbors, distances, indices);
-    else
-      ranked<mlpack::NearestNS>(x, rows, n_neighbors, distances, indices);
+    tree_.search([&] {
+      if (furthest)
+        ranked<furthest_first>(x, rows, n_neighbors, distances, indices);
+      else
+        ranked<mlpack::NearestNS>(x, rows, n_neighbors, distances, indices);
+    });
   }
 
   void count_within(const double* x, size_t rows, double radius,
                     int64_t* starts) const override {
-    starts[0] = 0;
-    each_within(x, rows, radius, [&](size_t row, const auto& found) {
-      starts[row + 1] = static_cast<int64_t>(found.size());
+    tree_.search([&] {
+      starts[0] = 0;
+      each_within(x, rows, radius, [&](size_t row, const auto& found) {
+        starts[row + 1] = static_cast<int64_t>(found.size());
+      });
+      std::partial_sum(starts, starts + rows + 1, starts);
     });
-    std::partial_sum(starts, starts + rows + 1, starts);
   }
 
   void within(const double* x, size_t rows, double radius,
               const int64_t* starts, double* distances,
               int64_t* indices) const override {
-    each_within(x, rows, radius, [&](size_t row, auto& found) {
-      require(
-          starts[row + 1] - starts[row] == static_cast<int64_t>(found.size()),
-          "X: changed during the search");
-      std::sort(found.begin(), found.end());
-      int64_t next = starts[row];
-      for (const auto& [distance, index] : found) {
-        distances[next] = distance;
-        indices[next++] = static_cast<int64_t>(index);
-      }
+    tree_.search([&] {
+      each_within(x, rows, radius, [&](size_t row, auto& found) {
+        require(starts[row + 1] - starts[row] ==
+                    static_cast<int64_t>(found.size()),
+                "X: changed during the search");
+        std::sort(found.begin(), found.end());
+        int64_t next = starts[row];
+        for (const auto& [distance, index] : found) {
+          distances[next] = distance;
+          indices[next++] = static_cast<int64_t>(index);
+        }
+      });
     });
   }
 
@@ -147,7 +154,7 @@ class search_tree : public mlpackrkt_neighbors {
       Tree<Metric, mlpack::NeighborSearchStat<mlpack::NearestNS>, arma::mat>;
 
   const arma::mat& points() const {
-    return tree_.Dataset();
+    return tree_->Dataset();
   }
 
   // In few columns a query visits a few leaves, and in many, every row.
@@ -188,7 +195,7 @@ class search_tree : public mlpackrkt_neighbors {
   void search(Rules& rules, const block& queries) const {
     typename tree::template SingleTreeTraverser<Rules> traverser(rules);
     // The rules only read these trees. Others, they write to.
-    tree& shared = const_cast<tree&>(tree_);
+    tree& shared = const_cast<tree&>(*tree_);
     for (size_t query = 0; query < queries.rows.size(); ++query)
       traverser.Traverse(query, shared);
   }
@@ -245,7 +252,7 @@ class search_tree : public mlpackrkt_neighbors {
 
   const bool cosine_;
   std::vector<size_t> rows_;
-  tree tree_;
+  mlpackrkt::tree_on_stack<tree> tree_;
 };
 
 template <class Metric, template <class, class, class> class Tree>

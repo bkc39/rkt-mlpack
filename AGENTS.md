@@ -46,8 +46,9 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
   slower than one thread when the machine is busy.
 - Add in an order that depends only on the data, so that a seed repeats a result
   on any number of threads. mlpack's own OpenMP reductions do not.
-- Grow mlpack's trees inside `on_stack` (`shim/common/big_stack.hpp`): they
-  recurse once per level, and a tree can be as deep as its rows.
+- Grow mlpack's decision trees inside `on_stack` (`shim/common/big_stack.hpp`),
+  and keep its search trees in a `tree_on_stack` (`shim/common/tree_depth.hpp`):
+  both recurse once per level, and a tree can be as deep as its rows.
 - Never pass mlpack non-finite input: k-means aborts the process on a NaN.
   Check it with `require_finite`.
 
