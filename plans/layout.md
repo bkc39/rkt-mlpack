@@ -59,9 +59,9 @@ splits belong to the wrapper, in Racket.
 
 - **Data:** `host-matrix` and `host-vector`, row-major and named after raft's
   device arrays. Memory comes from `(malloc 'atomic-interior)`: collected,
-  never moved, and read by mlpack without a copy or transpose. Racket CS 9.3
-  moves a fresh block of 2 MiB or more at the next collection unless a small
-  one was made since the last, so a large array makes one (#87).
+  and read by mlpack without a copy or transpose. It must not move, and a
+  fresh block of 2 MiB or more can, so a large array also makes a small block,
+  which stops that (#87).
 - **Element types:** `double` for data and `int64` for labels. Eleven
   algorithms do not compile for `float`.
 - **Long calls:** a `#:blocking? #t` foreign call in a parallel thread

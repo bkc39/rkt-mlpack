@@ -47,9 +47,9 @@
 
 (define large-bytes (expt 2 20))
 
-;; mlpack reads and writes this memory while Racket runs, so it must stay where it is.
-;; Racket CS 9.3 moves a fresh 'atomic-interior block of 2 MiB or more at the next
-;; collection, unless a small one was made since the last (#87).
+;; mlpack reads this memory while Racket runs, so it must not move. A fresh
+;; 'atomic-interior block of 2 MiB or more can, at its first minor collection,
+;; unless a small one was made since the last (#87). Large is half of that.
 (define (elements-memory n)
   (define bytes (* 8 (max n 1)))
   (define memory (malloc bytes 'atomic-interior))
