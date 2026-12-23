@@ -72,14 +72,14 @@
   (check-within (- (settled-memory-use) base) 0 1000000))
 
 ;; The collector's count cannot see what mlpack holds.
-(define (check-resident-growth round)
+(define (check-resident-growth step)
   (when (resident-memory)
     (for ([_ (in-range 10)])
-      (round))
+      (step))
     (settled-memory-use)
     (define base (resident-memory))
     (for ([_ (in-range 100)])
-      (round))
+      (step))
     (settled-memory-use)
     (check < (- (resident-memory) base) (* 48 1024 1024))))
 

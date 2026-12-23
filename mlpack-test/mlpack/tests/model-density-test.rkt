@@ -133,7 +133,7 @@
 
 (define wide 100000)
 
-(test-case "scoring a loaded model of 100,000 columns allocates under 16 times its file's size, for each kernel"
+(test-case "loading and scoring a model of 100,000 columns each allocate under 16 times its file's size, for each kernel"
   (define query (list*->host-matrix (list (make-list wide 0.5))))
   (for ([kernel (in-list kernels)])
     (define b
@@ -142,6 +142,7 @@
                                  (n-samples-fit 1)
                                  (n-features-in ,wide)
                                  (kernel ,(symbol->string kernel))))))
+    (check < (allocated (lambda () (bytes->model b))) (* 16 (bytes-length b)))
     (define m (bytes->model b))
     (check < (allocated (lambda () (kernel-density-score-samples m query))) (* 16 (bytes-length b)))))
 
