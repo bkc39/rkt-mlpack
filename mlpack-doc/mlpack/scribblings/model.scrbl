@@ -23,8 +23,8 @@ A saved model holds no code. A file that is damaged or is not a saved model is r
 and so may be a file written by a later version of this library. Load only files you
 trust: a file made by hand can load as a model that predicts nonsense.
 
-Loading a nearest neighbours or kernel density model takes about as long as its fit
-did.
+Loading a model of @secref["neighbors"] or a kernel density model reads its rows and
+builds its tree again, which takes about twice as long as the fit did.
 
 @defproc[(save-model [model any/c] [path path-string?]) void?]{
 
