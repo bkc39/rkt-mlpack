@@ -2,29 +2,31 @@
 
 (require mlpack
          (only-in racket/list make-list)
-         (only-in racket/match match-define)
+         (only-in racket/match match-define match-lambda)
          rackunit
          (only-in "private/laws.rkt"
                   allocated
                   check-all-refusals
                   check-cheap-refusals
-                  check-collector-settles
                   check-refusals
-                  check-reloaded
                   check-resident-growth
                   check-threads-agree
-                  noise
-                  reloaded
-                  test-refused-by-length)
+                  noise)
          (only-in "private/model-bytes.rkt"
-                  bars
+                  int64-max
                   invalid
                   mlpack-u16s
-                  reseal
                   rows-item
                   rows-problems
+                  rows-settings
                   sealed
                   setting)
+         (only-in "private/model-laws.rkt"
+                  bars
+                  check-collector-settles
+                  check-reloaded
+                  reloaded
+                  test-refused-by-length)
          (only-in "private/model-probes.rkt" ->data three-rows))
 
 (define X (noise 300 3 #:seed 11))
@@ -38,7 +40,7 @@
         (kernel-density-result-n-samples-fit m)
         (kernel-density-result-n-features-in m)))
 
-(test-case "a loaded kernel density gives the fitted log densities, for each kernel, rtol and bandwidth, loaded once or twice"
+(test-case "a loaded kernel density scores as it did fitted"
   (for* ([kernel (in-list kernels)]
          [rtol (in-list '(0 0.05))]
          [bandwidth (in-list '(0.5 scott))])
@@ -52,28 +54,6 @@
       (model->bytes (kernel-density-fit X #:kernel kernel #:rtol 0.05 #:bandwidth 'silverman)))
     (check-equal? (model->bytes (bytes->model b)) b (symbol->string kernel))))
 
-(define big (model->bytes (kernel-density-fit (noise 20000 8 #:seed 13))))
-
-(test-case "the collector's count settles after 20 loads of 20,000 by 8 rows, and holds a loaded model's"
-  (check-collector-settles big (* 8 20000 8) kernel-density-result-n-samples-fit 20000))
-
-(test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
-  (define seven (bytes-copy big))
-  (bytes-copy! seven (- (bytes-length seven) 48) (integer->integer-bytes 7 8 #f #f))
-  (define refused (reseal seven))
-  (check-resident-growth
-   (lambda ()
-     (bytes->model big)
-     (check-refusals [(invalid "kernel-density-result"
-                               "n-samples-fit: expected the tree's 20000 rows, got 7")
-                      (bytes->model refused)]))))
-
-(test-case "threads agree on a loaded model"
-  (define m (reloaded (kernel-density-fit (noise 3000 4 #:seed 14) #:bandwidth 0.3 #:rtol 0.05)))
-  (define asked (noise 500 4 #:seed 15))
-  (check-threads-agree (lambda () (->data (kernel-density-score-samples m asked)))))
-
-;; An honest model of three rows of one column, but for the overrides.
 (define (forged [overrides '()])
   (define (given key default)
     (setting overrides key default))
@@ -85,15 +65,38 @@
                                   (str ,(given 'kernel "gaussian"))
                                   (f64 ,(given 'rtol 0.0))))
 
-(test-case "a kernel density made by hand is the one a fit makes: same bytes, same log densities"
+(define big-rows (noise 20000 8 #:seed 13))
+
+(define (big . overrides)
+  (sealed (forged (append overrides (rows-settings big-rows)))))
+
+(test-case "the collector's count settles after 20 loads of 20,000 by 8 rows, and holds a loaded model's"
+  (check-collector-settles (big) (* 8 20000 8) kernel-density-result-n-samples-fit 20000))
+
+(test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
+  (define honest (big))
+  (define refused (big '(n-samples-fit 7)))
+  (check-resident-growth #:bound (* 48 1024 1024)
+                         #:warm-up 10
+                         #:count 100
+                         (lambda ()
+                           (bytes->model honest)
+                           (check-refusals [(invalid "kernel-density-result"
+                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
+                                            (bytes->model refused)]))))
+
+(test-case "threads agree on a loaded model"
+  (define m (reloaded (kernel-density-fit (noise 3000 4 #:seed 14) #:bandwidth 0.3 #:rtol 0.05)))
+  (define asked (noise 500 4 #:seed 15))
+  (check-threads-agree (lambda () (->data (kernel-density-score-samples m asked)))))
+
+(test-case "a kernel density made by hand is the one a fit makes"
   (define fitted (kernel-density-fit three-rows))
   (define b (sealed (forged)))
   (define asked (list*->host-matrix '((0.5) (2.0) (-3.0))))
   (check-equal? (model->bytes fitted) b)
   (check-equal? (->data (kernel-density-score-samples (bytes->model b) asked))
                 (->data (kernel-density-score-samples fitted asked))))
-
-(define int64-max (sub1 (expt 2 63)))
 
 (define kernel-message "kernel: expected one of epanechnikov, exponential, gaussian, linear, tophat")
 
@@ -109,15 +112,16 @@
     (((kernel "\e[31mred")) ,(string-append kernel-message ", got a symbol of 8 characters"))
     ,@(for/list ([rtol (in-list '(-0.5 1.5 +nan.0 -inf.0))])
         `(((rtol ,rtol)) ,(format "rtol: expected a real from 0 to 1, got ~a" rtol)))
-    ,@(for/list ([problem (in-list rows-problems)])
-        (match-define (list overrides message) problem)
-        (list overrides (string-append "tree: " message)))))
+    ,@(map (match-lambda
+             [(list overrides message) (list overrides (string-append "tree: " message))])
+           rows-problems)))
 
 (test-case "each forged problem of a kernel density is refused with its message"
-  (check-all-refusals (for/list ([problem (in-list forged-problems)])
-                        (match-define (list overrides message) problem)
-                        (cons (invalid "kernel-density-result" message)
-                              (lambda () (bytes->model (sealed (forged overrides))))))))
+  (check-all-refusals (map (match-lambda
+                             [(list overrides message)
+                              (cons (invalid "kernel-density-result" message)
+                                    (lambda () (bytes->model (sealed (forged overrides)))))])
+                           forged-problems)))
 
 (test-case "an rtol of 1 or -0.0 and a subnormal bandwidth, which a fit keeps, load and save back"
   (for ([overrides (in-list '(((rtol 1.0)) ((rtol -0.0)) ((bandwidth 5e-324))))])
@@ -135,7 +139,7 @@
 
 (define wide 100000)
 
-(test-case "loading and scoring a model of 100,000 columns each allocate under 16 times its file's size, for each kernel"
+(test-case "loading and scoring a model of 100,000 columns each allocate under 16 times its file's size"
   (define query (list*->host-matrix (list (make-list wide 0.5))))
   (for ([kernel (in-list kernels)])
     (define b
@@ -144,21 +148,24 @@
                                  (n-samples-fit 1)
                                  (n-features-in ,wide)
                                  (kernel ,(symbol->string kernel))))))
-    (check < (allocated (lambda () (bytes->model b))) (* 16 (bytes-length b)))
+    (check < (allocated (lambda () (bytes->model b))) (* 16 (bytes-length b)) (symbol->string kernel))
     (define m (bytes->model b))
-    (check < (allocated (lambda () (kernel-density-score-samples m query))) (* 16 (bytes-length b)))))
+    (check <
+           (allocated (lambda () (kernel-density-score-samples m query)))
+           (* 16 (bytes-length b))
+           (symbol->string kernel))))
 
 (test-case "hostile rows a fit accepts load and give the fitted log densities"
-  (define duplicates (list*->host-matrix (append (make-list 50 '(1 2)) (make-list 30 '(3 -1)))))
   (define chain
-    (list*->host-matrix (for/list ([i (in-range 1000)])
-                          (list (expt 2.0 (- i 1070))))))
-  (for ([entry (in-list (list (list duplicates '((0 0) (3 -1) (2 2)))
-                              (list (list*->host-matrix '((4 5))) '((0 0) (4 5)))
-                              (list chain '((0.0) (1e-300) (1.0)))))])
+    (for/list ([i (in-range 1000)])
+      (list (expt 2.0 (- i 1070)))))
+  (for ([entry (in-list `(((,@(make-list 50 '(1 2)) ,@(make-list 30 '(3 -1))) ((0 0) (3 -1) (2 2)))
+                          (((4 5)) ((0 0) (4 5)))
+                          (,chain ((0.0) (1e-300) (1.0)))))])
     (match-define (list rows asked) entry)
+    (define X (list*->host-matrix rows))
     (define Q (list*->host-matrix asked))
     (for ([kernel (in-list kernels)])
       (check-reloaded (lambda (m) (->data (kernel-density-score-samples m Q)))
-                      (kernel-density-fit rows #:kernel kernel #:bandwidth 0.5)
+                      (kernel-density-fit X #:kernel kernel #:bandwidth 0.5)
                       (symbol->string kernel)))))

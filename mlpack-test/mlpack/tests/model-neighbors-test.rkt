@@ -8,24 +8,26 @@
          (only-in "private/laws.rkt"
                   check-all-refusals
                   check-cheap-refusals
-                  check-collector-settles
                   check-refusals
-                  check-reloaded
                   check-resident-growth
                   check-threads-agree
-                  noise
-                  reloaded
-                  test-refused-by-length)
+                  noise)
          (only-in "private/model-bytes.rkt"
-                  bars
+                  int64-max
                   invalid
                   mlpack-u16s
-                  reseal
                   rows-item
                   rows-problems
+                  rows-settings
                   sealed
                   setting
                   two-classes)
+         (only-in "private/model-laws.rkt"
+                  bars
+                  check-collector-settles
+                  check-reloaded
+                  reloaded
+                  test-refused-by-length)
          (only-in "private/model-probes.rkt" ->data found->lists three-rows)
          (only-in "private/twin.rkt" check-close))
 
@@ -119,21 +121,75 @@
       (define b (model->bytes fitted))
       (check-equal? (model->bytes (bytes->model b)) b (symbol->string metric)))))
 
-(define big (model->bytes (nearest-neighbors-fit (noise 20000 8 #:seed 8))))
+(define kinds
+  '((nearest "nearest-neighbors-result" "tree")
+    (classifier "kneighbors-classifier-result" "votes: tree")
+    (regressor "kneighbors-regressor-result" "averages: tree")))
+
+(define (kind-name kind)
+  (match (assq kind kinds)
+    [(list _ name _) name]))
+
+(define (tree-items overrides)
+  `((str ,(setting overrides 'metric "euclidean")) ,(rows-item overrides)))
+
+(define (terms-items terms)
+  (cons `(count ,(length terms))
+        (append-map (lambda (row)
+                      (cons `(count ,(length row))
+                            (append-map (match-lambda
+                                          [(cons column value) `((count ,column) (f64 ,value))])
+                                        row)))
+                    terms)))
+
+(define classifier-terms '(((0 . 1.0)) ((1 . 1.0)) ((1 . 1.0))))
+(define regressor-terms '(((0 . 1.0)) ((0 . 2.0)) ((0 . 4.0))))
+
+(define (forged kind [overrides '()])
+  (define (given key default)
+    (setting overrides key default))
+  (define regressor? (eq? kind 'regressor))
+  (define averages
+    `(,@(tree-items overrides)
+      ,@(terms-items (given 'terms (if regressor? regressor-terms classifier-terms)))
+      (count ,(given 'width (if regressor? 1 2)))
+      (count ,(given 'n-neighbors 1))
+      (str ,(given 'weights "uniform"))))
+  (define shape `((count ,(given 'n-samples-fit 3)) (count ,(given 'n-features-in 1))))
+  (define fields
+    (match kind
+      ['nearest
+       `(,@(tree-items overrides) ,@shape (count ,(given 'n-neighbors 1)) (f64 ,(given 'radius 1.0)))]
+      ['classifier `(,@averages ,@two-classes ,@shape)]
+      ['regressor `(,@averages (u8 ,(if (given 'vector? #t) 1 0)) ,@shape)]))
+  `((str ,(kind-name kind)) ,mlpack-u16s ,@fields))
+
+(define (check-forged-refusals cases)
+  (check-all-refusals (map (match-lambda
+                             [(list kind overrides message)
+                              (cons (invalid (kind-name kind) message)
+                                    (lambda () (bytes->model (sealed (forged kind overrides)))))])
+                           cases)))
+
+(define big-rows (noise 20000 8 #:seed 8))
+
+(define (big . overrides)
+  (sealed (forged 'nearest `(,@overrides ,@(rows-settings big-rows) (n-neighbors 5)))))
 
 (test-case "the collector's count settles after 20 loads of 20,000 by 8 rows, and holds a loaded model's"
-  (check-collector-settles big (* 8 20000 8) nearest-neighbors-result-n-samples-fit 20000))
+  (check-collector-settles (big) (* 8 20000 8) nearest-neighbors-result-n-samples-fit 20000))
 
 (test-case "on Linux, resident memory grows under 48 MB over 100 loads of 20,000 by 8 rows and 100 refused"
-  (define seven (bytes-copy big))
-  (bytes-copy! seven (- (bytes-length seven) 32) (integer->integer-bytes 7 8 #f #f))
-  (define refused (reseal seven))
-  (check-resident-growth
-   (lambda ()
-     (bytes->model big)
-     (check-refusals [(invalid "nearest-neighbors-result"
-                               "n-samples-fit: expected the tree's 20000 rows, got 7")
-                      (bytes->model refused)]))))
+  (define honest (big))
+  (define refused (big '(n-samples-fit 7)))
+  (check-resident-growth #:bound (* 48 1024 1024)
+                         #:warm-up 10
+                         #:count 100
+                         (lambda ()
+                           (bytes->model honest)
+                           (check-refusals [(invalid "nearest-neighbors-result"
+                                                     "n-samples-fit: expected the tree's 20000 rows, got 7")
+                                            (bytes->model refused)]))))
 
 (test-case "a model of 300,000 rows, over 2 MiB, saves and loads with every 997th row at its own index"
   (define n 300000)
@@ -166,56 +222,6 @@
                                (host-matrix->list* (kneighbors-classifier-predict-proba classifier
                                                                                         asked))))))
 
-(define kinds
-  '((nearest "nearest-neighbors-result" "tree")
-    (classifier "kneighbors-classifier-result" "votes: tree")
-    (regressor "kneighbors-regressor-result" "averages: tree")))
-
-(define (kind-name kind)
-  (match (assq kind kinds)
-    [(list _ name _) name]))
-
-(define (tree-items overrides)
-  `((str ,(setting overrides 'metric "euclidean")) ,(rows-item overrides)))
-
-(define (terms-items terms)
-  (cons `(count ,(length terms))
-        (append-map (lambda (row)
-                      (cons `(count ,(length row))
-                            (append-map (match-lambda
-                                          [(cons column value) `((count ,column) (f64 ,value))])
-                                        row)))
-                    terms)))
-
-(define classifier-terms '(((0 . 1.0)) ((1 . 1.0)) ((1 . 1.0))))
-(define regressor-terms '(((0 . 1.0)) ((0 . 2.0)) ((0 . 4.0))))
-
-;; An honest model of three rows of one column, but for the overrides.
-(define (forged kind [overrides '()])
-  (define (given key default)
-    (setting overrides key default))
-  (define regressor? (eq? kind 'regressor))
-  (define averages
-    `(,@(tree-items overrides)
-      ,@(terms-items (given 'terms (if regressor? regressor-terms classifier-terms)))
-      (count ,(given 'width (if regressor? 1 2)))
-      (count ,(given 'n-neighbors 1))
-      (str ,(given 'weights "uniform"))))
-  (define shape `((count ,(given 'n-samples-fit 3)) (count ,(given 'n-features-in 1))))
-  (define fields
-    (match kind
-      ['nearest
-       `(,@(tree-items overrides) ,@shape (count ,(given 'n-neighbors 1)) (f64 ,(given 'radius 1.0)))]
-      ['classifier `(,@averages ,@two-classes ,@shape)]
-      ['regressor `(,@averages (u8 ,(if (given 'vector? #t) 1 0)) ,@shape)]))
-  `((str ,(kind-name kind)) ,mlpack-u16s ,@fields))
-
-(define (check-forged-refusals cases)
-  (check-all-refusals (for/list ([entry (in-list cases)])
-                        (match-define (list kind overrides message) entry)
-                        (cons (invalid (kind-name kind) message)
-                              (lambda () (bytes->model (sealed (forged kind overrides))))))))
-
 (test-case "neighbours models made by hand load, answer and save back to their bytes"
   (define nearest (sealed (forged 'nearest)))
   (define-values (distances indices) (nearest-neighbors-kneighbors (bytes->model nearest) three-rows))
@@ -233,8 +239,6 @@
   (cons '(((metric "minkowski"))
           "metric: expected one of chebyshev, cosine, euclidean, manhattan, got 'minkowski")
         rows-problems))
-
-(define int64-max (sub1 (expt 2 63)))
 
 (define (two-targets . third)
   `(((0 . 1.0) (1 . 1.0)) ((0 . 2.0) (1 . 1.0)) ,third))
@@ -280,12 +284,15 @@
                "averages: expected finite values, got -inf.0 at row 2, column 1")))
 
 (test-case "each forged problem of a neighbours model is refused with its message"
-  (check-forged-refusals (append (for*/list ([kind (in-list kinds)]
-                                             [problem (in-list tree-problems)])
-                                   (match-define (list tag _ where) kind)
-                                   (match-define (list overrides message) problem)
-                                   (list tag overrides (format "~a: ~a" where message)))
-                                 forged-problems)))
+  (check-forged-refusals
+   (append (append-map (match-lambda
+                         [(list tag _ where)
+                          (map (match-lambda
+                                 [(list overrides message)
+                                  (list tag overrides (format "~a: ~a" where message))])
+                               tree-problems)])
+                       kinds)
+           forged-problems)))
 
 (test-case "a loaded n-neighbors of 2^63 - 1 loads, and a search without k refuses with under 1 MB allocated"
   (define m (bytes->model (sealed (forged 'nearest `((n-neighbors ,int64-max))))))
