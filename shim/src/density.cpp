@@ -34,6 +34,7 @@ struct mlpackrkt_density {
   explicit mlpackrkt_density(const arma::mat& points)
       : rows(points.n_cols, points, order) {}
 
+  // Declared before `rows`, whose constructor fills it.
   std::vector<size_t> order;
   mlpackrkt::tree_on_stack<tree> rows;
 };
@@ -118,8 +119,8 @@ void log_densities(const mlpackrkt::tree_on_stack<tree>& rows,
   });
 }
 
-int fit(mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
-        mlpackrkt_density** fitted, const char* name) {
+int fit_named(mlpackrkt_call* call, const double* x, int64_t rows,
+              int64_t cols, mlpackrkt_density** fitted, const char* name) {
   return mlpackrkt::guarded(call, [&] {
     const arma::mat& points =
         borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
@@ -133,7 +134,7 @@ int fit(mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
 
 int mlpackrkt_density_fit(mlpackrkt_call* call, const double* x, int64_t rows,
                           int64_t cols, mlpackrkt_density** fitted) {
-  return fit(call, x, rows, cols, fitted, "X");
+  return fit_named(call, x, rows, cols, fitted, "X");
 }
 
 void mlpackrkt_density_free(mlpackrkt_density* fitted) {
@@ -179,13 +180,14 @@ int mlpackrkt_density_rows(mlpackrkt_call* call,
                            const mlpackrkt_density* fitted, int64_t rows,
                            int64_t cols, double* x) {
   return mlpackrkt::guarded(call, [&] {
-    mlpackrkt::write_rows(fitted->rows->Dataset(), fitted->order, x,
-                          static_cast<size_t>(rows), static_cast<size_t>(cols));
+    mlpackrkt::copy_in_given_order(fitted->rows->Dataset(), fitted->order, x,
+                                   static_cast<size_t>(rows),
+                                   static_cast<size_t>(cols));
   });
 }
 
 int mlpackrkt_density_rebuild(mlpackrkt_call* call, const double* x,
                               int64_t rows, int64_t cols,
                               mlpackrkt_density** fitted) {
-  return fit(call, x, rows, cols, fitted, "rows");
+  return fit_named(call, x, rows, cols, fitted, "rows");
 }

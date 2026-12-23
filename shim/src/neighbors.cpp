@@ -143,7 +143,7 @@ class search_tree : public mlpackrkt_neighbors {
   }
 
   void write_rows(double* x, size_t rows, size_t cols) const override {
-    mlpackrkt::write_rows(points(), rows_, x, rows, cols);
+    mlpackrkt::copy_in_given_order(points(), rows_, x, rows, cols);
   }
 
  private:

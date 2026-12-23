@@ -55,29 +55,19 @@ TEST(Rebuild, RowsComeBackAsTheyWereGiven) {
        {MLPACKRKT_EUCLIDEAN, MLPACKRKT_MANHATTAN, MLPACKRKT_CHEBYSHEV})
     EXPECT_EQ(bits(rows_of(fit(x, kCols, metric), rows, kCols)), bits(x))
         << metric;
-  EXPECT_EQ(bits(density::rows_of(density::fit(x, kCols), rows, kCols)),
-            bits(x));
 }
 
 TEST(Rebuild, RowsAreRefusedForAnotherShape) {
   const int64_t rows = 300;
-  const matrix x = normal(rows, kCols, 1);
-  const model fitted = fit(x, kCols);
-  const density::model estimated = density::fit(x, kCols);
+  const model fitted = fit(normal(rows, kCols, 1), kCols);
   for (const auto& [asked_rows, asked_cols] :
        {std::pair<int64_t, int64_t>{rows - 1, kCols}, {rows, kCols - 1}}) {
     mlpackrkt_call call = {1, {}};
-    mlpackrkt_call density_call = {1, {}};
     matrix out(rows * kCols);
     EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fitted.get(), asked_rows,
                                        asked_cols, out.data()),
               1);
-    EXPECT_EQ(mlpackrkt_density_rows(&density_call, estimated.get(), asked_rows,
-                                     asked_cols, out.data()),
-              1);
     EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
-    EXPECT_STREQ(density_call.message,
-                 "x: expected the shape of the fitted rows");
   }
 }
 
@@ -160,13 +150,52 @@ TEST(Rebuild, RowsItCannotMeasureAreRefusedByName) {
     EXPECT_EQ(got.status, 1);
     EXPECT_EQ(got.message, r.message);
     EXPECT_EQ(got.fitted, nullptr);
-    if (r.metric == 7)
-      continue;
-    // Squared distances refuse whatever any metric refuses, by its message.
-    const density::rebuilt estimated = density::rebuild(r.x, kCols);
-    EXPECT_EQ(estimated.status, 1);
-    EXPECT_EQ(estimated.message, r.message);
-    EXPECT_EQ(estimated.fitted, nullptr);
+  }
+}
+
+TEST(Rebuild, DensityRowsComeBackAsTheyWereGiven) {
+  const int64_t rows = 300;
+  matrix x = normal(rows, kCols, 1);
+  for (int64_t col = 0; col < kCols; ++col)
+    x[7 * kCols + col] = x[3 * kCols + col];
+  EXPECT_EQ(bits(density::rows_of(density::fit(x, kCols), rows, kCols)),
+            bits(x));
+}
+
+TEST(Rebuild, DensityRowsAreRefusedForAnotherShape) {
+  const int64_t rows = 300;
+  const density::model fitted = density::fit(normal(rows, kCols, 1), kCols);
+  for (const auto& [asked_rows, asked_cols] :
+       {std::pair<int64_t, int64_t>{rows - 1, kCols}, {rows, kCols - 1}}) {
+    mlpackrkt_call call = {1, {}};
+    matrix out(rows * kCols);
+    EXPECT_EQ(mlpackrkt_density_rows(&call, fitted.get(), asked_rows,
+                                     asked_cols, out.data()),
+              1);
+    EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
+  }
+}
+
+TEST(Rebuild, DensityRowsItCannotMeasureAreRefusedByName) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  const std::vector<std::pair<matrix, std::string>> refusals = {
+      {{0, 0, 0, nan, 1, 2},
+       "rows: expected finite values, got +nan.0 at row 1, column 0"},
+      {{0, inf, 0, 1, 1, 2},
+       "rows: expected finite values, got +inf.0 at row 0, column 1"},
+      {{0, 0, 0, 1, 1, -inf},
+       "rows: expected finite values, got -inf.0 at row 1, column 2"},
+      {{0, 0, 0, 1e300, 1, 2},
+       "rows: the values are too large for their distances"},
+      {{0, 0, 0, 1e308, 1, 2},
+       "rows: the values are too large for their distances"},
+  };
+  for (const auto& [x, message] : refusals) {
+    const density::rebuilt got = density::rebuild(x, kCols);
+    EXPECT_EQ(got.status, 1);
+    EXPECT_EQ(got.message, message);
+    EXPECT_EQ(got.fitted, nullptr);
   }
 }
 

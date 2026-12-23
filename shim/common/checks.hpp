@@ -74,9 +74,9 @@ inline void require_measurable(const arma::mat& points, bool squared,
           std::string(name) + ": the values are too large for their distances");
 }
 
-// Writes column n of `held` to row order[n] of `x`, rows x cols.
-inline void write_rows(const arma::mat& held, const std::vector<size_t>& order,
-                       double* x, size_t rows, size_t cols) {
+inline void copy_in_given_order(const arma::mat& held,
+                                const std::vector<size_t>& order, double* x,
+                                size_t rows, size_t cols) {
   require(rows == held.n_cols && cols == held.n_rows,
           "x: expected the shape of the fitted rows");
   for (size_t n = 0; n < held.n_cols; ++n)
