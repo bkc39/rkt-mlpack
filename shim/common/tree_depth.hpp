@@ -40,7 +40,8 @@ class tree_on_stack {
   template <class... Arguments>
   explicit tree_on_stack(size_t rows, Arguments&&... arguments) {
     on_stack(stack_for(0, 1, rows), [&] {
-      auto built = std::make_unique<Tree>(std::forward<Arguments>(arguments)...);
+      auto built =
+          std::make_unique<Tree>(std::forward<Arguments>(arguments)...);
       const size_t depth = tree_depth(*built);
       stack_ = depth > kShallowDepth ? stack_for(0, 1, depth) : 0;
       tree_ = std::move(built);

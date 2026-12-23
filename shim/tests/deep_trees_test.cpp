@@ -20,8 +20,8 @@ using indices = std::vector<int64_t>;
 
 // What macOS gives a secondary thread.
 constexpr size_t kSmallStack = 512 * 1024;
-// A level of a search takes four times as much stack under ASan.
-#ifdef __SANITIZE_ADDRESS__
+// Under the sanitizers a level of a search takes up to 2 KiB.
+#ifdef MLPACKRKT_SANITIZED
 constexpr size_t kShallowStack = 4 * kSmallStack;
 #else
 constexpr size_t kShallowStack = kSmallStack;
@@ -83,8 +83,8 @@ struct chain {
     return x;
   }
 
-  // The radius of the region queries, of which the rows are their own
-  // directions for cosine distances: half the square of 2^-30.
+  // The radius of the region queries. The cosine chain's rows are their own
+  // directions, so a cosine distance of 2^-61 is a Euclidean one of 2^-30.
   double radius() const {
     return metric == MLPACKRKT_COSINE ? std::ldexp(1.0, -61) : 0.75;
   }
@@ -107,8 +107,8 @@ struct chain {
   bool within(const double* a, const double* b) const {
     const double limit =
         metric == MLPACKRKT_COSINE ? std::ldexp(1.0, -60) : radius();
-    return apart(a, b) <= (metric == MLPACKRKT_EUCLIDEAN ? limit * limit
-                                                         : limit);
+    return apart(a, b) <=
+           (metric == MLPACKRKT_EUCLIDEAN ? limit * limit : limit);
   }
 
   bool exact() const {
@@ -155,10 +155,9 @@ void answer(const chain& c, const mlpackrkt_neighbors* fitted, answers& got,
   if (done) {
     got.within_distances.assign(got.starts.back(), -1);
     got.found.assign(got.starts.back(), -1);
-    if (mlpackrkt_neighbors_within(&call, fitted, got.queries.data(), q,
-                                   c.radius(), got.starts.data(),
-                                   got.within_distances.data(),
-                                   got.found.data()) == 0)
+    if (mlpackrkt_neighbors_within(
+            &call, fitted, got.queries.data(), q, c.radius(), got.starts.data(),
+            got.within_distances.data(), got.found.data()) == 0)
       return;
   }
   got.message = call.message;
@@ -256,9 +255,8 @@ size_t depth_of(const chain& c) {
   const matrix x = c.rows();
   const arma::mat points(x.data(), c.cols(), x.size() / c.cols());
   size_t depth = 0;
-  mlpackrkt::on_stack(mlpackrkt::stack_for(0, 1, points.n_cols), [&] {
-    depth = mlpackrkt::tree_depth(Tree(points));
-  });
+  mlpackrkt::on_stack(mlpackrkt::stack_for(0, 1, points.n_cols),
+                      [&] { depth = mlpackrkt::tree_depth(Tree(points)); });
   return depth;
 }
 
@@ -281,8 +279,8 @@ chain at_the_shallow_limit(const chain& deep) {
   return c;
 }
 
-// Ten columns of Manhattan distances are 10,400 levels, which mlpack frees by
-// recursion. A ball tree's bounds miss rows within a radius of less than 2^-53
+// Ten columns of Manhattan distances make 10,400 levels, too many to free on
+// 512 KiB. A ball tree's bounds miss rows within a radius of less than 2^-53
 // of their values, so the Chebyshev chain stops at 2^40. The rows of the cosine
 // chain are their own directions.
 const std::vector<chain> kDeep = {{MLPACKRKT_MANHATTAN, 10, -1070, 20860},

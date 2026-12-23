@@ -80,6 +80,9 @@ if(BUILD_TESTING)
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   # The tests add up distances as common/ordered_distance.hpp does.
   target_compile_options(mlpackrkt_tests PRIVATE -ffp-contract=off)
+  if(MLPACKRKT_SANITIZE)
+    target_compile_definitions(mlpackrkt_tests PRIVATE MLPACKRKT_SANITIZED)
+  endif()
   add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)
   # OpenBLAS uses no more threads than this, and Nix's builder sets it to 1.
   set_tests_properties(mlpackrkt_tests

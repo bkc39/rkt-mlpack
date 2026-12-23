@@ -136,9 +136,9 @@ class search_tree : public mlpackrkt_neighbors {
               int64_t* indices) const override {
     tree_.search([&] {
       each_within(x, rows, radius, [&](size_t row, auto& found) {
-        require(starts[row + 1] - starts[row] ==
-                    static_cast<int64_t>(found.size()),
-                "X: changed during the search");
+        require(
+            starts[row + 1] - starts[row] == static_cast<int64_t>(found.size()),
+            "X: changed during the search");
         std::sort(found.begin(), found.end());
         int64_t next = starts[row];
         for (const auto& [distance, index] : found) {
