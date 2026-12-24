@@ -26,9 +26,12 @@
                                                "extra-trees-regressor-result"
                                                "kernel-pca-result"
                                                "kmeans-result"
+                                               "kneighbors-classifier-result"
+                                               "kneighbors-regressor-result"
                                                "max-abs-scaler-result"
                                                "mean-shift-result"
                                                "min-max-scaler-result"
+                                               "nearest-neighbors-result"
                                                "nmf-result"
                                                "nystroem-result"
                                                "pca-result"
@@ -39,10 +42,7 @@
                                                "standard-scaler-result"
                                                "tsvd-result")))
 
-(define native-predicates
-  '(kernel-density-result? kneighbors-classifier-result?
-                           kneighbors-regressor-result?
-                           nearest-neighbors-result?))
+(define native-predicates '(kernel-density-result?))
 
 (test-case "every result of a fit this library can save has a kind"
   (define-values (variables _syntax) (module->exports 'mlpack))

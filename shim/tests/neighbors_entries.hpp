@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,15 @@ struct outcome {
   std::vector<int64_t> indices;
 };
 
+inline matrix normal(int64_t rows, int64_t cols, unsigned seed) {
+  std::mt19937_64 generator(seed);
+  std::normal_distribution<double> draw;
+  matrix x(rows * cols);
+  for (double& value : x)
+    value = draw(generator);
+  return x;
+}
+
 inline model fit(const matrix& x, int64_t cols,
                  int64_t metric = MLPACKRKT_EUCLIDEAN) {
   mlpackrkt_call call = {1, {}};
@@ -38,6 +48,32 @@ inline model fit(const matrix& x, int64_t cols,
             0)
       << call.message;
   return model(fitted);
+}
+
+struct rebuilt {
+  int status = -1;
+  std::string message;
+  model fitted;
+};
+
+inline rebuilt rebuild(const matrix& x, int64_t cols, int64_t metric) {
+  mlpackrkt_call call = {1, {}};
+  mlpackrkt_neighbors* fitted = nullptr;
+  rebuilt result;
+  result.status = mlpackrkt_neighbors_rebuild(&call, x.data(), x.size() / cols,
+                                              cols, metric, &fitted);
+  result.message = call.message;
+  result.fitted = model(fitted);
+  return result;
+}
+
+inline matrix rows_of(const model& fitted, int64_t rows, int64_t cols) {
+  mlpackrkt_call call = {1, {}};
+  matrix x(rows * cols, -1);
+  EXPECT_EQ(mlpackrkt_neighbors_rows(&call, fitted.get(), rows, cols, x.data()),
+            0)
+      << call.message;
+  return x;
 }
 
 inline outcome ranked(const model& fitted, const matrix* x, int64_t rows,

@@ -306,6 +306,19 @@ MLPACKRKT_API int mlpackrkt_neighbors_within(
     int64_t rows, double radius, const int64_t* starts, double* distances,
     int64_t* indices);
 
+// The fitted rows, in the order they were given, rows x cols: for a cosine
+// tree, each divided by its length, as the tree holds them.
+MLPACKRKT_API int mlpackrkt_neighbors_rows(mlpackrkt_call* call,
+                                           const mlpackrkt_neighbors* fitted,
+                                           int64_t rows, int64_t cols,
+                                           double* x);
+// The tree mlpackrkt_neighbors_fit builds from rows it wrote, as they are:
+// cosine rows are not divided again.
+MLPACKRKT_API int mlpackrkt_neighbors_rebuild(mlpackrkt_call* call,
+                                              const double* x, int64_t rows,
+                                              int64_t cols, int64_t metric,
+                                              mlpackrkt_neighbors** fitted);
+
 enum {
   MLPACKRKT_GAUSSIAN = 0,
   MLPACKRKT_TOPHAT = 1,

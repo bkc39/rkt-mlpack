@@ -11,19 +11,27 @@
                   random-forest-classifier-result-tree
                   random-forest-regressor-result-tree))
 
-(provide line
+(provide ->data
+         found->lists
+         line
          (struct-out probe)
          probes
-         six3)
+         six3
+         three-rows)
 
 ;; observe gives a list of (name exact-or-close value): close for values computed
 ;; in floating point after loading, which another platform may round differently.
 (struct probe (name fit observe))
 
 (define line (list*->host-matrix '((0) (1) (2) (10) (11) (12))))
+(define three-rows (list*->host-matrix '((0) (1) (2))))
 (define six3 (list*->host-matrix '((1 2 0) (2 4 1) (3 5 0) (4 9 2) (5 9 1) (6 12 3))))
 (define line-query (list*->host-matrix '((0.5) (11.5) (6))))
 (define six3-query (list*->host-matrix '((1 3 1) (5 10 2) (0 0 0))))
+;; Each row and query is at a different distance from every row, so that no
+;; neighbours tie.
+(define powers (list*->host-matrix '((0) (1) (3) (7) (15) (31))))
+(define powers-query (list*->host-matrix '((4.5) (20) (-2))))
 (define six3-classes '(a b a b b a))
 (define six3-targets (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)))
 
@@ -32,6 +40,11 @@
     [(host-matrix? v) (host-matrix->list* v)]
     [(host-vector? v) (host-vector->list v)]
     [else v]))
+
+(define (found->lists found)
+  (if (vector? found)
+      (map host-vector->list (vector->list found))
+      (->data found)))
 
 (define ((stored . accessors) m)
   (for/list ([accessor (in-list accessors)])
@@ -42,6 +55,22 @@
 
 (define (tree-entry tree)
   (list 'tree 'exact (flat-tree->hash tree)))
+
+(define (search-entry search m X)
+  (define-values (distances indices) (search m X))
+  (list (object-name search) 'exact (list (found->lists distances) (found->lists indices))))
+
+(define (neighbors-probe m)
+  (append ((stored nearest-neighbors-result-n-samples-fit nearest-neighbors-result-n-features-in) m)
+          (for*/list ([search (in-list (list nearest-neighbors-kneighbors
+                                             nearest-neighbors-kfurthest
+                                             nearest-neighbors-radius-neighbors))]
+                      [X (in-list (list powers-query #f))])
+            (search-entry search m X))))
+
+(define ((neighbors-predictions mode predict) m)
+  (for/list ([X (in-list (list powers-query #f))])
+    (computed mode predict m X)))
 
 (define ((transforms transform inverse) m)
   (list (computed 'close transform m six3-query) (computed 'close inverse m six3-query)))
@@ -221,4 +250,25 @@
                                         adaboost-classifier-result-classes
                                         adaboost-classifier-result-estimator-weights)
                       #:predictions (list adaboost-classifier-predict)
-                      #:close-predictions (list adaboost-classifier-predict-proba)))))
+                      #:close-predictions (list adaboost-classifier-predict-proba)))
+   (probe "nearest-neighbors-result"
+          (lambda () (nearest-neighbors-fit powers #:n-neighbors 2 #:radius 4.0 #:metric 'manhattan))
+          neighbors-probe)
+   (probe "kneighbors-classifier-result"
+          (lambda ()
+            (kneighbors-classifier-fit powers six3-classes #:n-neighbors 3 #:weights 'distance))
+          (lambda (m)
+            (append ((stored kneighbors-classifier-result-classes
+                             kneighbors-classifier-result-n-samples-fit
+                             kneighbors-classifier-result-n-features-in)
+                     m)
+                    ((neighbors-predictions 'exact kneighbors-classifier-predict) m)
+                    ((neighbors-predictions 'close kneighbors-classifier-predict-proba) m))))
+   (probe "kneighbors-regressor-result"
+          (lambda ()
+            (kneighbors-regressor-fit powers six3-targets #:n-neighbors 2 #:metric 'chebyshev))
+          (lambda (m)
+            (append ((stored kneighbors-regressor-result-n-samples-fit
+                             kneighbors-regressor-result-n-features-in)
+                     m)
+                    ((neighbors-predictions 'close kneighbors-regressor-predict) m))))))

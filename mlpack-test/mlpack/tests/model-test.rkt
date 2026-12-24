@@ -8,7 +8,7 @@
          (only-in racket/list range)
          rackunit
          (only-in "private/laws.rkt" allocated check-all-refusals check-refusals)
-         (only-in "private/model-bytes.rkt" mlpack-u16s reseal sealed)
+         (only-in "private/model-bytes.rkt" invalid mlpack-u16s reseal sealed)
          (only-in "private/model-probes.rkt" six3))
 
 (define (scaler-of rows)
@@ -28,9 +28,6 @@
 
 (define (newer v)
   (format "bytes->model: format version ~a is newer than this library's 1" v))
-
-(define (invalid detail)
-  (string-append "bytes->model: the model is not valid: " detail))
 
 (test-case "a scaler saves to the bytes the format describes"
   (check-equal? (scaler-bytes) (sealed scaler-items))
@@ -96,6 +93,16 @@
   (check-refusals ["bytes->model: unknown kind of model: lasso-result"
                    (from-bytes (sealed `((str "lasso-result") ,mlpack-u16s)))]))
 
+(test-case "an unknown kind with a long or unprintable name is refused by its length, for at most 16 times the file's size"
+  (define long (sealed `((str ,(make-string 400000 #\|)) ,mlpack-u16s)))
+  (check-refusals ["bytes->model: unknown kind of model: a string of 400000 characters"
+                   (from-bytes long)]
+                  ["bytes->model: unknown kind of model: a string of 8 characters"
+                   (from-bytes (sealed `((str "\e[31mred") ,mlpack-u16s)))])
+  (check <
+         (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (from-bytes long)))))
+         (* 16 (bytes-length long))))
+
 (define one (list*->host-matrix '((1))))
 (define pair (list->host-vector '(1.0 2.0)))
 
@@ -113,14 +120,7 @@
                    "got -1")
     (model->bytes (nystroem-result one 'rbf 1.0 -1 1))]))
 
-(define six3-classes '(a b a b b a))
-
-(define native-models
-  (list
-   (nearest-neighbors-fit six3 #:n-neighbors 2)
-   (kneighbors-classifier-fit six3 six3-classes #:n-neighbors 2)
-   (kneighbors-regressor-fit six3 (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)) #:n-neighbors 2)
-   (kernel-density-fit six3)))
+(define native-models (list (kernel-density-fit six3)))
 
 (define (refused-model who v)
   (format "~a: model: expected a model this library can save, got ~e" who v))
@@ -221,10 +221,10 @@
 (define (integer-items magnitude)
   `((u8 0) (count ,(bytes-length magnitude)) (raw ,magnitude)))
 
-(define (coef0-items . items)
+(define (coef0-items #:kernel [kernel "rbf"] . items)
   `((str "nystroem-result") ,mlpack-u16s
                             (f64-matrix 1 1 1.0)
-                            (str "rbf")
+                            (str ,kernel)
                             (f64 1.0)
                             (count 3)
                             ,@items))
@@ -262,6 +262,20 @@
                                                             (bytes 2))))])
              (cons "bytes->model: the model is not valid: an exact number of more than 1024 bytes"
                    (lambda () (from-bytes (sealed items))))))))
+
+(define bars (sealed (coef0-items #:kernel (make-string 400000 #\|) '(u8 0) '(f64 0.0))))
+
+(test-case "a loaded Nystroem kernel of 400,000 bars is refused by its length when used"
+  (check-refusals
+   [(string-append "nystroem-transform: kernel: expected one of cosine, linear, poly, rbf, sigmoid, "
+                   "got a symbol of 400000 characters")
+    (nystroem-transform (from-bytes bars) one)]))
+
+(test-case "a loaded Nystroem kernel of 400,000 bars costs at most 16 times the file's size to refuse"
+  (define m (from-bytes bars))
+  (check <
+         (allocated (lambda () (check-exn exn:fail:mlpack? (lambda () (nystroem-transform m one)))))
+         (* 16 (bytes-length bars))))
 
 (define (repeated trees xs)
   (apply append

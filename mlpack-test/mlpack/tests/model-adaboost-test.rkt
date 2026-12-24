@@ -11,8 +11,9 @@
          (only-in racket/list append* append-map make-list range)
          (only-in racket/match match-define)
          rackunit
-         (only-in "private/laws.rkt" allocated check-all-refusals check-refusals noise)
-         (only-in "private/model-bytes.rkt" mlpack-u16s sealed)
+         (only-in "private/laws.rkt" check-all-refusals check-cheap-refusals check-refusals noise)
+         (only-in "private/model-bytes.rkt" invalid mlpack-u16s sealed two-classes)
+         (only-in "private/model-probes.rkt" three-rows)
          (only-in "private/twin.rkt" check-close))
 
 (define X (noise 200 3 #:seed 4))
@@ -35,8 +36,6 @@
   (check-equal? (observed once) (observed fitted))
   (check-equal? (observed twice) (observed fitted))
   (check-equal? (model->bytes twice) (model->bytes fitted)))
-
-(define two-classes '((u8 2) (u8 0) (count 2) (str "a") (str "b")))
 
 (define stump-values '(0.0 0.0 1.0 0.0 0.0 1.0))
 
@@ -63,8 +62,6 @@
                                        ,@labels
                                        ,weights))
 
-(define three-rows (list*->host-matrix '((0) (1) (2))))
-
 (test-case "two stumps made by hand load, vote and save back to their bytes"
   (define b (sealed (boosted-items)))
   (define m (bytes->model b))
@@ -73,8 +70,6 @@
   (check-equal? (adaboost-classifier-result-n-features-in m) 1)
   (check-equal? (host-vector->list (adaboost-classifier-result-estimator-weights m)) '(1.0 0.5))
   (check-equal? (model->bytes m) b))
-
-(define invalid "bytes->model: the model is not valid: adaboost-classifier-result: ")
 
 (define unsavable "model->bytes: adaboost-classifier-result: ")
 
@@ -103,7 +98,7 @@
 (test-case "each forged problem is refused with its message on loading"
   (check-all-refusals (for/list ([problem (in-list forged-problems)])
                         (match-define (list message items) problem)
-                        (cons (string-append invalid message)
+                        (cons (invalid "adaboost-classifier-result" message)
                               (lambda () (bytes->model (sealed items)))))))
 
 (define (weights-of . xs)
@@ -198,8 +193,4 @@
 
 (test-case "a weights count of 2^62 ends early with under 1 MB allocated"
   (define forged (sealed (boosted-items #:weights `(count ,(expt 2 62)))))
-  (check <
-         (allocated (lambda ()
-                      (check-refusals ["bytes->model: the model is not valid: it ends early"
-                                       (bytes->model forged)])))
-         (* 1024 1024)))
+  (check-cheap-refusals [(invalid "it ends early") (bytes->model forged)]))

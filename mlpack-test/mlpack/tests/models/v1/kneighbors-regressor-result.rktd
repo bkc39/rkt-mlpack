@@ -1,0 +1,1 @@
+#hasheq((mlpack . "4.8.0") (probe . ((kneighbors-regressor-result-n-samples-fit exact 6) (kneighbors-regressor-result-n-features-in exact 1) (kneighbors-regressor-predict close (4.0 10.5 1.5)) (kneighbors-regressor-predict close (2.5 2.0 1.5 2.5 4.0 6.5)))))

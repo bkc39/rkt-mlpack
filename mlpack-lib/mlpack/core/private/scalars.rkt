@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/string string-join)
+         (only-in racket/symbol symbol->immutable-string)
          (only-in "array.rkt"
                   check-float64
                   host-matrix-cols
@@ -27,7 +28,9 @@
          check-positive
          check-result
          check-width
-         choice-code)
+         choice-code
+         choice-problem
+         shown)
 
 (define int64-max (sub1 (expt 2 63)))
 
@@ -113,12 +116,30 @@
   (unless (= (host-matrix-cols m) cols)
     (raise-mlpack who "~a: expected ~a columns, got ~a" key cols (host-matrix-cols m))))
 
+(define most-shown 256)
+
+;; A symbol or string may come from a file. Printing a long one can cost hundreds
+;; of times its length, and one with control characters would write them to a
+;; terminal, so either is shown by its length alone.
+(define (shown v [directive "~e"])
+  (define text
+    (cond
+      [(symbol? v) (symbol->immutable-string v)]
+      [(string? v) v]
+      [else ""]))
+  (define plain?
+    (and (<= (string-length text) most-shown)
+         (for/and ([c (in-string text)])
+           (or (char-graphic? c) (char=? c #\space)))))
+  (if plain?
+      (format directive v)
+      (format "a ~a of ~a characters" (if (symbol? v) "symbol" "string") (string-length text))))
+
+(define (choice-problem key codes v)
+  (format "~a: expected one of ~a, got ~a"
+          key
+          (string-join (sort (map symbol->string (hash-keys codes)) string<?) ", ")
+          (shown v)))
+
 (define (choice-code who key codes v)
-  (hash-ref codes
-            v
-            (lambda ()
-              (raise-mlpack who
-                            "~a: expected one of ~a, got ~e"
-                            key
-                            (string-join (sort (map symbol->string (hash-keys codes)) string<?) ", ")
-                            v))))
+  (hash-ref codes v (lambda () (raise-mlpack who "~a" (choice-problem key codes v)))))

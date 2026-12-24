@@ -10,6 +10,11 @@
          (only-in (submod mlpack/decomposition/private/pca model) pca-kind)
          (only-in (submod mlpack/decomposition/private/radical model) radical-kind)
          (only-in (submod mlpack/decomposition/private/tsvd model) tsvd-kind)
+         (only-in (submod mlpack/neighbors/private/kneighbors-classifier model)
+                  kneighbors-classifier-kind)
+         (only-in (submod mlpack/neighbors/private/kneighbors-regressor model)
+                  kneighbors-regressor-kind)
+         (only-in (submod mlpack/neighbors/private/nearest-neighbors model) nearest-neighbors-kind)
          (only-in (submod mlpack/preprocessing/private/max-abs-scaler model) max-abs-scaler-kind)
          (only-in (submod mlpack/preprocessing/private/min-max-scaler model) min-max-scaler-kind)
          (only-in (submod mlpack/preprocessing/private/standard-scaler model) standard-scaler-kind)
@@ -46,4 +51,7 @@
         extra-trees-classifier-kind
         random-forest-regressor-kind
         extra-trees-regressor-kind
-        adaboost-classifier-kind))
+        adaboost-classifier-kind
+        nearest-neighbors-kind
+        kneighbors-classifier-kind
+        kneighbors-regressor-kind))

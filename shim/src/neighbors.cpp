@@ -26,6 +26,7 @@ struct mlpackrkt_neighbors {
   virtual void within(const double* x, size_t rows, double radius,
                       const int64_t* starts, double* distances,
                       int64_t* indices) const = 0;
+  virtual void write_rows(double* x, size_t rows, size_t cols) const = 0;
 };
 
 namespace {
@@ -141,6 +142,14 @@ class search_tree : public mlpackrkt_neighbors {
     });
   }
 
+  void write_rows(double* x, size_t rows, size_t cols) const override {
+    const arma::mat& held = points();
+    require(rows == held.n_cols && cols == held.n_rows,
+            "x: expected the shape of the fitted rows");
+    for (size_t n = 0; n < held.n_cols; ++n)
+      std::copy(held.colptr(n), held.colptr(n) + cols, x + rows_[n] * cols);
+  }
+
  private:
   using tree =
       Tree<Metric, mlpack::NeighborSearchStat<mlpack::NearestNS>, arma::mat>;
@@ -249,25 +258,27 @@ class search_tree : public mlpackrkt_neighbors {
 
 template <class Metric, template <class, class, class> class Tree>
 std::unique_ptr<mlpackrkt_neighbors> make_tree(const arma::mat& points,
-                                               bool cosine = false) {
+                                               bool cosine, bool rebuilt) {
   arma::mat unit;
+  if (rebuilt)
+    require_measurable(points, Metric::Power == 2, "rows");
   return std::make_unique<search_tree<Metric, Tree>>(
-      measured<Metric>(points, cosine, unit), cosine);
+      rebuilt ? points : measured<Metric>(points, cosine, unit), cosine);
 }
 
 std::unique_ptr<mlpackrkt_neighbors> make_tree(const arma::mat& points,
-                                               int64_t metric) {
+                                               int64_t metric, bool rebuilt) {
   using namespace mlpack;
   switch (metric) {
     case MLPACKRKT_EUCLIDEAN:
-      return make_tree<EuclideanDistance, KDTree>(points);
+      return make_tree<EuclideanDistance, KDTree>(points, false, rebuilt);
     case MLPACKRKT_MANHATTAN:
-      return make_tree<ManhattanDistance, KDTree>(points);
+      return make_tree<ManhattanDistance, KDTree>(points, false, rebuilt);
     case MLPACKRKT_CHEBYSHEV:
       // A kd-tree's boxes raise this distance to a power, and lose neighbours.
-      return make_tree<ChebyshevDistance, BallTree>(points);
+      return make_tree<ChebyshevDistance, BallTree>(points, false, rebuilt);
     case MLPACKRKT_COSINE:
-      return make_tree<EuclideanDistance, KDTree>(points, true);
+      return make_tree<EuclideanDistance, KDTree>(points, true, rebuilt);
     default:
       throw std::invalid_argument("metric: unknown code");
   }
@@ -282,7 +293,7 @@ int mlpackrkt_neighbors_fit(mlpackrkt_call* call, const double* x, int64_t rows,
     const arma::mat& points =
         borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
             .points;
-    *fitted = make_tree(points, metric).release();
+    *fitted = make_tree(points, metric, false).release();
   });
 }
 
@@ -318,5 +329,24 @@ int mlpackrkt_neighbors_within(mlpackrkt_call* call,
   return mlpackrkt::guarded(call, [&] {
     fitted->within(x, static_cast<size_t>(rows), radius, starts, distances,
                    indices);
+  });
+}
+
+int mlpackrkt_neighbors_rows(mlpackrkt_call* call,
+                             const mlpackrkt_neighbors* fitted, int64_t rows,
+                             int64_t cols, double* x) {
+  return mlpackrkt::guarded(call, [&] {
+    fitted->write_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols));
+  });
+}
+
+int mlpackrkt_neighbors_rebuild(mlpackrkt_call* call, const double* x,
+                                int64_t rows, int64_t cols, int64_t metric,
+                                mlpackrkt_neighbors** fitted) {
+  return mlpackrkt::guarded(call, [&] {
+    const arma::mat& points =
+        borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
+            .points;
+    *fitted = make_tree(points, metric, true).release();
   });
 }
