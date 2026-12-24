@@ -22,12 +22,14 @@
          extra-trees-classifier-predict
          extra-trees-classifier-predict-proba
          extra-trees-classifier-result-classes
+         extra-trees-classifier-result-feature-importances
          extra-trees-classifier-result-n-features-in
          extra-trees-classifier-result-tree
          extra-trees-classifier-result?
          extra-trees-regressor-fit
          extra-trees-regressor-params
          extra-trees-regressor-predict
+         extra-trees-regressor-result-feature-importances
          extra-trees-regressor-result-n-features-in
          extra-trees-regressor-result-tree
          extra-trees-regressor-result?
@@ -36,12 +38,14 @@
          random-forest-classifier-predict
          random-forest-classifier-predict-proba
          random-forest-classifier-result-classes
+         random-forest-classifier-result-feature-importances
          random-forest-classifier-result-n-features-in
          random-forest-classifier-result-tree
          random-forest-classifier-result?
          random-forest-regressor-fit
          random-forest-regressor-params
          random-forest-regressor-predict
+         random-forest-regressor-result-feature-importances
          random-forest-regressor-result-n-features-in
          random-forest-regressor-result-tree
          random-forest-regressor-result?)
@@ -88,6 +92,7 @@
   #:with params (named #'model "params")
   #:with fit (named #'model "fit")
   #:with n-features-in (named #'model "result-n-features-in")
+  #:with feature-importances (named #'model "result-feature-importances")
   #:with predict (named #'model "predict")
   #:with
   (n-estimators max-depth min-samples-leaf max-features bootstrap max-samples random-state)
@@ -128,7 +133,10 @@
                          #:random-state random-state
                          #:splitter 'splitter)
               labels))
-    (define-tree-accessors result #:fitted fitted #:n-features-in n-features-in)
+    (define-tree-accessors result
+                           #:fitted fitted
+                           #:n-features-in n-features-in
+                           #:feature-importances feature-importances)
     (~? (define/who (result-classes who v)
           (fitted who v)
           (labels-classes (result-labels v))))

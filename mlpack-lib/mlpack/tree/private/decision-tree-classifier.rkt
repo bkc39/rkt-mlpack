@@ -18,6 +18,7 @@
          decision-tree-classifier-predict-proba
          decision-tree-classifier-result-classes
          decision-tree-classifier-result-depth
+         decision-tree-classifier-result-feature-importances
          decision-tree-classifier-result-n-features-in
          decision-tree-classifier-result-n-leaves
          decision-tree-classifier-result-tree
@@ -58,6 +59,7 @@
 (define-tree-accessors decision-tree-classifier-result
                        #:fitted fitted-tree
                        #:n-features-in decision-tree-classifier-result-n-features-in
+                       #:feature-importances decision-tree-classifier-result-feature-importances
                        #:depth decision-tree-classifier-result-depth
                        #:n-leaves decision-tree-classifier-result-n-leaves)
 

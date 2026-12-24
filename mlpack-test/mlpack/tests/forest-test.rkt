@@ -23,21 +23,23 @@
                   node-field
                   trees-of))
 
-(struct model (name fit predict proba tree))
+(struct model (name fit predict proba tree importances))
 
 (define forest
   (model "random forest"
          random-forest-classifier-fit
          random-forest-classifier-predict
          random-forest-classifier-predict-proba
-         random-forest-classifier-result-tree))
+         random-forest-classifier-result-tree
+         random-forest-classifier-result-feature-importances))
 
 (define extra
   (model "extra trees"
          extra-trees-classifier-fit
          extra-trees-classifier-predict
          extra-trees-classifier-predict-proba
-         extra-trees-classifier-result-tree))
+         extra-trees-classifier-result-tree
+         extra-trees-classifier-result-feature-importances))
 
 (define models (list forest extra))
 
@@ -160,7 +162,9 @@
   (for ([m (in-list models)])
     (check-threads-agree (lambda ()
                            (define fitted ((model-fit m) X y #:n-estimators 64))
-                           (list (roots 'threshold m fitted) (rows-of ((model-proba m) fitted X)))))))
+                           (list (roots 'threshold m fitted)
+                                 (rows-of ((model-proba m) fitted X))
+                                 (host-vector->list ((model-importances m) fitted)))))))
 
 (test-case "a seed repeats a forest, and each tree has its own draws"
   (for ([m (in-list models)])

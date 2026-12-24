@@ -20,6 +20,7 @@
          decision-tree-regressor-params
          decision-tree-regressor-predict
          decision-tree-regressor-result-depth
+         decision-tree-regressor-result-feature-importances
          decision-tree-regressor-result-n-features-in
          decision-tree-regressor-result-n-leaves
          decision-tree-regressor-result-tree
@@ -54,6 +55,7 @@
 (define-tree-accessors decision-tree-regressor-result
                        #:fitted fitted-tree
                        #:n-features-in decision-tree-regressor-result-n-features-in
+                       #:feature-importances decision-tree-regressor-result-feature-importances
                        #:depth decision-tree-regressor-result-depth
                        #:n-leaves decision-tree-regressor-result-n-leaves)
 

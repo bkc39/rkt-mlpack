@@ -301,4 +301,27 @@ makes those of @racket[kmeans-fit].}
 A fit, the number of columns of its rows, and the mean target of rows of @racket[X], as
 for @racket[random-forest-regressor-fit].}
 
+@deftogether[(@defproc[(random-forest-classifier-result-feature-importances
+                        [result random-forest-classifier-result?])
+                       host-vector?]
+              @defproc[(extra-trees-classifier-result-feature-importances
+                        [result extra-trees-classifier-result?])
+                       host-vector?]
+              @defproc[(random-forest-regressor-result-feature-importances
+                        [result random-forest-regressor-result?])
+                       host-vector?]
+              @defproc[(extra-trees-regressor-result-feature-importances
+                        [result extra-trees-regressor-result?])
+                       host-vector?])]{
+
+The importance of each column, in a float64 host-vector: the mean, over the trees
+that are more than a leaf, of each tree's importances as
+@racket[decision-tree-classifier-result-feature-importances] defines them, taken as
+shares of their total. If no tree is more than a leaf, or the total is not more than
+0, the result is zeros, where scikit-learn gives NaN for a total of 0.
+
+@examples[#:eval ev #:label #f
+(random-forest-classifier-result-feature-importances grove)
+]}
+
 @(close-eval ev)

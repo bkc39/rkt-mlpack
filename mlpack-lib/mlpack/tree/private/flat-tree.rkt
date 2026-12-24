@@ -7,6 +7,7 @@
          (only-in mlpack/core/private/array
                   blank-matrix
                   blank-vector
+                  flvector->host-vector
                   host-matrix->list*
                   host-matrix-cols
                   host-matrix-memory
@@ -30,7 +31,19 @@
                   check-length
                   check-result
                   check-width)
-         (only-in racket/flonum ->fl fl* fl+)
+         (only-in racket/flonum
+                  ->fl
+                  fl*
+                  fl+
+                  fl-
+                  fl/
+                  fl>
+                  flvector-length
+                  flvector-ref
+                  flvector-set!
+                  for/flvector
+                  in-flvector
+                  make-flvector)
          (only-in racket/match match-define)
          (only-in racket/math exact-ceiling exact-floor exact-round)
          (only-in syntax/parse/define define-syntax-parse-rule))
@@ -282,10 +295,54 @@
         0
         (add1 (max (depth l) (depth (host-vector-ref right node)))))))
 
+(define (flvector-sum xs)
+  (for/fold ([sum 0.0]) ([x (in-flvector xs)])
+    (fl+ sum x)))
+
+(define (divided xs by)
+  (for/flvector #:length (flvector-length xs) ([x (in-flvector xs)]) (fl/ x by)))
+
+(define (shares xs)
+  (define sum (flvector-sum xs))
+  (if (fl> sum 0.0)
+      (divided xs sum)
+      (make-flvector (flvector-length xs) 0.0)))
+
+;; scikit-learn's feature_importances_.
+(define (tree-importances tree)
+  (match-define (flat-tree n _ starts feature left right _ _ weight impurity _) tree)
+  (define (weighted-impurity node)
+    (fl* (host-vector-ref weight node) (host-vector-ref impurity node)))
+  (define (gains root end)
+    (define by-column (make-flvector n 0.0))
+    (for ([node (in-range root end)]
+          #:unless (= (host-vector-ref left node) -1))
+      (define column (host-vector-ref feature node))
+      (flvector-set! by-column
+                     column
+                     (fl+ (flvector-ref by-column column)
+                          (fl- (fl- (weighted-impurity node)
+                                    (weighted-impurity (+ root (host-vector-ref left node))))
+                               (weighted-impurity (+ root (host-vector-ref right node)))))))
+    (shares (divided by-column (host-vector-ref weight root))))
+  (define bounds (host-vector->list starts))
+  (define-values (total count)
+    (for/fold ([total (make-flvector n 0.0)]
+               [count 0])
+              ([root (in-list bounds)]
+               [end (in-list (cdr bounds))]
+               #:when (> (- end root) 1))
+      (values (for/flvector #:length n
+                            ([a (in-flvector total)] [b (in-flvector (gains root end))])
+                            (fl+ a b))
+              (add1 count))))
+  (flvector->host-vector (shares (divided total (->fl (max count 1))))))
+
 ;; For a model's result struct, whose tree field holds a flat-tree.
 (define-syntax-parse-rule (define-tree-accessors result:id
                                                  #:fitted fitted:id
                                                  #:n-features-in n-features-in:id
+                                                 #:feature-importances feature-importances:id
                                                  (~optional (~seq #:depth depth:id))
                                                  (~optional (~seq #:n-leaves n-leaves:id)))
   #:with result? (format-id #'result "~a?" #'result)
@@ -295,6 +352,7 @@
       (check-result who 'result result? v)
       (result-tree v))
     (define/who (n-features-in who v) (flat-tree-n-features (fitted who v)))
+    (define/who (feature-importances who v) (tree-importances (fitted who v)))
     (~? (define/who (depth who v) (tree-depth (fitted who v))))
     (~? (define/who (n-leaves who v) (tree-n-leaves (fitted who v))))))
 
