@@ -5,6 +5,7 @@
 #include <mlpack/methods/kde/kde.hpp>
 #include <mlpack/methods/neighbor_search/neighbor_search.hpp>
 #include <stdexcept>
+#include <vector>
 
 #include "checks.hpp"
 #include "guarded.hpp"
@@ -31,8 +32,10 @@ using nearest_rules =
 
 struct mlpackrkt_density {
   explicit mlpackrkt_density(const arma::mat& points)
-      : rows(points.n_cols, points) {}
+      : rows(points.n_cols, points, order) {}
 
+  // Declared before `rows`, whose constructor fills it.
+  std::vector<size_t> order;
   mlpackrkt::tree_on_stack<tree> rows;
 };
 
@@ -116,17 +119,22 @@ void log_densities(const mlpackrkt::tree_on_stack<tree>& rows,
   });
 }
 
-}  // namespace
-
-int mlpackrkt_density_fit(mlpackrkt_call* call, const double* x, int64_t rows,
-                          int64_t cols, mlpackrkt_density** fitted) {
+int fit_named(mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
+              mlpackrkt_density** fitted, const char* name) {
   return mlpackrkt::guarded(call, [&] {
     const arma::mat& points =
         borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
             .points;
-    require_measurable(points, true, "X");
+    require_measurable(points, true, name);
     *fitted = new mlpackrkt_density(points);
   });
+}
+
+}  // namespace
+
+int mlpackrkt_density_fit(mlpackrkt_call* call, const double* x, int64_t rows,
+                          int64_t cols, mlpackrkt_density** fitted) {
+  return fit_named(call, x, rows, cols, fitted, "X");
 }
 
 void mlpackrkt_density_free(mlpackrkt_density* fitted) {
@@ -166,4 +174,20 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
     }();
     estimate(fitted->rows, queries, bandwidth, rtol, log_weight, densities);
   });
+}
+
+int mlpackrkt_density_rows(mlpackrkt_call* call,
+                           const mlpackrkt_density* fitted, int64_t rows,
+                           int64_t cols, double* x) {
+  return mlpackrkt::guarded(call, [&] {
+    mlpackrkt::copy_in_given_order(fitted->rows->Dataset(), fitted->order, x,
+                                   static_cast<size_t>(rows),
+                                   static_cast<size_t>(cols));
+  });
+}
+
+int mlpackrkt_density_rebuild(mlpackrkt_call* call, const double* x,
+                              int64_t rows, int64_t cols,
+                              mlpackrkt_density** fitted) {
+  return fit_named(call, x, rows, cols, fitted, "rows");
 }

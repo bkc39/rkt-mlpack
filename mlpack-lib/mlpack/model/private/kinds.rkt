@@ -10,6 +10,7 @@
          (only-in (submod mlpack/decomposition/private/pca model) pca-kind)
          (only-in (submod mlpack/decomposition/private/radical model) radical-kind)
          (only-in (submod mlpack/decomposition/private/tsvd model) tsvd-kind)
+         (only-in (submod mlpack/density/private/kernel-density model) kernel-density-kind)
          (only-in (submod mlpack/neighbors/private/kneighbors-classifier model)
                   kneighbors-classifier-kind)
          (only-in (submod mlpack/neighbors/private/kneighbors-regressor model)
@@ -54,4 +55,5 @@
         adaboost-classifier-kind
         nearest-neighbors-kind
         kneighbors-classifier-kind
-        kneighbors-regressor-kind))
+        kneighbors-regressor-kind
+        kernel-density-kind))

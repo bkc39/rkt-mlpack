@@ -24,6 +24,7 @@
                                                "decision-tree-regressor-result"
                                                "extra-trees-classifier-result"
                                                "extra-trees-regressor-result"
+                                               "kernel-density-result"
                                                "kernel-pca-result"
                                                "kmeans-result"
                                                "kneighbors-classifier-result"
@@ -42,16 +43,13 @@
                                                "standard-scaler-result"
                                                "tsvd-result")))
 
-(define native-predicates '(kernel-density-result?))
-
-(test-case "every result of a fit this library can save has a kind"
+(test-case "every result predicate mlpack exports has a kind and a probe"
   (define-values (variables _syntax) (module->exports 'mlpack))
   (define predicates
     (for*/list ([phase+names (in-list variables)]
                 #:when (eqv? (car phase+names) 0)
                 [entry (in-list (cdr phase+names))]
-                #:when (string-suffix? (symbol->string (car entry)) "-result?")
-                #:unless (memq (car entry) native-predicates))
+                #:when (string-suffix? (symbol->string (car entry)) "-result?"))
       (car entry)))
   (check-equal? (length predicates) (length probes))
   (define kind-predicates (map model-kind-predicate kinds))

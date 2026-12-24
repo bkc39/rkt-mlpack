@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <armadillo>
 #include <cmath>
 #include <cstddef>
@@ -7,6 +8,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace mlpackrkt {
 
@@ -70,6 +72,15 @@ inline void require_measurable(const arma::mat& points, bool squared,
   require(std::isfinite((squared ? widest * widest : widest) *
                         static_cast<double>(points.n_rows)),
           std::string(name) + ": the values are too large for their distances");
+}
+
+inline void copy_in_given_order(const arma::mat& held,
+                                const std::vector<size_t>& order, double* x,
+                                size_t rows, size_t cols) {
+  require(rows == held.n_cols && cols == held.n_rows,
+          "x: expected the shape of the fitted rows");
+  for (size_t n = 0; n < held.n_cols; ++n)
+    std::copy(held.colptr(n), held.colptr(n) + cols, x + order[n] * cols);
 }
 
 // More than 0, and its square too: otherwise every sample close enough for the

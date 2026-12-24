@@ -83,7 +83,7 @@ splits belong to the wrapper, in Racket.
   fields, and lives in `model/private/format.rkt` as its reader: a header with a
   version and a SHA-256, the kind's name, mlpack's version, then the fields. Each
   result struct declares its kind beside it, in a `model` submodule, with
-  `define-model-kind`. Search trees and kernel density cannot be saved yet.
+  `define-model-kind`.
 - **Errors:** every failure is `exn:fail:mlpack`, named after the procedure.
 
 ## Upstream problems

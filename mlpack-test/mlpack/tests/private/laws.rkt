@@ -14,9 +14,9 @@
          check-all-refusals
          check-cheap-refusals
          check-refusals
+         check-resident-growth
          check-threads-agree
          noise
-         resident-memory
          settled-memory-use)
 
 (define (noise rows cols #:seed [seed 1])
@@ -54,6 +54,18 @@
     (if (or (< (abs (- now before)) 1000000) (>= tries 100))
         now
         (loop now (add1 tries)))))
+
+;; The collector's count cannot see what mlpack holds.
+(define (check-resident-growth step #:bound bound #:warm-up warm-up #:count count)
+  (when (resident-memory)
+    (for ([_ (in-range warm-up)])
+      (step))
+    (settled-memory-use)
+    (define base (resident-memory))
+    (for ([_ (in-range count)])
+      (step))
+    (settled-memory-use)
+    (check < (- (resident-memory) base) bound)))
 
 (define (check-threads-agree fit)
   (define (fit-on threads)

@@ -8,10 +8,13 @@
 #include <utility>
 #include <vector>
 
+#include "density_entries.hpp"
 #include "mlpackrkt.h"
 #include "neighbors_entries.hpp"
 
 namespace {
+
+namespace density = density_entries;
 
 using neighbors_entries::fit;
 using neighbors_entries::matrix;
@@ -147,6 +150,75 @@ TEST(Rebuild, RowsItCannotMeasureAreRefusedByName) {
     EXPECT_EQ(got.status, 1);
     EXPECT_EQ(got.message, r.message);
     EXPECT_EQ(got.fitted, nullptr);
+  }
+}
+
+TEST(Rebuild, DensityRowsComeBackAsTheyWereGiven) {
+  const int64_t rows = 300;
+  matrix x = normal(rows, kCols, 1);
+  for (int64_t col = 0; col < kCols; ++col)
+    x[7 * kCols + col] = x[3 * kCols + col];
+  EXPECT_EQ(bits(density::rows_of(density::fit(x, kCols), rows, kCols)),
+            bits(x));
+}
+
+TEST(Rebuild, DensityRowsAreRefusedForAnotherShape) {
+  const int64_t rows = 300;
+  const density::model fitted = density::fit(normal(rows, kCols, 1), kCols);
+  for (const auto& [asked_rows, asked_cols] :
+       {std::pair<int64_t, int64_t>{rows - 1, kCols}, {rows, kCols - 1}}) {
+    mlpackrkt_call call = {1, {}};
+    matrix out(rows * kCols);
+    EXPECT_EQ(mlpackrkt_density_rows(&call, fitted.get(), asked_rows,
+                                     asked_cols, out.data()),
+              1);
+    EXPECT_STREQ(call.message, "x: expected the shape of the fitted rows");
+  }
+}
+
+TEST(Rebuild, DensityRowsItCannotMeasureAreRefusedByName) {
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+  const std::vector<std::pair<matrix, std::string>> refusals = {
+      {{0, 0, 0, nan, 1, 2},
+       "rows: expected finite values, got +nan.0 at row 1, column 0"},
+      {{0, inf, 0, 1, 1, 2},
+       "rows: expected finite values, got +inf.0 at row 0, column 1"},
+      {{0, 0, 0, 1, 1, -inf},
+       "rows: expected finite values, got -inf.0 at row 1, column 2"},
+      {{0, 0, 0, 1e300, 1, 2},
+       "rows: the values are too large for their distances"},
+      {{0, 0, 0, 1e308, 1, 2},
+       "rows: the values are too large for their distances"},
+  };
+  for (const auto& [x, message] : refusals) {
+    const density::rebuilt got = density::rebuild(x, kCols);
+    EXPECT_EQ(got.status, 1);
+    EXPECT_EQ(got.message, message);
+    EXPECT_EQ(got.fitted, nullptr);
+  }
+}
+
+TEST(Rebuild, ARebuiltDensityTreeAnswersWithTheSameBits) {
+  const int64_t rows = 500;
+  const matrix x = normal(rows, kCols, 5);
+  const matrix queries = normal(80, kCols, 6);
+  const density::model fitted = density::fit(x, kCols);
+  const density::rebuilt again =
+      density::rebuild(density::rows_of(fitted, rows, kCols), kCols);
+  ASSERT_EQ(again.status, 0) << again.message;
+  for (const int64_t kernel : density::kernels) {
+    for (const double rtol : {0.0, 0.05}) {
+      SCOPED_TRACE(testing::Message() << kernel << " " << rtol);
+      const density::settings given = {kernel, 0.7, rtol, -1.5};
+      const density::outcome want =
+          density::densities(fitted, queries, kCols, given);
+      const density::outcome got =
+          density::densities(again.fitted, queries, kCols, given);
+      ASSERT_EQ(want.message, "");
+      ASSERT_EQ(got.message, "");
+      EXPECT_EQ(bits(got.densities), bits(want.densities));
+    }
   }
 }
 

@@ -5,8 +5,7 @@
 
 (provide call-with-native-model
          fit-native-model
-         native-model-pointer
-         search-tree-bytes)
+         native-model-pointer)
 
 (struct native-model (cell))
 
@@ -50,7 +49,3 @@
                                  (free pointer)
                                  (void/reference-sink model)))))
   result)
-
-;; The rows and their order, and a box per column for every seven rows or so.
-(define (search-tree-bytes rows cols)
-  (* 16 rows (+ cols 3)))

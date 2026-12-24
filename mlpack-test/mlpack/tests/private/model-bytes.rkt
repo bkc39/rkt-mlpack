@@ -3,15 +3,21 @@
 ;; A second encoder of the saved-model format, written from its description and
 ;; sharing no code with the library's.
 
-(require (only-in mlpack/core mlpack-version)
+(require (only-in mlpack/core host-matrix->list* host-matrix-cols host-matrix-rows mlpack-version)
+         (only-in racket/list append*)
          (only-in racket/match match)
          (only-in racket/string string-join))
 
 (provide body-of
+         int64-max
          invalid
          mlpack-u16s
          reseal
+         rows-item
+         rows-problems
+         rows-settings
          sealed
+         setting
          two-classes)
 
 (define magic #"\211rktmlpk")
@@ -65,3 +71,33 @@
 
 (define (invalid . where-and-detail)
   (string-append "bytes->model: the model is not valid: " (string-join where-and-detail ": ")))
+
+(define int64-max (sub1 (expt 2 63)))
+
+(define (setting overrides key default)
+  (match (assq key overrides)
+    [(list _ value) value]
+    [#f default]))
+
+(define (rows-item overrides)
+  `(f64-matrix ,(setting overrides 'rows 3)
+               ,(setting overrides 'cols 1)
+               ,@(setting overrides 'values '(0.0 1.0 2.0))))
+
+(define (rows-settings X)
+  (define rows (host-matrix-rows X))
+  (define cols (host-matrix-cols X))
+  `((rows ,rows) (cols ,cols)
+                 (values ,(append* (host-matrix->list* X)))
+                 (n-samples-fit ,rows)
+                 (n-features-in ,cols)))
+
+(define rows-problems
+  '((((rows 0) (values ())) "rows: expected at least 1 row and 1 column, got 0 by 1")
+    (((cols 0) (values ())) "rows: expected at least 1 row and 1 column, got 3 by 0")
+    (((values (0.0 +nan.0 2.0))) "rows: expected finite values, got +nan.0 at row 1, column 0")
+    (((values (0.0 1.0 -inf.0))) "rows: expected finite values, got -inf.0 at row 2, column 0")
+    (((values (+inf.0 1.0 2.0))) "rows: expected finite values, got +inf.0 at row 0, column 0")
+    (((values (+nan.0 1.0 2.0))) "rows: expected finite values, got +nan.0 at row 0, column 0")
+    (((values (-inf.0 1.0 2.0))) "rows: expected finite values, got -inf.0 at row 0, column 0")
+    (((values (0.0 1e300 2.0))) "rows: the values are too large for their distances")))

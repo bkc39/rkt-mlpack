@@ -35,6 +35,32 @@ inline model fit(const matrix& x, int64_t cols) {
   return model(fitted);
 }
 
+struct rebuilt {
+  int status = -1;
+  std::string message;
+  model fitted;
+};
+
+inline rebuilt rebuild(const matrix& x, int64_t cols) {
+  mlpackrkt_call call = {1, {}};
+  mlpackrkt_density* fitted = nullptr;
+  rebuilt result;
+  result.status = mlpackrkt_density_rebuild(&call, x.data(), x.size() / cols,
+                                            cols, &fitted);
+  result.message = call.message;
+  result.fitted = model(fitted);
+  return result;
+}
+
+inline matrix rows_of(const model& fitted, int64_t rows, int64_t cols) {
+  mlpackrkt_call call = {1, {}};
+  matrix x(rows * cols, -1);
+  EXPECT_EQ(mlpackrkt_density_rows(&call, fitted.get(), rows, cols, x.data()),
+            0)
+      << call.message;
+  return x;
+}
+
 struct settings {
   int64_t kernel = MLPACKRKT_GAUSSIAN;
   double bandwidth = 1;
