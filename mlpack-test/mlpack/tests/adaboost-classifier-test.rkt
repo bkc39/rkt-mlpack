@@ -215,7 +215,7 @@
   (define alternating
     (for/list ([i (in-range n)])
       (modulo i 2)))
-  (define least-bytes-of-a-tree-with-a-leaf-per-row (* 200 (sub1 (* 2 n))))
+  (define least-bytes-of-a-tree-with-a-leaf-per-row (* 72 (sub1 (* 2 n))))
   (define base (settled-memory-use))
   (let ([fitted (adaboost-classifier-fit chain alternating #:max-depth #f #:n-estimators 2)])
     (check >=

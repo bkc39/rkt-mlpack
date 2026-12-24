@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require mlpack
+         (only-in mlpack/tree/private/adaboost-classifier adaboost-classifier-result-tree)
          (only-in mlpack/tree/private/decision-tree-classifier decision-tree-classifier-result-tree)
          (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
          (only-in mlpack/tree/private/flat-tree flat-tree->hash)
@@ -53,12 +54,18 @@
     (for/list ([b (in-list features)])
       (for/sum ([x (in-list a)] [y (in-list b)]) (* x y)))))
 
-(define ((tree-probe tree-of #:accessors accessors #:predictions predictions) m)
+(define ((tree-probe tree-of
+                     #:accessors accessors
+                     #:predictions predictions
+                     #:close-predictions [close-predictions '()])
+         m)
   (cons (tree-entry (tree-of m))
         (append (for/list ([accessor (in-list accessors)])
                   (computed 'exact accessor m))
                 (for/list ([predict (in-list predictions)])
-                  (computed 'exact predict m six3-query)))))
+                  (computed 'exact predict m six3-query))
+                (for/list ([predict (in-list close-predictions)])
+                  (computed 'close predict m six3-query)))))
 
 (define probes
   (list
@@ -206,4 +213,12 @@
           (tree-probe extra-trees-regressor-result-tree
                       #:accessors (list extra-trees-regressor-result-n-features-in
                                         extra-trees-regressor-result-feature-importances)
-                      #:predictions (list extra-trees-regressor-predict)))))
+                      #:predictions (list extra-trees-regressor-predict)))
+   (probe "adaboost-classifier-result"
+          (lambda () (adaboost-classifier-fit six3 six3-classes #:n-estimators 3 #:max-depth 2))
+          (tree-probe adaboost-classifier-result-tree
+                      #:accessors (list adaboost-classifier-result-n-features-in
+                                        adaboost-classifier-result-classes
+                                        adaboost-classifier-result-estimator-weights)
+                      #:predictions (list adaboost-classifier-predict)
+                      #:close-predictions (list adaboost-classifier-predict-proba)))))

@@ -19,30 +19,30 @@
 
 (test-case "the table holds every kind of model this library can save"
   (check-equal? (sort (map model-kind-name kinds) string<?)
-                '("dbscan-result" "decision-tree-classifier-result"
-                                  "decision-tree-regressor-result"
-                                  "extra-trees-classifier-result"
-                                  "extra-trees-regressor-result"
-                                  "kernel-pca-result"
-                                  "kmeans-result"
-                                  "max-abs-scaler-result"
-                                  "mean-shift-result"
-                                  "min-max-scaler-result"
-                                  "nmf-result"
-                                  "nystroem-result"
-                                  "pca-result"
-                                  "radical-result"
-                                  "random-forest-classifier-result"
-                                  "random-forest-regressor-result"
-                                  "single-linkage-result"
-                                  "standard-scaler-result"
-                                  "tsvd-result")))
+                '("adaboost-classifier-result" "dbscan-result"
+                                               "decision-tree-classifier-result"
+                                               "decision-tree-regressor-result"
+                                               "extra-trees-classifier-result"
+                                               "extra-trees-regressor-result"
+                                               "kernel-pca-result"
+                                               "kmeans-result"
+                                               "max-abs-scaler-result"
+                                               "mean-shift-result"
+                                               "min-max-scaler-result"
+                                               "nmf-result"
+                                               "nystroem-result"
+                                               "pca-result"
+                                               "radical-result"
+                                               "random-forest-classifier-result"
+                                               "random-forest-regressor-result"
+                                               "single-linkage-result"
+                                               "standard-scaler-result"
+                                               "tsvd-result")))
 
 (define native-predicates
-  '(adaboost-classifier-result? kernel-density-result?
-                                kneighbors-classifier-result?
-                                kneighbors-regressor-result?
-                                nearest-neighbors-result?))
+  '(kernel-density-result? kneighbors-classifier-result?
+                           kneighbors-regressor-result?
+                           nearest-neighbors-result?))
 
 (test-case "every result of a fit this library can save has a kind"
   (define-values (variables _syntax) (module->exports 'mlpack))

@@ -23,7 +23,7 @@ A saved model holds no code. A file that is damaged or is not a saved model is r
 and so may be a file written by a later version of this library. Load only files you
 trust: a file made by hand can load as a model that predicts nonsense.
 
-Nearest neighbours, kernel density and AdaBoost cannot be saved yet.
+Nearest neighbours and kernel density cannot be saved yet.
 
 @defproc[(save-model [model any/c] [path path-string?]) void?]{
 

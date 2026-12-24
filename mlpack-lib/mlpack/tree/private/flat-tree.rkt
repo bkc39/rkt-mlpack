@@ -51,13 +51,19 @@
          (only-in syntax/parse/define define-syntax-parse-rule))
 
 (provide check-max-depth
+         copying-trees
          define-tree-accessors
+         flat-tree->arrays
          flat-tree->hash
          flat-tree-codec
+         flat-tree-n-features
+         flat-tree-starts
+         flat-tree-width
          grow-tree
          labels->codes
          mlpackrkt-tree-classifier-fit
          mlpackrkt-tree-regressor-fit
+         mlpackrkt-trees-free
          resolve-max-features
          resolve-max-samples
          resolve-min-samples-leaf

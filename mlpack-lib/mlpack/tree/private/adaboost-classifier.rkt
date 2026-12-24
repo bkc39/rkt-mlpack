@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _int64 _pointer _void define-cstruct)
+(require (only-in ffi/unsafe _fun _int _int64 _pointer define-cstruct void/reference-sink)
          (only-in mlpack/core/private/array
                   blank-matrix
                   blank-vector
@@ -8,6 +8,7 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector->list
+                  host-vector-length
                   host-vector-memory
                   host-vector-ref)
          (only-in mlpack/core/private/define-who define/who)
@@ -15,7 +16,7 @@
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes)
          (only-in mlpack/core/private/native call-native define-native)
-         (only-in mlpack/core/private/native-model fit-native-model native-model-pointer)
+         (only-in mlpack/core/private/native-model call-with-native-model)
          (only-in mlpack/core/private/scalars
                   check-count
                   check-matrix
@@ -23,18 +24,29 @@
                   check-width
                   choice-code)
          (only-in racket/match match-define)
-         (only-in "flat-tree.rkt" check-max-depth labels->codes resolve-min-samples-leaf))
+         (only-in "flat-tree.rkt"
+                  check-max-depth
+                  copying-trees
+                  flat-tree->arrays
+                  flat-tree-n-features
+                  flat-tree-starts
+                  labels->codes
+                  mlpackrkt-trees-free
+                  resolve-min-samples-leaf
+                  tree-problem))
 
 (provide adaboost-classifier-fit
          adaboost-classifier-params
          adaboost-classifier-predict
          adaboost-classifier-predict-proba
+         adaboost-classifier-result
          adaboost-classifier-result-classes
          adaboost-classifier-result-estimator-weights
          adaboost-classifier-result-n-features-in
+         adaboost-classifier-result-tree
          adaboost-classifier-result?)
 
-(struct adaboost-classifier-result (model labels cols weights))
+(struct adaboost-classifier-result (tree labels weights))
 
 (define-hyperparameters adaboost-classifier-params
   [n-estimators 50]
@@ -56,6 +68,14 @@
    [random-state _int64])
   #:malloc-mode 'atomic-interior)
 
+(define-cstruct _boosted
+  ([trees _pointer]
+   [weights _pointer]
+   [n-trees _int64]
+   [n-classes _int64]
+   [n-features _int64])
+  #:malloc-mode 'atomic-interior)
+
 (define-native
  mlpackrkt-adaboost-fit
  (_fun #:blocking? #t _pointer _options-pointer _pointer _pointer _pointer _pointer _pointer -> _int))
@@ -63,10 +83,8 @@
 (define-native mlpackrkt-adaboost-weights (_fun #:blocking? #t _pointer _pointer _pointer -> _int))
 
 (define-native mlpackrkt-adaboost-predict
-               (_fun #:blocking? #t _pointer _pointer _pointer _int64 _int64 _pointer _pointer
+               (_fun #:blocking? #t _pointer _boosted-pointer _pointer _int64 _int64 _pointer _pointer
                      -> _int))
-
-(define-native mlpackrkt-adaboost-free (_fun _pointer -> _void))
 
 (define/who (adaboost-classifier-fit who X y #:hyperparameters adaboost-classifier-params)
   (check-matrix who 'X X)
@@ -91,27 +109,32 @@
                   (min leaf rows)
                   random-state))
   (define codes (labels->codes labels))
-  (define n-trees-cell (blank-vector 1 'int64))
-  (define bytes-cell (blank-vector 1 'int64))
-  (define model
-    (fit-native-model who
-                      mlpackrkt-adaboost-free
-                      0
-                      (lambda (call cell)
-                        (mlpackrkt-adaboost-fit call
-                                                options
-                                                (host-matrix-memory X)
-                                                (host-vector-memory codes)
-                                                cell
-                                                (host-vector-memory n-trees-cell)
-                                                (host-vector-memory bytes-cell)))
-                      #:bytes-after (lambda () (host-vector-ref bytes-cell 0))))
-  (define weights (blank-vector (host-vector-ref n-trees-cell 0) 'float64))
-  (call-native
+  (define n-trees (blank-vector 1 'int64))
+  (define n-nodes (blank-vector 1 'int64))
+  (call-with-native-model
    who
-   (lambda (call)
-     (mlpackrkt-adaboost-weights call (native-model-pointer model) (host-vector-memory weights))))
-  (adaboost-classifier-result model labels cols weights))
+   mlpackrkt-trees-free
+   (lambda (call cell)
+     (mlpackrkt-adaboost-fit call
+                             options
+                             (host-matrix-memory X)
+                             (host-vector-memory codes)
+                             cell
+                             (host-vector-memory n-trees)
+                             (host-vector-memory n-nodes)))
+   (lambda ()
+     (define n-estimators (host-vector-ref n-trees 0))
+     (define-values (tree copy)
+       (copying-trees (host-vector-ref n-nodes 0) cols n-classes n-estimators))
+     (define weights (blank-vector n-estimators 'float64))
+     (values (adaboost-classifier-result tree labels weights)
+             (lambda (call grown)
+               (define copied (copy call grown))
+               (cond
+                 [(zero? copied)
+                  (begin0 (mlpackrkt-adaboost-weights call grown (host-vector-memory weights))
+                    (void/reference-sink weights))]
+                 [else copied]))))))
 
 (define (fitted who result)
   (check-result who 'adaboost-classifier-result adaboost-classifier-result? result)
@@ -121,35 +144,83 @@
   (labels-classes (adaboost-classifier-result-labels (fitted who result))))
 
 (define/who (adaboost-classifier-result-n-features-in who result)
-  (adaboost-classifier-result-cols (fitted who result)))
+  (flat-tree-n-features (adaboost-classifier-result-tree (fitted who result))))
 
 (define/who (adaboost-classifier-result-estimator-weights who result)
   (adaboost-classifier-result-weights (fitted who result)))
 
+(define (shape-problem tree labels weights)
+  (define classes (length (labels-classes labels)))
+  (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
+  (define given (host-vector-length weights))
+  (cond
+    [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
+    [(tree-problem tree classes #f)]
+    [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
+    [else #f]))
+
 (define (checked who result X)
-  (check-width who 'X X (adaboost-classifier-result-cols (fitted who result)))
+  (match-define (adaboost-classifier-result tree labels weights) (fitted who result))
+  (define problem (shape-problem tree labels weights))
+  (when problem
+    (raise-mlpack who "~a" problem))
+  (check-width who 'X X (flat-tree-n-features tree))
   result)
 
-(define (vote who model X #:labels [codes #f] #:probabilities [probabilities #f])
+(define (vote who result X #:labels [codes #f] #:probabilities [probabilities #f])
+  (match-define (adaboost-classifier-result tree labels weights) result)
+  (define arrays (flat-tree->arrays tree))
+  (define model
+    (make-boosted arrays
+                  (host-vector-memory weights)
+                  (host-vector-length weights)
+                  (length (labels-classes labels))
+                  (flat-tree-n-features tree)))
   (call-native who
                (lambda (call)
-                 (mlpackrkt-adaboost-predict call
-                                             (native-model-pointer model)
-                                             (host-matrix-memory X)
-                                             (host-matrix-rows X)
-                                             (host-matrix-cols X)
-                                             (and codes (host-vector-memory codes))
-                                             (and probabilities
-                                                  (host-matrix-memory probabilities))))))
+                 (begin0 (mlpackrkt-adaboost-predict call
+                                                     model
+                                                     (host-matrix-memory X)
+                                                     (host-matrix-rows X)
+                                                     (host-matrix-cols X)
+                                                     (and codes (host-vector-memory codes))
+                                                     (and probabilities
+                                                          (host-matrix-memory probabilities)))
+                   (void/reference-sink result arrays model)))))
 
 (define/who (adaboost-classifier-predict-proba who result X)
-  (match-define (adaboost-classifier-result model labels _ _) (checked who result X))
+  (match-define (adaboost-classifier-result _ labels _) (checked who result X))
   (define probabilities (blank-matrix (host-matrix-rows X) (length (labels-classes labels))))
-  (vote who model X #:probabilities probabilities)
+  (vote who result X #:probabilities probabilities)
   probabilities)
 
 (define/who (adaboost-classifier-predict who result X)
-  (match-define (adaboost-classifier-result model labels _ _) (checked who result X))
+  (match-define (adaboost-classifier-result _ labels _) (checked who result X))
   (define codes (blank-vector (host-matrix-rows X) 'int64))
-  (vote who model X #:labels codes)
+  (vote who result X #:labels codes)
   (decode-labels labels (host-vector->list codes)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in mlpack/core/private/labels labels-codec)
+           (only-in racket/flonum ->fl fl* fl+ fl= fl> fl>= flabs flexpt)
+           (only-in "flat-tree.rkt" flat-tree-codec))
+  (define epsilon (flexpt 2.0 -52.0))
+  (define (adaboost-problem tree labels weights)
+    (define each (host-vector->list weights))
+    (define sum (foldl fl+ 0.0 each))
+    (define sizes (foldl (lambda (w total) (fl+ total (flabs w))) 0.0 each))
+    (define bound (fl* (->fl (* 2 (add1 (length each)))) (fl* epsilon sizes)))
+    (cond
+      [(shape-problem tree labels weights)]
+      [(not (andmap rational? each)) "weights: the trees' weights are not finite"]
+      [(fl= sizes +inf.0) "weights: the trees' weights are too large"]
+      ;; n additions in any order err by under n * epsilon * sizes / 2, and 1e-300 keeps half the sum normal
+      [(not (and (fl>= sum 1e-300) (fl> sum bound))) "weights: no tree is better than chance"]
+      [else #f]))
+  (define-model-kind adaboost-classifier-kind
+                     adaboost-classifier-result
+                     #:problem adaboost-problem
+                     [tree (codec flat-tree-codec)]
+                     [labels (codec labels-codec)]
+                     [weights float64-vector]))

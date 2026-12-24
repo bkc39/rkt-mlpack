@@ -7,7 +7,7 @@
          (only-in racket/flonum flvector)
          (only-in racket/list range)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals check-refusals)
+         (only-in "private/laws.rkt" allocated check-all-refusals check-refusals)
          (only-in "private/model-bytes.rkt" mlpack-u16s reseal sealed)
          (only-in "private/model-probes.rkt" six3))
 
@@ -120,8 +120,7 @@
    (nearest-neighbors-fit six3 #:n-neighbors 2)
    (kneighbors-classifier-fit six3 six3-classes #:n-neighbors 2)
    (kneighbors-regressor-fit six3 (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)) #:n-neighbors 2)
-   (kernel-density-fit six3)
-   (adaboost-classifier-fit six3 six3-classes #:n-estimators 2)))
+   (kernel-density-fit six3)))
 
 (define (refused-model who v)
   (format "~a: model: expected a model this library can save, got ~e" who v))
@@ -389,11 +388,6 @@
    (decision-tree-regressor-result-n-features-in (from-bytes (forged-n-features (expt 2 24))))
    (expt 2 24)))
 
-(define (allocated thunk)
-  (define before (current-memory-use 'cumulative))
-  (thunk)
-  (- (current-memory-use 'cumulative) before))
-
 (test-case "a forest's importances cost its nodes and its columns, not their product"
   (define trees 512)
   (define columns (expt 2 16))
@@ -459,6 +453,15 @@
   (check-refusals [refusal (from-bytes (with-class (bytes 0 0 0 0 0 0 0 0 64)))])
   (define long (with-class (make-bytes 65536 255)))
   (check < (allocated (lambda () (check-refusals [refusal (from-bytes long)]))) (* 16 1024 1024)))
+
+(test-case "long string labels cost at most 16 times the file's size to load and to save"
+  (for ([n (in-list '(100000 400000))])
+    (define b
+      (sealed (classifier-items
+               `((u8 2) (u8 0) (count 2) (str ,(make-string n #\a)) (str ,(make-string n #\b))))))
+    (define loaded #f)
+    (check < (allocated (lambda () (set! loaded (from-bytes b)))) (* 16 (bytes-length b)))
+    (check < (allocated (lambda () (model->bytes loaded))) (* 16 (bytes-length b)))))
 
 (test-case "a file name of 252 bytes saves and loads"
   (define path (build-path (fresh-directory) (make-string 252 #\a)))
