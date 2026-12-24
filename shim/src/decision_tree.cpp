@@ -88,7 +88,7 @@ struct fit {
     const arma::uvec kept = arma::find(w > 0);
     grown_tree tree = std::make_unique<mlpackrkt_trees>();
     mlpackrkt::on_stack(mlpackrkt::stack_for(options, kept.n_elem), [&] {
-      mlpackrkt::seed_tree(this_tree.generator,
+      mlpackrkt::seed_tree(this_tree().generator,
                            static_cast<uint64_t>(options.random_state),
                            static_cast<uint32_t>(t), 0);
       const auto depth = static_cast<size_t>(options.max_depth);

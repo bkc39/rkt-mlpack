@@ -42,7 +42,7 @@ if(MLPACKRKT_SANITIZE)
   target_link_options(mlpackrkt_options INTERFACE -fsanitize=${MLPACKRKT_SANITIZE})
 endif()
 
-add_library(mlpackrkt SHARED src/core.cpp src/dbscan.cpp src/decision_tree.cpp src/density.cpp
+add_library(mlpackrkt SHARED src/adaboost.cpp src/core.cpp src/dbscan.cpp src/decision_tree.cpp src/density.cpp
   src/kernel_pca.cpp
   src/kmeans.cpp src/mean_shift.cpp src/neighbors.cpp src/nmf.cpp src/nystroem.cpp src/pca.cpp
   src/projection.cpp src/radical.cpp src/scalers.cpp src/single_linkage.cpp
@@ -50,7 +50,7 @@ add_library(mlpackrkt SHARED src/core.cpp src/dbscan.cpp src/decision_tree.cpp s
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 # Clang fuses a product with its sum on arm64, which rounds differently: not in
 # the trees, mlpack's gains included, so that they are the same everywhere.
-set_source_files_properties(src/decision_tree.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+set_source_files_properties(src/adaboost.cpp src/decision_tree.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
   VISIBILITY_INLINES_HIDDEN ON)
@@ -70,7 +70,7 @@ if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
   add_executable(mlpackrkt_tests
-    tests/core_test.cpp tests/dbscan_test.cpp tests/density_test.cpp tests/kernel_test.cpp
+    tests/adaboost_test.cpp tests/core_test.cpp tests/dbscan_test.cpp tests/density_test.cpp tests/kernel_test.cpp
     tests/kmeans_test.cpp tests/mean_shift_test.cpp tests/neighbors_test.cpp tests/nmf_test.cpp
     tests/pca_test.cpp tests/radical_test.cpp tests/scalers_test.cpp
     tests/forest_test.cpp tests/single_linkage_test.cpp tests/tree_test.cpp tests/tree_split_test.cpp tests/tsvd_test.cpp

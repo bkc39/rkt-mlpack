@@ -71,13 +71,13 @@ std::vector<size_t> drawn(column_draw& draw, bool varies = false) {
   std::vector<size_t> columns;
   for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next()) {
     columns.push_back(c);
-    mlpackrkt::this_tree.varied = varies;
+    mlpackrkt::this_tree().varied = varies;
   }
   return columns;
 }
 
 TEST(TreeSplit, EveryColumnIsTriedInADrawnOrder) {
-  mlpackrkt::seed_tree(mlpackrkt::this_tree.generator, 7, 0, 0);
+  mlpackrkt::seed_tree(mlpackrkt::this_tree().generator, 7, 0, 0);
   column_draw all(5), more(9);
   all.Dimensions() = more.Dimensions() = 5;
   std::set<std::vector<size_t>> orders;
@@ -98,7 +98,7 @@ TEST(TreeSplit, DrawnColumnsAreDistinctAndRepeat) {
   std::vector<std::vector<size_t>> first, again, other;
   for (auto [seed, draws] :
        {std::pair{11, &first}, std::pair{11, &again}, std::pair{12, &other}}) {
-    mlpackrkt::seed_tree(mlpackrkt::this_tree.generator, seed, 0, 0);
+    mlpackrkt::seed_tree(mlpackrkt::this_tree().generator, seed, 0, 0);
     for (int node = 0; node < 10000; ++node)
       draws->push_back(drawn(draw, true));
   }
@@ -123,7 +123,7 @@ TEST(TreeSplit, ANodeGoesOnUntilAColumnVaries) {
   std::vector<size_t> columns;
   for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next()) {
     columns.push_back(c);
-    mlpackrkt::this_tree.varied = columns.size() == 5;
+    mlpackrkt::this_tree().varied = columns.size() == 5;
   }
   EXPECT_EQ(columns.size(), 5u);
 }

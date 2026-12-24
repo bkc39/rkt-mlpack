@@ -225,8 +225,6 @@
 
 (test-case "splits that lower only rounding error give shares of that error"
   (define X (list*->host-matrix '((0 0) (0 0) (0 1) (0 1) (1 0) (1 0) (1 1) (1 1))))
-  (define (finite? x)
-    (and (flonum? x) (< -inf.0 x +inf.0)))
   (define (negatives xs)
     (map (lambda (x) (fl< x 0.0)) xs))
   (for* ([case (in-list
@@ -249,7 +247,7 @@
      (['model (model-name m)] ['case case] ['importances found] ['gains gains] ['total total])
      (check > (n-leaves fitted) 1)
      (for ([x (in-list found)])
-       (check-pred finite? x))
+       (check-pred rational? x))
      (cond
        [(fl> total 0.0)
         (check-= (apply + found) 1.0 1e-9)

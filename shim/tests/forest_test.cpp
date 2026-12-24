@@ -35,8 +35,8 @@ struct sides {
 };
 
 TEST(Forest, ARandomThresholdIsDrawnBetweenTheLeastAndGreatest) {
-  mlpackrkt::seed_tree(this_tree.generator, 3, 0, 0);
-  std::mt19937_64 copy = this_tree.generator;
+  mlpackrkt::seed_tree(this_tree().generator, 3, 0, 0);
+  std::mt19937_64 copy = this_tree().generator;
   const double u = static_cast<double>(copy() >> 11) * 0x1.0p-53;
   const arma::rowvec x = {4, 1, 9, 2};
   sides gain;
@@ -58,22 +58,22 @@ TEST(Forest, ARandomThresholdIsDrawnBetweenTheLeastAndGreatest) {
 }
 
 TEST(Forest, AThresholdLeavingTooFewRowsGivesNoSplitButTheColumnVaried) {
-  mlpackrkt::seed_tree(this_tree.generator, 3, 0, 0);
+  mlpackrkt::seed_tree(this_tree().generator, 3, 0, 0);
   sides gain;
   double t = 0, scaled = 0;
-  this_tree.varied = false;
+  this_tree().varied = false;
   EXPECT_FALSE(random_threshold::search(arma::rowvec{0, 10, 10, 10, 10}, 2,
                                         gain, t, scaled));
-  EXPECT_TRUE(this_tree.varied);
-  this_tree.varied = false;
+  EXPECT_TRUE(this_tree().varied);
+  this_tree().varied = false;
   EXPECT_FALSE(
       random_threshold::search(arma::rowvec{5, 5, 5}, 1, gain, t, scaled));
-  EXPECT_FALSE(this_tree.varied);
+  EXPECT_FALSE(this_tree().varied);
 }
 
 TEST(Forest, OfRandomSplitsTheBestWinsAndALaterEqualOneDoesNot) {
   using split = mlpackrkt::random_split<mlpack::GiniGain>;
-  mlpackrkt::seed_tree(this_tree.generator, 5, 0, 0);
+  mlpackrkt::seed_tree(this_tree().generator, 5, 0, 0);
   const arma::Row<size_t> labels = {0, 0, 1, 1};
   const arma::rowvec weights(4, arma::fill::ones);
   split::AuxiliarySplitInfo aux;
