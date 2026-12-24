@@ -45,17 +45,22 @@ def rows_and_labels(request):
 
 
 def scores(request):
-    """Accuracy, or R² for a regressor, over random_state 0 to seeds - 1."""
+    """Accuracy, or R² for a regressor, over random_state 0 to seeds - 1, and the
+    mean importances of the same fits."""
     x, y, z, truth = split(request["data"])
     model = MODELS[request["model"]]
-    per_seed = [
-        model(n_estimators=100, random_state=seed, n_jobs=1).fit(x, y).score(z, truth)
+    models = [
+        model(n_estimators=100, random_state=seed, n_jobs=1).fit(x, y)
         for seed in range(request["seeds"])
     ]
+    per_seed = [m.score(z, truth) for m in models]
     return {
         "per_seed": per_seed,
         "mean": float(numpy.mean(per_seed)),
         "least": min(per_seed),
+        "importances": numpy.mean(
+            [m.feature_importances_ for m in models], axis=0
+        ).tolist(),
     }
 
 

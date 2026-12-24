@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in json json-null read-json write-json)
+         (only-in racket/list take)
          (only-in racket/match == match match-define)
          (only-in racket/math infinite?)
          (only-in racket/port with-input-from-string with-output-to-string)
@@ -15,9 +16,11 @@
          check-close
          check-defaults
          check-twin
+         largest
          rows-of
          same-rounding?
-         test-twin)
+         test-twin
+         widest-gap)
 
 ;; The Nix check and shell set this to a Python with scikit-learn.
 (define python (getenv "MLPACK_TWIN_PYTHON"))
@@ -66,6 +69,21 @@
       [(list? g) (check-close g w tolerance)]
       [(and (flonum? w) (infinite? w)) (check-equal? g w)]
       [else (check-within g w (* tolerance (max 1.0 (abs w))))])))
+
+(define (largest k xs)
+  (define ranked
+    (sort (for/list ([x (in-list xs)]
+                     [j (in-naturals)])
+            (cons x j))
+          >
+          #:key car))
+  (sort (map cdr (take ranked k)) <))
+
+(define (widest-gap xs ys)
+  (for/fold ([gap 0.0])
+            ([x (in-list xs)]
+             [y (in-list ys)])
+    (max gap (abs (- x y)))))
 
 (define (racket-name key)
   (string->symbol (string-replace (symbol->string key) "_" "-")))

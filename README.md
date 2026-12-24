@@ -9,7 +9,7 @@ recommenders.
 **Status:** early. It has k-means, DBSCAN, mean shift and single linkage; PCA,
 truncated SVD, NMF, kernel PCA and RADICAL; scalers; nearest neighbours, with a
 classifier and a regressor; kernel density; and decision trees, random forests and extra trees for classes
-and targets:
+and targets, and AdaBoost for two classes:
 
 ```racket
 (require mlpack)

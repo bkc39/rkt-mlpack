@@ -5,8 +5,7 @@
 
 (provide call-with-native-model
          fit-native-model
-         native-model-pointer
-         search-tree-bytes)
+         native-model-pointer)
 
 (struct native-model (cell))
 
@@ -15,7 +14,7 @@
 
 ;; The finalizer is there before the fit, so that killing the caller leaks nothing.
 ;; The phantom bytes tell the collector how much memory a dropped model holds.
-(define (fit-native-model who free bytes fit)
+(define (fit-native-model who free bytes fit #:bytes-after [bytes-after #f] #:refuse [refuse #f])
   (define cell (malloc _pointer 'atomic-interior))
   (ptr-set! cell _pointer #f)
   (define model (native-model cell))
@@ -27,7 +26,10 @@
   (call-native who
                (lambda (call)
                  (begin0 (fit call cell)
-                   (void/reference-sink model))))
+                   (void/reference-sink model)))
+               #:refuse refuse)
+  (when bytes-after
+    (set-phantom-bytes! size (bytes-after)))
   model)
 
 ;; `prepare` runs after the fit and returns the result and the model's last use,
@@ -47,7 +49,3 @@
                                  (free pointer)
                                  (void/reference-sink model)))))
   result)
-
-;; The rows and their order, and a box per column for every seven rows or so.
-(define (search-tree-bytes rows cols)
-  (* 16 rows (+ cols 3)))

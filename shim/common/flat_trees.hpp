@@ -12,6 +12,7 @@ struct mlpackrkt_trees {
   int64_t width;
   std::vector<int64_t> starts{0}, feature, left, right, n_node_samples;
   std::vector<double> threshold, weighted_n_node_samples, impurity, value;
+  std::vector<double> weights;
 
   mlpackrkt_tree_arrays arrays() {
     return {starts.data(),
@@ -41,10 +42,16 @@ inline size_t leaf_of(const mlpackrkt_tree_arrays& trees, size_t root,
   return node;
 }
 
+struct no_visit {
+  template <class Node>
+  void operator()(const Node&, bool) const {}
+};
+
 // Appends mlpack's tree to the set in pre-order, without recursion. The
 // threshold is in the split's auxiliary information, a base of every node.
-template <class Split, class Tree>
-void flatten(const Tree& root, mlpackrkt_trees& set) {
+// Calls visit(node, leaf) once the node's arrays are pushed.
+template <class Split, class Tree, class Visit = no_visit>
+void flatten(const Tree& root, mlpackrkt_trees& set, Visit&& visit = Visit()) {
   const size_t first = set.feature.size();
   constexpr size_t kNone = SIZE_MAX;
   std::vector<std::pair<const Tree*, size_t>> pending{{&root, kNone}};
@@ -62,6 +69,7 @@ void flatten(const Tree& root, mlpackrkt_trees& set) {
     set.threshold.push_back(leaf ? -2.0 : split.threshold);
     set.left.push_back(leaf ? -1 : index + 1);
     set.right.push_back(-1);
+    visit(*node, leaf);
     if (!leaf) {
       pending.emplace_back(&node->Child(1), set.right.size() - 1);
       pending.emplace_back(&node->Child(0), kNone);

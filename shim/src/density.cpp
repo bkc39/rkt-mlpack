@@ -5,11 +5,12 @@
 #include <mlpack/methods/kde/kde.hpp>
 #include <mlpack/methods/neighbor_search/neighbor_search.hpp>
 #include <stdexcept>
+#include <vector>
 
-#include "blocks.hpp"
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
+#include "tree_on_stack.hpp"
 
 namespace {
 
@@ -30,15 +31,17 @@ using nearest_rules =
 }  // namespace
 
 struct mlpackrkt_density {
-  explicit mlpackrkt_density(const arma::mat& points) : rows(points) {}
+  explicit mlpackrkt_density(const arma::mat& points)
+      : rows(points.n_cols, points, order) {}
 
-  tree rows;
+  // Declared before `rows`, whose constructor fills it.
+  std::vector<size_t> order;
+  mlpackrkt::tree_on_stack<tree> rows;
 };
 
 namespace {
 
 using mlpackrkt::borrow_rows;
-using mlpackrkt::for_blocks;
 using mlpackrkt::require;
 using mlpackrkt::require_measurable;
 
@@ -85,10 +88,11 @@ void search(Rules& rules, size_t query, const tree& rows) {
 }
 
 template <int64_t kind>
-void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
-                   double rtol, double log_weight, double* densities) {
-  const arma::mat& points = rows.Dataset();
-  for_blocks(queries.n_cols, 64, [&](size_t first, size_t last) {
+void log_densities(const mlpackrkt::tree_on_stack<tree>& rows,
+                   const arma::mat& queries, double bandwidth, double rtol,
+                   double log_weight, double* densities) {
+  const arma::mat& points = rows->Dataset();
+  rows.for_blocks(queries.n_cols, 64, [&](size_t first, size_t last) {
     const arma::mat block = queries.cols(first, last - 1);
     const size_t count = block.n_cols;
     metric distance;
@@ -97,7 +101,7 @@ void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
     if (kernel<kind>::endless) {
       nearest_rules near(points, block, 1, distance);
       for (size_t query = 0; query < count; ++query)
-        search(near, query, rows);
+        search(near, query, *rows);
       near.GetResults(found, nearest);
     }
     kernel<kind> shares = {bandwidth};
@@ -108,10 +112,21 @@ void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
                                                      shares, false, false);
     for (size_t query = 0; query < count; ++query) {
       shares.nearest = nearest(query);
-      search(sum, query, rows);
+      search(sum, query, *rows);
       densities[first + query] =
           log_weight + shares.log_at_nearest() + std::log(sums(query));
     }
+  });
+}
+
+int fit_named(mlpackrkt_call* call, const double* x, int64_t rows, int64_t cols,
+              mlpackrkt_density** fitted, const char* name) {
+  return mlpackrkt::guarded(call, [&] {
+    const arma::mat& points =
+        borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
+            .points;
+    require_measurable(points, true, name);
+    *fitted = new mlpackrkt_density(points);
   });
 }
 
@@ -119,13 +134,7 @@ void log_densities(const tree& rows, const arma::mat& queries, double bandwidth,
 
 int mlpackrkt_density_fit(mlpackrkt_call* call, const double* x, int64_t rows,
                           int64_t cols, mlpackrkt_density** fitted) {
-  return mlpackrkt::guarded(call, [&] {
-    const arma::mat& points =
-        borrow_rows(x, static_cast<size_t>(rows), static_cast<size_t>(cols))
-            .points;
-    require_measurable(points, true, "X");
-    *fitted = new mlpackrkt_density(points);
-  });
+  return fit_named(call, x, rows, cols, fitted, "X");
 }
 
 void mlpackrkt_density_free(mlpackrkt_density* fitted) {
@@ -137,7 +146,7 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
                           double bandwidth, double rtol, double log_weight,
                           double* densities) {
   return mlpackrkt::guarded(call, [&] {
-    const tree& points = fitted->rows;
+    const tree& points = *fitted->rows;
     const arma::mat& queries =
         borrow_rows(x, static_cast<size_t>(rows), points.Dataset().n_rows)
             .points;
@@ -163,6 +172,22 @@ int mlpackrkt_density_log(mlpackrkt_call* call, const mlpackrkt_density* fitted,
           throw std::invalid_argument("kernel: unknown code");
       }
     }();
-    estimate(points, queries, bandwidth, rtol, log_weight, densities);
+    estimate(fitted->rows, queries, bandwidth, rtol, log_weight, densities);
   });
+}
+
+int mlpackrkt_density_rows(mlpackrkt_call* call,
+                           const mlpackrkt_density* fitted, int64_t rows,
+                           int64_t cols, double* x) {
+  return mlpackrkt::guarded(call, [&] {
+    mlpackrkt::copy_in_given_order(fitted->rows->Dataset(), fitted->order, x,
+                                   static_cast<size_t>(rows),
+                                   static_cast<size_t>(cols));
+  });
+}
+
+int mlpackrkt_density_rebuild(mlpackrkt_call* call, const double* x,
+                              int64_t rows, int64_t cols,
+                              mlpackrkt_density** fitted) {
+  return fit_named(call, x, rows, cols, fitted, "rows");
 }

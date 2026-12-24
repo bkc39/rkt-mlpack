@@ -82,3 +82,12 @@
 (define/who (tsvd-fit-transform who X #:hyperparameters tsvd-params)
   (define result (fit who X n-components n-iter n-oversamples random-state))
   (values result (transform who result X)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (define-model-kind tsvd-kind
+                     tsvd-result
+                     [components float64-matrix]
+                     [explained-variance float64-vector]
+                     [explained-variance-ratio float64-vector]
+                     [singular-values float64-vector]))

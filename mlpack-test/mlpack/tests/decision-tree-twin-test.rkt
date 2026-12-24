@@ -103,6 +103,12 @@
      (for ([ours (in-list (hash-ref arrays 'value))]
            [want (in-list (hash-ref theirs 'value))])
        (check-within-root ours want))
+     (check-close (host-vector->list ((if classify?
+                                          decision-tree-classifier-result-feature-importances
+                                          decision-tree-regressor-result-feature-importances)
+                                      fitted))
+                  (hash-ref theirs 'feature_importances)
+                  1e-12)
      (define queries (list*->host-matrix (hash-ref data 'queries)))
      (cond
        [classify?

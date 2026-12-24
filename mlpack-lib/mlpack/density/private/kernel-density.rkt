@@ -12,10 +12,8 @@
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
-         (only-in mlpack/core/private/native-model
-                  fit-native-model
-                  native-model-pointer
-                  search-tree-bytes)
+         (only-in mlpack/core/private/native-model native-model-pointer)
+         (only-in mlpack/core/private/rows-tree fit-rows-tree rows-tree-codec rows-tree-model)
          (only-in mlpack/core/private/scalars
                   check-fraction
                   check-matrix
@@ -34,7 +32,7 @@
          kernel-density-score
          kernel-density-score-samples)
 
-(struct kernel-density-result (model n-samples-fit n-features-in bandwidth kernel rtol))
+(struct kernel-density-result (tree n-samples-fit n-features-in bandwidth kernel rtol))
 
 (define-hyperparameters kernel-density-params
   [bandwidth 1.0]
@@ -47,6 +45,19 @@
                (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer -> _int))
 
 (define-native mlpackrkt-density-free (_fun _pointer -> _void))
+
+(define-native mlpackrkt-density-rows
+               (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer -> _int))
+
+(define-native mlpackrkt-density-rebuild
+               (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer -> _int))
+
+(define density-tree-codec
+  (rows-tree-codec "a density tree"
+                   16
+                   mlpackrkt-density-free
+                   mlpackrkt-density-rows
+                   mlpackrkt-density-rebuild))
 
 (define-native
  mlpackrkt-density-log
@@ -73,19 +84,16 @@
   (define resolved (bandwidth-for who bandwidth rows cols))
   (choice-code who 'kernel kernel-codes kernel)
   (check-fraction who 'rtol rtol)
-  (define (fit call fitted)
-    (mlpackrkt-density-fit call (host-matrix-memory X) rows cols fitted))
-  (kernel-density-result
-   (fit-native-model who mlpackrkt-density-free (search-tree-bytes rows cols) fit)
-   rows
-   cols
-   resolved
-   kernel
-   (real->double-flonum rtol)))
+  (kernel-density-result (fit-rows-tree who mlpackrkt-density-free mlpackrkt-density-fit X)
+                         rows
+                         cols
+                         resolved
+                         kernel
+                         (real->double-flonum rtol)))
 
 (define (log-densities who result X)
   (check-result who 'kernel-density-result kernel-density-result? result)
-  (match-define (kernel-density-result model fitted cols bandwidth kernel rtol) result)
+  (match-define (kernel-density-result tree fitted cols bandwidth kernel rtol) result)
   (check-width who 'X X cols)
   (define rows (host-matrix-rows X))
   (define densities (blank-vector rows 'float64))
@@ -93,7 +101,7 @@
   (call-native who
                (lambda (call)
                  (mlpackrkt-density-log call
-                                        (native-model-pointer model)
+                                        (native-model-pointer (rows-tree-model tree))
                                         (host-matrix-memory X)
                                         rows
                                         (hash-ref kernel-codes kernel)
@@ -107,3 +115,25 @@
 
 (define/who (kernel-density-score who result X)
   (apply + (host-vector->list (log-densities who result X))))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in mlpack/core/private/rows-tree tree-shape-problem)
+           (only-in mlpack/core/private/scalars choice-problem))
+  (define (kernel-density-problem tree n-samples-fit n-features-in bandwidth kernel rtol)
+    (cond
+      [(tree-shape-problem tree n-samples-fit n-features-in)]
+      [(not (< 0.0 bandwidth +inf.0))
+       (format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)]
+      [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]
+      [(not (<= 0.0 rtol 1.0)) (format "rtol: expected a real from 0 to 1, got ~a" rtol)]
+      [else #f]))
+  (define-model-kind kernel-density-kind
+                     kernel-density-result
+                     #:problem kernel-density-problem
+                     [tree (codec density-tree-codec)]
+                     [n-samples-fit count]
+                     [n-features-in count]
+                     [bandwidth flonum]
+                     [kernel symbol]
+                     [rtol flonum]))

@@ -4,6 +4,7 @@
          mlpack/core
          mlpack/decomposition
          mlpack/density
+         mlpack/model
          mlpack/neighbors
          mlpack/preprocessing
          mlpack/table
@@ -13,6 +14,7 @@
                        mlpack/core
                        mlpack/decomposition
                        mlpack/density
+                       mlpack/model
                        mlpack/neighbors
                        mlpack/preprocessing
                        mlpack/table

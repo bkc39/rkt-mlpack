@@ -162,6 +162,7 @@ def tree(request):
         "n_node_samples": t.n_node_samples.tolist(),
         "weighted_n_node_samples": t.weighted_n_node_samples.tolist(),
         "impurity": t.impurity.tolist(),
+        "feature_importances": model.feature_importances_.tolist(),
         "value": t.value.reshape(t.node_count, -1).tolist(),
         "predict": model.predict(z).tolist(),
         "train_predict": model.predict(x).tolist(),

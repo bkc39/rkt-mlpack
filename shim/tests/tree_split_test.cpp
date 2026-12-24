@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-#include <pthread.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +12,7 @@
 #include "best_split.hpp"
 #include "column_draw.hpp"
 #include "mlpackrkt.h"
+#include "small_stack.hpp"
 
 namespace {
 
@@ -71,13 +71,13 @@ std::vector<size_t> drawn(column_draw& draw, bool varies = false) {
   std::vector<size_t> columns;
   for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next()) {
     columns.push_back(c);
-    mlpackrkt::this_tree.varied = varies;
+    mlpackrkt::this_tree().varied = varies;
   }
   return columns;
 }
 
 TEST(TreeSplit, EveryColumnIsTriedInADrawnOrder) {
-  mlpackrkt::seed_tree(mlpackrkt::this_tree.generator, 7, 0, 0);
+  mlpackrkt::seed_tree(mlpackrkt::this_tree().generator, 7, 0, 0);
   column_draw all(5), more(9);
   all.Dimensions() = more.Dimensions() = 5;
   std::set<std::vector<size_t>> orders;
@@ -98,7 +98,7 @@ TEST(TreeSplit, DrawnColumnsAreDistinctAndRepeat) {
   std::vector<std::vector<size_t>> first, again, other;
   for (auto [seed, draws] :
        {std::pair{11, &first}, std::pair{11, &again}, std::pair{12, &other}}) {
-    mlpackrkt::seed_tree(mlpackrkt::this_tree.generator, seed, 0, 0);
+    mlpackrkt::seed_tree(mlpackrkt::this_tree().generator, seed, 0, 0);
     for (int node = 0; node < 10000; ++node)
       draws->push_back(drawn(draw, true));
   }
@@ -123,12 +123,12 @@ TEST(TreeSplit, ANodeGoesOnUntilAColumnVaries) {
   std::vector<size_t> columns;
   for (size_t c = draw.Begin(); c != draw.End(); c = draw.Next()) {
     columns.push_back(c);
-    mlpackrkt::this_tree.varied = columns.size() == 5;
+    mlpackrkt::this_tree().varied = columns.size() == 5;
   }
   EXPECT_EQ(columns.size(), 5u);
 }
 
-void* chain(void* fitted) {
+int64_t chain() {
   const int64_t rows = 6000;
   std::vector<double> x(rows);
   std::vector<int64_t> y(rows);
@@ -144,19 +144,12 @@ void* chain(void* fitted) {
   const int status = mlpackrkt_tree_classifier_fit(
       &call, &options, x.data(), y.data(), nullptr, &grown, &nodes);
   mlpackrkt_trees_free(grown);
-  *static_cast<int64_t*>(fitted) = status == 0 ? nodes : -1;
-  return nullptr;
+  return status == 0 ? nodes : -1;
 }
 
 TEST(TreeSplit, AChainOfSixThousandLevelsGrowsFromASmallStack) {
-  pthread_attr_t attributes;
-  pthread_attr_init(&attributes);
-  pthread_attr_setstacksize(&attributes, 512 * 1024);
-  pthread_t thread;
   int64_t nodes = 0;
-  ASSERT_EQ(pthread_create(&thread, &attributes, chain, &nodes), 0);
-  pthread_join(thread, nullptr);
-  pthread_attr_destroy(&attributes);
+  small_stack::on_thread(small_stack::kSmallStack, [&] { nodes = chain(); });
   EXPECT_EQ(nodes, 2 * 6000 - 1);
 }
 

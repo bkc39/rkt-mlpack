@@ -54,6 +54,8 @@ splits belong to the wrapper, in Racket.
 - Fits are functional: nothing mutates a result.
 - A family module depends on `mlpack/core` and never on another family.
 - `mlpack/table` turns a `datasets/core` table into a matrix.
+- `mlpack/model` saves and loads the results of every family, so it depends on
+  them all. It is not a family, and the rule above does not bind it.
 
 ## Core
 
@@ -74,12 +76,16 @@ splits belong to the wrapper, in Racket.
 - **Labels:** integers, strings or symbols, encoded to 0 … k−1.
 - **Models:** plain structs of arrays where the model is small, and for decision
   trees and forests, which are copied out of mlpack into scikit-learn's arrays of
-  nodes (`flat-tree.rkt`); a native handle with a finalizer for search trees
-  (`native-model.rkt`).
+  nodes (`flat-tree.rkt`), as are AdaBoost's; a native handle with a finalizer for
+  search trees (`native-model.rkt`).
   Phantom bytes tell the collector its size: without them, all 1,500 of a run of
   4 MB models were alive at once, and with them 2.
-- **Save and load:** mlpack's own serializer, behind a header naming the
-  algorithm and mlpack version. Trees are plain arrays and need none of it.
+- **Save and load:** `mlpack/model` has `save-model`, `load-model`,
+  `model->bytes` and `bytes->model`. The format is ours, driven by each kind's
+  fields, and lives in `model/private/format.rkt` as its reader: a header with a
+  version and a SHA-256, the kind's name, mlpack's version, then the fields. Each
+  result struct declares its kind beside it, in a `model` submodule, with
+  `define-model-kind`.
 - **Errors:** every failure is `exn:fail:mlpack`, named after the procedure.
 
 ## Upstream problems
@@ -127,9 +133,17 @@ Each is a rule for the shim, with a test.
 | `DecisionTreeRegressor` keeps its split's threshold private | Read it from our rule's state, which the node inherits |
 | `MultipleRandomDimensionSelect` draws from mlpack's generator, turns a count above the columns into their square root, and gives up on a node when the columns drawn are constant | Draw with our own generator, seeded by the tree, one column at a time in the order tried, also when all are, going on until one varies, as scikit-learn does; refuse such a count |
 | Growing a tree recurses once per level, and each level keeps an array of its rows: a chain of 10,000 rows took 0.4 GB | Grow on a thread whose stack fits the depth (`big_stack.hpp`); the memory is a known limit |
+| kd-trees and ball trees are as deep as a chain of powers of two allows, and build, search and free by recursion | Build, search and free deep ones on a stack that fits (`tree_on_stack.hpp`); the build reserves address space by the row, up to 1 GiB, a known limit |
 | `MADGain` measures the absolute error from the mean, not the median | Do not bind `'absolute-error` |
 | `MSEGain` takes the variance as the mean square less the squared mean, which cancels for targets far from 0 | Centre the targets |
 | Rows of weight 0 still count towards `min-samples-leaf` and place thresholds | Leave them out before the fit |
+| AdaBoost uses the two-class weight for any number of classes: with three or more, a tree right on fewer than half the rows gets a negative weight, and the fit stops after two | Refuse more than two classes until mlpack is fixed |
+| AdaBoost keeps a tree no better than chance, with weight 0; if every tree is one, its probabilities are 0/0 | Refuse a fit in which the weights add up to nothing |
+| 0 rounds give an empty model that predicts NaN | Refuse them |
+| The tolerance compares a tree's weighted accuracy with the one before | Pass 0 |
+| The constructor that takes a tolerance leaves the number of rounds unset | Always pass it to `Train` |
+| A tree right on every row gets the weight 1, which is 2 on scikit-learn's scale, and ends the fit, but only where the rows' weights add up to exactly 1; a rounding step below, it gets about 18.7 and the fit goes on until a round's weights add up to exactly 1 or the rounds run out. scikit-learn gives such a tree 1 on its own scale and ends the fit | Accept it. Where the first tree is such a tree the predictions are scikit-learn's. After other trees the vote differs, and a twin pins how |
+| Trees recurse once per level to be grown and destroyed, and a loaded AdaBoost cannot be checked | Grow on a stack that fits the depth, keep the trees as flat arrays, and vote over them as mlpack does |
 | Extra trees (`ExtraTreesSplit`) keep the last column that splits, not the best, and ignore `min-samples-leaf` when they draw a threshold | Draw thresholds with our own rule (`best_split.hpp`), which keeps the best column and gives no split when a side has too few rows |
 | `RandomForest` draws its trees on threads in any order, from mlpack's one generator, so the forest depends on the threads | Grow the trees ourselves, each seeded by its number, and join them in order |
 | mlpack has no forest of regression trees | Grow `DecisionTreeRegressor`s in the same loop |

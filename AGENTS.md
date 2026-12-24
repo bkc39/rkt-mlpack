@@ -46,8 +46,10 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
   slower than one thread when the machine is busy.
 - Add in an order that depends only on the data, so that a seed repeats a result
   on any number of threads. mlpack's own OpenMP reductions do not.
-- Grow mlpack's trees inside `on_stack` (`shim/common/big_stack.hpp`): they
-  recurse once per level, and a tree can be as deep as its rows.
+- Grow mlpack's decision trees inside `on_stack` and keep its search trees in a
+  `tree_on_stack` (`shim/common/big_stack.hpp`, `tree_on_stack.hpp`): they
+  recurse once per level, and a tree can be as deep as its rows. DBSCAN, single
+  linkage and mean shift do not yet (#89).
 - Never pass mlpack non-finite input: k-means aborts the process on a NaN.
   Check it with `require_finite`.
 
@@ -95,6 +97,11 @@ word. The first change to the library after a release raises `native-version` in
    move (#87).
 6. Document every export in `mlpack-doc/`, with an example. The `docs` check
    fails on one that is missing, on an example that raises, and on a dead link.
+7. A new result struct gets a kind, `define-model-kind` in a `(module+ model …)`
+   beside the struct, an entry in `model/private/kinds.rkt`, a probe in
+   `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
+   written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
+   committed model file: a change of format adds `models/v2/`.
 
 ## Tests
 

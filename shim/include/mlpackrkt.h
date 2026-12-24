@@ -306,6 +306,19 @@ MLPACKRKT_API int mlpackrkt_neighbors_within(
     int64_t rows, double radius, const int64_t* starts, double* distances,
     int64_t* indices);
 
+// The fitted rows, in the order they were given, rows x cols: for a cosine
+// tree, each divided by its length, as the tree holds them.
+MLPACKRKT_API int mlpackrkt_neighbors_rows(mlpackrkt_call* call,
+                                           const mlpackrkt_neighbors* fitted,
+                                           int64_t rows, int64_t cols,
+                                           double* x);
+// The tree mlpackrkt_neighbors_fit builds from rows it wrote, as they are:
+// cosine rows are not divided again.
+MLPACKRKT_API int mlpackrkt_neighbors_rebuild(mlpackrkt_call* call,
+                                              const double* x, int64_t rows,
+                                              int64_t cols, int64_t metric,
+                                              mlpackrkt_neighbors** fitted);
+
 enum {
   MLPACKRKT_GAUSSIAN = 0,
   MLPACKRKT_TOPHAT = 1,
@@ -331,6 +344,15 @@ MLPACKRKT_API int mlpackrkt_density_log(mlpackrkt_call* call,
                                         int64_t kernel, double bandwidth,
                                         double rtol, double log_weight,
                                         double* densities);
+// The fitted rows, in the order they were given, rows x cols.
+MLPACKRKT_API int mlpackrkt_density_rows(mlpackrkt_call* call,
+                                         const mlpackrkt_density* fitted,
+                                         int64_t rows, int64_t cols, double* x);
+// mlpackrkt_density_fit, naming the rows "rows".
+MLPACKRKT_API int mlpackrkt_density_rebuild(mlpackrkt_call* call,
+                                            const double* x, int64_t rows,
+                                            int64_t cols,
+                                            mlpackrkt_density** fitted);
 
 enum { MLPACKRKT_GINI = 0, MLPACKRKT_ENTROPY = 1 };
 enum { MLPACKRKT_BEST = 0, MLPACKRKT_RANDOM = 1 };
@@ -399,6 +421,54 @@ MLPACKRKT_API int mlpackrkt_trees_predict(mlpackrkt_call* call,
                                           int64_t n_trees, int64_t width,
                                           const double* x, int64_t rows,
                                           int64_t cols, double* out);
+
+// criterion and max_depth as in mlpackrkt_tree_options. Every tree tries every
+// column, in an order drawn from random_state.
+typedef struct mlpackrkt_adaboost_options {
+  int64_t rows;
+  int64_t cols;
+  int64_t n_classes;     // at least 1
+  int64_t n_estimators;  // at least 1
+  int64_t criterion;
+  int64_t max_depth;         // 0 is no limit
+  int64_t min_samples_leaf;  // at least 1
+  int64_t random_state;
+} mlpackrkt_adaboost_options;
+
+// mlpack's AdaBoost of decision trees, with its tolerance 0, on the codes y, 0
+// to n_classes - 1, flattened into a set of trees the caller frees with
+// mlpackrkt_trees_free and copies with mlpackrkt_trees_copy. Writes the number
+// of trees and of nodes. A leaf's value row is mlpack's class probabilities
+// at it; an inner node's value row, and every node's n_node_samples,
+// weighted_n_node_samples and impurity, are 0. Refuses a fit whose trees'
+// weights are not finite or add up to no more than 0.
+MLPACKRKT_API int mlpackrkt_adaboost_fit(
+    mlpackrkt_call* call, const mlpackrkt_adaboost_options* options,
+    const double* x, const int64_t* y, mlpackrkt_trees** grown,
+    int64_t* n_trees, int64_t* n_nodes);
+// The weight of each tree in the vote, twice mlpack's alpha: n_trees elements.
+MLPACKRKT_API int mlpackrkt_adaboost_weights(mlpackrkt_call* call,
+                                             const mlpackrkt_trees* grown,
+                                             double* weights);
+
+typedef struct mlpackrkt_boosted {
+  const mlpackrkt_tree_arrays* trees;  // width n_classes
+  const double* weights;               // n_trees, twice each alpha
+  int64_t n_trees;
+  int64_t n_classes;
+  int64_t n_features;
+} mlpackrkt_boosted;
+
+// For each row of x, mlpack's AdaBoost::Classify over the trees in labels,
+// and in probabilities, rows x n_classes, the softmax over the classes of
+// n_classes * s / (n_classes - 1)^2, where s is the class's share of the vote;
+// 1 with one class. Either output may be null. Any number of threads can read
+// the arrays at once.
+MLPACKRKT_API int mlpackrkt_adaboost_predict(mlpackrkt_call* call,
+                                             const mlpackrkt_boosted* model,
+                                             const double* x, int64_t rows,
+                                             int64_t cols, int64_t* labels,
+                                             double* probabilities);
 
 #ifdef __cplusplus
 }

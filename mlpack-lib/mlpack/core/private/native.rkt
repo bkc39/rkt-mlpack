@@ -110,13 +110,17 @@
 ;; so the caller's custodian must not own the thread.
 (define worker-custodian (make-custodian-at-root))
 
-(define (call-native who entry)
+(define (call-native who entry #:refuse [refuse #f])
   (define call (new-call))
   (define worker
     (parameterize ([current-custodian worker-custodian])
       (thread #:pool 'own #:keep 'results (lambda () (run entry call)))))
   (match (parameterize-break #f (thread-wait worker))
     [0 (void)]
-    [1 (raise-mlpack who "~a" (call-message call))]
+    [1
+     (define message (call-message call))
+     (if refuse
+         (refuse message)
+         (raise-mlpack who "~a" message))]
     [(raised value) (raise value)]
     [status (raise-mlpack who "the native call returned ~e, expected 0 or 1" status)]))

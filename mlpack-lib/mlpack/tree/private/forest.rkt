@@ -6,15 +6,18 @@
          (only-in mlpack/core/private/array column->vector host-matrix-rows host-vector->float64)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels encode-labels labels-classes shares->labels)
+         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codec shares->labels)
+         (only-in mlpack/core/private/saved none-codec)
          (only-in mlpack/core/private/scalars check-length check-matrix choice-code)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "flat-tree.rkt"
                   define-tree-accessors
+                  flat-tree-codec
                   grow-tree
                   labels->codes
                   mlpackrkt-tree-classifier-fit
                   mlpackrkt-tree-regressor-fit
+                  tree-problem
                   tree-values))
 
 (provide extra-trees-classifier-fit
@@ -22,12 +25,14 @@
          extra-trees-classifier-predict
          extra-trees-classifier-predict-proba
          extra-trees-classifier-result-classes
+         extra-trees-classifier-result-feature-importances
          extra-trees-classifier-result-n-features-in
          extra-trees-classifier-result-tree
          extra-trees-classifier-result?
          extra-trees-regressor-fit
          extra-trees-regressor-params
          extra-trees-regressor-predict
+         extra-trees-regressor-result-feature-importances
          extra-trees-regressor-result-n-features-in
          extra-trees-regressor-result-tree
          extra-trees-regressor-result?
@@ -36,19 +41,22 @@
          random-forest-classifier-predict
          random-forest-classifier-predict-proba
          random-forest-classifier-result-classes
+         random-forest-classifier-result-feature-importances
          random-forest-classifier-result-n-features-in
          random-forest-classifier-result-tree
          random-forest-classifier-result?
          random-forest-regressor-fit
          random-forest-regressor-params
          random-forest-regressor-predict
+         random-forest-regressor-result-feature-importances
          random-forest-regressor-result-n-features-in
          random-forest-regressor-result-tree
          random-forest-regressor-result?)
 
 ;; What a forest fits, and how it reads its trees' values: X and y give the
-;; native fit's y, the width of a node's value, and the labels the result keeps.
-(struct targets (fit encode decode))
+;; native fit's y, the width of a node's value, and the labels the result keeps,
+;; which saved holds and problem checks against the trees.
+(struct targets (fit encode decode saved problem))
 
 (define (encode-classes who X y)
   (define labels (encode-labels who y (host-matrix-rows X)))
@@ -58,10 +66,19 @@
   (check-length who 'y y (host-matrix-rows X))
   (values (host-vector->float64 y) 1 #f))
 
-(define classes (targets mlpackrkt-tree-classifier-fit encode-classes shares->labels))
+(define classes
+  (targets mlpackrkt-tree-classifier-fit
+           encode-classes
+           shares->labels
+           labels-codec
+           (lambda (tree labels) (tree-problem tree (length (labels-classes labels)) #f))))
 
 (define numbers
-  (targets mlpackrkt-tree-regressor-fit encode-numbers (lambda (_ means) (column->vector means))))
+  (targets mlpackrkt-tree-regressor-fit
+           encode-numbers
+           (lambda (_ means) (column->vector means))
+           none-codec
+           (lambda (tree _) (tree-problem tree #f #f))))
 
 (define criterion-codes (hasheq 'gini 0 'entropy 1))
 
@@ -84,10 +101,13 @@
                                                    [result-classes (named #'model "result-classes")]
                                                    [predict-proba (named #'model "predict-proba")]))))
   #:with result (named #'model "result")
+  #:with model-kind (named #'model "kind")
+  #:with model-submodule (quote-syntax model)
   #:with result-labels (named #'model "result-labels")
   #:with params (named #'model "params")
   #:with fit (named #'model "fit")
   #:with n-features-in (named #'model "result-n-features-in")
+  #:with feature-importances (named #'model "result-feature-importances")
   #:with predict (named #'model "predict")
   #:with
   (n-estimators max-depth min-samples-leaf max-features bootstrap max-samples random-state)
@@ -128,14 +148,24 @@
                          #:random-state random-state
                          #:splitter 'splitter)
               labels))
-    (define-tree-accessors result #:fitted fitted #:n-features-in n-features-in)
+    (define-tree-accessors result
+                           #:fitted fitted
+                           #:n-features-in n-features-in
+                           #:feature-importances feature-importances)
     (~? (define/who (result-classes who v)
           (fitted who v)
           (labels-classes (result-labels v))))
     (~? (define/who (predict-proba who v X) (tree-values who (fitted who v) X)))
     (define/who (predict who v X)
       (define means (tree-values who (fitted who v) X))
-      ((targets-decode kind) (result-labels v) means))))
+      ((targets-decode kind) (result-labels v) means))
+    (module+ model-submodule
+      (require (only-in mlpack/core/private/define-saved define-model-kind))
+      (define-model-kind model-kind
+                         result
+                         #:problem (targets-problem kind)
+                         [tree (codec flat-tree-codec)]
+                         [labels (codec (targets-saved kind))]))))
 
 (define-forest random-forest-classifier
                #:splitter best

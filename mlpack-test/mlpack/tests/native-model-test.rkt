@@ -1,12 +1,13 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _intptr _pointer cast ptr-set!)
+(require (only-in ffi/unsafe _intptr _pointer cast ptr-set! void/reference-sink)
          mlpack/core
          (only-in mlpack/core/private/native-model
                   call-with-native-model
                   fit-native-model
                   native-model-pointer)
-         rackunit)
+         rackunit
+         (only-in "private/laws.rkt" settled-memory-use))
 
 (define (address pointer)
   (and pointer (cast pointer _pointer _intptr)))
@@ -53,6 +54,26 @@
     (set! live (add1 live))
     (set! most (max most live)))
   (check-true (< most 100) (format "~a at once" most)))
+
+(test-case "a size known only after the fit counts from then on"
+  (define base (settled-memory-use))
+  (define model
+    (fit-native-model 'probe void 0 (writing 16) #:bytes-after (lambda () (* 32 1024 1024))))
+  (check >= (- (settled-memory-use) base) (* 31 1024 1024))
+  (void/reference-sink model))
+
+(test-case "a fit that fails is never sized"
+  (define sized? #f)
+  (check-exn #rx"^probe: "
+             (lambda ()
+               (fit-native-model 'probe
+                                 void
+                                 0
+                                 (lambda (_call _cell) 1)
+                                 #:bytes-after (lambda ()
+                                                 (set! sized? #t)
+                                                 1000))))
+  (check-false sized?))
 
 (test-case "a model whose caller was killed during the fit is freed"
   (define freed #f)

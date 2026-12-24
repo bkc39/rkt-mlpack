@@ -94,3 +94,22 @@
       (define start (host-vector-ref starts row))
       (vector-slice found start (- (host-vector-ref starts (add1 row)) start))))
   (values (by-row distances) (by-row indices)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in "search.rkt" fitted-shape-problem search-tree-codec))
+  (define (nearest-neighbors-problem tree n-samples-fit n-features-in n-neighbors radius)
+    (cond
+      [(fitted-shape-problem tree n-samples-fit n-features-in)]
+      [(zero? n-neighbors) "n-neighbors: expected an exact integer of at least 1, got 0"]
+      [(not (and (< -inf.0 radius +inf.0) (>= radius 0.0)))
+       (format "radius: expected a finite real of at least 0, got ~a" radius)]
+      [else #f]))
+  (define-model-kind nearest-neighbors-kind
+                     nearest-neighbors-result
+                     #:problem nearest-neighbors-problem
+                     [tree (codec search-tree-codec)]
+                     [n-samples-fit count]
+                     [n-features-in count]
+                     [n-neighbors count]
+                     [radius flonum]))

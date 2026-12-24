@@ -18,3 +18,5 @@ section's part.
 @include-section["preprocessing.scrbl"]
 @include-section["tree.scrbl"]
 @include-section["forest.scrbl"]
+@include-section["boosting.scrbl"]
+@include-section["model.scrbl"]
