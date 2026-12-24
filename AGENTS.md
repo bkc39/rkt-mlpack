@@ -91,7 +91,10 @@ word. The first change to the library after a release raises `native-version` in
    entry that frees it. Its other entries take it as `const`, since threads share
    it.
 5. Use the arrays inside the procedure passed to `call-native`, which keeps them
-   from being collected until the entry returns.
+   from being collected until the entry returns. Take an array that mlpack
+   reads or writes from `blank-matrix` or `blank-vector`, and keep any other
+   `'atomic-interior` block under 1 MiB: a bare one of about 2 MiB or more can
+   move (#87).
 6. Document every export in `mlpack-doc/`, with an example. The `docs` check
    fails on one that is missing, on an example that raises, and on a dead link.
 7. A new result struct gets a kind, `define-model-kind` in a `(module+ model …)`

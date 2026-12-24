@@ -45,11 +45,16 @@
       (ptr-ref memory _int64 i)
       (ptr-ref memory _double i)))
 
-;; 'atomic-interior memory is collected but never moved, so mlpack can read it
-;; while Racket runs.
+(define large-bytes (expt 2 20))
+
+;; mlpack reads this memory while Racket runs, so it must not move. A fresh
+;; 'atomic-interior block of about 2 MiB or more can, at its first minor
+;; collection, unless a small one was made since the last (#87). Large is half that.
 (define (elements-memory n)
   (define bytes (* 8 (max n 1)))
   (define memory (malloc bytes 'atomic-interior))
+  (when (>= bytes large-bytes)
+    (malloc 8 'atomic-interior))
   (memset memory 0 bytes)
   memory)
 
