@@ -106,3 +106,14 @@
 (define/who (pca-fit-transform who X #:hyperparameters pca-params)
   (define result (fit who X n-components))
   (values result (transform who result X)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (define-model-kind pca-kind
+                     pca-result
+                     [components float64-matrix]
+                     [explained-variance float64-vector]
+                     [explained-variance-ratio float64-vector]
+                     [singular-values float64-vector]
+                     [mean float64-vector]
+                     [noise-variance flonum]))

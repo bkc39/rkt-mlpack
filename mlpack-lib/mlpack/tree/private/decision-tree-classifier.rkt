@@ -73,3 +73,14 @@
 (define/who (decision-tree-classifier-predict who result X)
   (define shares (tree-values who (fitted-tree who result) X))
   (shares->labels (decision-tree-classifier-result-labels result) shares))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind)
+           (only-in mlpack/core/private/labels labels-codec)
+           (only-in "flat-tree.rkt" flat-tree-codec tree-problem))
+  (define-model-kind decision-tree-classifier-kind
+                     decision-tree-classifier-result
+                     #:problem (lambda (tree labels)
+                                 (tree-problem tree (length (labels-classes labels)) #t))
+                     [tree (codec flat-tree-codec)]
+                     [labels (codec labels-codec)]))

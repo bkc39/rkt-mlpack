@@ -19,3 +19,4 @@ section's part.
 @include-section["tree.scrbl"]
 @include-section["forest.scrbl"]
 @include-section["boosting.scrbl"]
+@include-section["model.scrbl"]

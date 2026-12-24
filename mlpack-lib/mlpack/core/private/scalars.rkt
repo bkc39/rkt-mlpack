@@ -13,6 +13,7 @@
          (only-in "exn.rkt" raise-mlpack))
 
 (provide check-boolean
+         check-bytes
          check-columns
          check-count
          check-finite
@@ -22,6 +23,7 @@
          check-length
          check-matrix
          check-nonnegative
+         check-path
          check-positive
          check-result
          check-width
@@ -40,6 +42,14 @@
 (define (check-boolean who key v)
   (unless (boolean? v)
     (raise-mlpack who "~a: expected a boolean, got ~e" key v)))
+
+(define (check-bytes who key v)
+  (unless (bytes? v)
+    (raise-mlpack who "~a: expected a byte string, got ~e" key v)))
+
+(define (check-path who key v)
+  (unless (path-string? v)
+    (raise-mlpack who "~a: expected a path or string, got ~e" key v)))
 
 (define (check-finite who key v)
   (unless (and (real? v) (< -inf.0 (real->double-flonum v) +inf.0))

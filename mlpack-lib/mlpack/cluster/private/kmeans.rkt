@@ -141,3 +141,12 @@
                                              (host-matrix-rows centroids)
                                              (host-matrix-memory distances))))
   distances)
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (define-model-kind kmeans-kind
+                     kmeans-result
+                     [centroids float64-matrix]
+                     [labels int64-vector]
+                     [inertia flonum]
+                     [n-iter count]))

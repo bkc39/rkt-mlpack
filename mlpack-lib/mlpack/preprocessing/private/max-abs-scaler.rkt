@@ -51,3 +51,7 @@
 (define/who (max-abs-scaler-fit-transform who X)
   (define result (fit who X))
   (values result (transform who result X)))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (define-model-kind max-abs-scaler-kind max-abs-scaler-result [scale float64-vector]))

@@ -58,3 +58,10 @@
                                        (host-vector-memory core)
                                        (host-vector-memory n-core))))
   (dbscan-result labels (vector-prefix core (host-vector-ref n-core 0))))
+
+(module+ model
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (define-model-kind dbscan-kind
+                     dbscan-result
+                     [labels int64-vector]
+                     [core-sample-indices int64-vector]))
