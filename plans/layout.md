@@ -131,6 +131,7 @@ Each is a rule for the shim, with a test.
 | `DecisionTreeRegressor` keeps its split's threshold private | Read it from our rule's state, which the node inherits |
 | `MultipleRandomDimensionSelect` draws from mlpack's generator, turns a count above the columns into their square root, and gives up on a node when the columns drawn are constant | Draw with our own generator, seeded by the tree, one column at a time in the order tried, also when all are, going on until one varies, as scikit-learn does; refuse such a count |
 | Growing a tree recurses once per level, and each level keeps an array of its rows: a chain of 10,000 rows took 0.4 GB | Grow on a thread whose stack fits the depth (`big_stack.hpp`); the memory is a known limit |
+| kd-trees and ball trees are as deep as a chain of powers of two allows, and build, search and free by recursion | Build, search and free deep ones on a stack that fits (`tree_on_stack.hpp`); the build reserves address space by the row, up to 1 GiB, a known limit |
 | `MADGain` measures the absolute error from the mean, not the median | Do not bind `'absolute-error` |
 | `MSEGain` takes the variance as the mean square less the squared mean, which cancels for targets far from 0 | Centre the targets |
 | Rows of weight 0 still count towards `min-samples-leaf` and place thresholds | Leave them out before the fit |

@@ -109,6 +109,37 @@
     (check-equal? (within fitted Q #:radius radius)
                   (list (map take distances near) (map take indices near)))))
 
+(test-case "the nearest rows of a chain as deep as its rows are found"
+  (define chain-rows 20860)
+  (define columns 10)
+  (define first-power -1070)
+  (define query-every 997)
+  (define row-at
+    (for/vector ([r (in-range chain-rows)])
+      (for/list ([column (in-range columns)])
+        (if (= column (modulo r columns))
+            (expt 2.0 (+ first-power (quotient r columns)))
+            0.0))))
+  (define rows (vector->list row-at))
+  (define queries
+    (for/list ([r (in-range 0 chain-rows query-every)])
+      (vector-ref row-at r)))
+  (define (manhattan a b)
+    (for/sum ([x (in-list a)] [y (in-list b)]) (abs (- x y))))
+  (define (distances-from point candidates)
+    (map (lambda (candidate) (manhattan point candidate)) candidates))
+  (match-define (list distances indices)
+    (neighbors (nearest-neighbors-fit (list*->host-matrix rows) #:metric 'manhattan)
+               (list*->host-matrix queries)
+               #:n-neighbors 3))
+  (check-equal? distances
+                (for/list ([point (in-list queries)])
+                  (take (sort (distances-from point rows) <) 3)))
+  (check-equal? (for/list ([point (in-list queries)]
+                           [found (in-list indices)])
+                  (distances-from point (map (lambda (i) (vector-ref row-at i)) found)))
+                distances))
+
 (test-case "a model answers side by side searches on any number of threads"
   (define fitted (nearest-neighbors-fit (noise 5000 3)))
   (check-threads-agree (lambda () (apply append (neighbors fitted (noise 2000 3 #:seed 2)))))

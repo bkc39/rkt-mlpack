@@ -70,15 +70,19 @@ if(BUILD_TESTING)
   find_package(GTest REQUIRED)
   include(GoogleTest)
   add_executable(mlpackrkt_tests
-    tests/adaboost_test.cpp tests/boosted_test.cpp tests/core_test.cpp tests/dbscan_test.cpp tests/density_test.cpp tests/kernel_test.cpp
+    tests/adaboost_test.cpp tests/boosted_test.cpp tests/core_test.cpp tests/dbscan_test.cpp tests/deep_trees_test.cpp
+    tests/density_test.cpp tests/kernel_test.cpp
     tests/kmeans_test.cpp tests/mean_shift_test.cpp tests/neighbors_test.cpp tests/nmf_test.cpp
     tests/pca_test.cpp tests/radical_test.cpp tests/scalers_test.cpp
-    tests/forest_test.cpp tests/single_linkage_test.cpp tests/tree_test.cpp tests/tree_split_test.cpp tests/tsvd_test.cpp
+    tests/forest_test.cpp tests/single_linkage_test.cpp tests/tree_on_stack_test.cpp tests/tree_test.cpp tests/tree_split_test.cpp tests/tsvd_test.cpp
     tests/turns_test.cpp)
   target_link_libraries(mlpackrkt_tests
     PRIVATE mlpackrkt mlpackrkt_options GTest::gtest_main)
   # The tests add up distances as common/ordered_distance.hpp does.
   target_compile_options(mlpackrkt_tests PRIVATE -ffp-contract=off)
+  if(MLPACKRKT_SANITIZE)
+    target_compile_definitions(mlpackrkt_tests PRIVATE MLPACKRKT_SANITIZED)
+  endif()
   add_test(NAME mlpackrkt_tests COMMAND mlpackrkt_tests)
   # OpenBLAS uses no more threads than this, and Nix's builder sets it to 1.
   set_tests_properties(mlpackrkt_tests

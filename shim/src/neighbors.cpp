@@ -10,10 +10,10 @@
 #include <utility>
 #include <vector>
 
-#include "blocks.hpp"
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
+#include "tree_on_stack.hpp"
 
 // Without `x`, the queries are the fitted rows, and none finds itself.
 struct mlpackrkt_neighbors {
@@ -31,7 +31,6 @@ struct mlpackrkt_neighbors {
 namespace {
 
 using mlpackrkt::borrow_rows;
-using mlpackrkt::for_blocks;
 using mlpackrkt::require;
 using mlpackrkt::require_measurable;
 using mlpackrkt::thread_count;
@@ -107,7 +106,7 @@ template <class Metric, template <class, class, class> class Tree>
 class search_tree : public mlpackrkt_neighbors {
  public:
   search_tree(const arma::mat& points, bool cosine)
-      : cosine_(cosine), tree_(points, rows_) {}
+      : cosine_(cosine), tree_(points.n_cols, points, rows_) {}
 
   void ranked(bool furthest, const double* x, size_t rows, size_t n_neighbors,
               double* distances, int64_t* indices) const override {
@@ -147,7 +146,7 @@ class search_tree : public mlpackrkt_neighbors {
       Tree<Metric, mlpack::NeighborSearchStat<mlpack::NearestNS>, arma::mat>;
 
   const arma::mat& points() const {
-    return tree_.Dataset();
+    return tree_->Dataset();
   }
 
   // In few columns a query visits a few leaves, and in many, every row.
@@ -166,7 +165,7 @@ class search_tree : public mlpackrkt_neighbors {
                   Body&& body) const {
     const thread_count team(team_for(rows));
     if (!x) {
-      for_blocks(rows, size, [&](size_t first, size_t last) {
+      tree_.for_blocks(rows, size, [&](size_t first, size_t last) {
         body(block{points().cols(first, last - 1),
                    {rows_.begin() + first, rows_.begin() + last},
                    first});
@@ -176,7 +175,7 @@ class search_tree : public mlpackrkt_neighbors {
     const arma::mat& given = borrow_rows(x, rows, points().n_rows).points;
     arma::mat unit;
     const arma::mat& queries = measured<Metric>(given, cosine_, unit);
-    for_blocks(rows, size, [&](size_t first, size_t last) {
+    tree_.for_blocks(rows, size, [&](size_t first, size_t last) {
       std::vector<size_t> order(last - first);
       std::iota(order.begin(), order.end(), first);
       body(block{queries.cols(first, last - 1), std::move(order),
@@ -188,7 +187,7 @@ class search_tree : public mlpackrkt_neighbors {
   void search(Rules& rules, const block& queries) const {
     typename tree::template SingleTreeTraverser<Rules> traverser(rules);
     // The rules only read these trees. Others, they write to.
-    tree& shared = const_cast<tree&>(tree_);
+    tree& shared = const_cast<tree&>(*tree_);
     for (size_t query = 0; query < queries.rows.size(); ++query)
       traverser.Traverse(query, shared);
   }
@@ -245,7 +244,7 @@ class search_tree : public mlpackrkt_neighbors {
 
   const bool cosine_;
   std::vector<size_t> rows_;
-  tree tree_;
+  mlpackrkt::tree_on_stack<tree> tree_;
 };
 
 template <class Metric, template <class, class, class> class Tree>
