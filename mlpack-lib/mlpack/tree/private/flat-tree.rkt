@@ -45,10 +45,10 @@
                   flvector-set!
                   in-flvector
                   make-flvector)
-         (only-in racket/list last)
-         (only-in racket/match match match-define)
+         (only-in racket/match match-define)
          (only-in racket/math exact-ceiling exact-floor exact-round)
-         (only-in syntax/parse/define define-syntax-parse-rule))
+         (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in "flat-tree-problem.rkt" flat-tree-problem))
 
 (provide check-max-depth
          copying-trees
@@ -247,34 +247,24 @@
                             (copying-trees (host-vector-ref n-nodes 0) cols width n-estimators))))
 
 (define (copying-trees nodes cols width n-estimators)
-  (define (int64s)
-    (blank-vector nodes 'int64))
-  (define (float64s)
-    (blank-vector nodes 'float64))
-  (define tree
-    (flat-tree cols
-               width
-               (blank-vector (add1 n-estimators) 'int64)
-               (int64s)
-               (int64s)
-               (int64s)
-               (int64s)
-               (float64s)
-               (float64s)
-               (float64s)
-               (blank-matrix nodes width)))
-  (define arrays (flat-tree->arrays tree))
-  (values tree
+  (define (vectors n dtype)
+    (build-list n (lambda (_) (blank-vector nodes dtype))))
+  (define columns
+    (cons (blank-vector (add1 n-estimators) 'int64) (append (vectors 4 'int64) (vectors 3 'float64))))
+  (define value (blank-matrix nodes width))
+  (define arrays (columns->arrays columns value))
+  (values (lambda () (apply flat-tree cols width (append columns (list value))))
           (lambda (call grown)
             (begin0 (mlpackrkt-trees-copy call grown arrays)
-              (void/reference-sink tree)))))
+              (void/reference-sink columns value)))))
 
-;; The addresses in the struct do not keep the tree from being collected.
+;; The addresses in the struct do not keep the columns from being collected.
+(define (columns->arrays vectors value)
+  (apply make-arrays (append (map host-vector-memory vectors) (list (host-matrix-memory value)))))
+
 (define (flat-tree->arrays tree)
   (match-define (flat-tree _ _ starts feature left right n threshold weight impurity value) tree)
-  (apply make-arrays
-         (append (map host-vector-memory (list starts feature left right n threshold weight impurity))
-                 (list (host-matrix-memory value)))))
+  (columns->arrays (list starts feature left right n threshold weight impurity) value))
 
 (define (tree-values who tree X)
   (check-width who 'X X (flat-tree-n-features tree))
@@ -393,78 +383,15 @@
           'impurity (host-vector->list impurity)
           'value (host-matrix->list* value)))
 
-(define (offsets? bounds n)
-  (and (>= (length bounds) 2)
-       (zero? (car bounds))
-       (= (last bounds) n)
-       (for/and ([a (in-list bounds)]
-                 [b (in-list (cdr bounds))])
-         (< a b))))
-
-;; Visits each node of the tree in [root, end) once, from the root, and only if
-;; they lie in pre-order, so that no walk of the tree loops or leaves it.
-(define (pre-order? feature left right root end)
-  (define size (- end root))
-  (let walk ([stack '(0)]
-             [next 0])
-    (match stack
-      ['() (= next size)]
-      [(cons node more)
-       (define l (host-vector-ref left (+ root node)))
-       (define r (host-vector-ref right (+ root node)))
-       (cond
-         [(not (= node next)) #f]
-         [(= l -1)
-          (and (= r -1) (= (host-vector-ref feature (+ root node)) -2) (walk more (add1 next)))]
-         [(and (= l (add1 node)) (< l r size)) (walk (list* l r more) (add1 next))]
-         [else #f])])))
-
-(define (in-trees bounds)
-  (in-parallel (in-naturals) (in-list bounds) (in-list (cdr bounds))))
-
-(define (flat-tree-problem n-features
-                           width
-                           starts
-                           feature
-                           left
-                           right
-                           samples
-                           threshold
-                           weights
-                           impurity
-                           value)
-  (define n (host-vector-length feature))
-  (define bounds (host-vector->list starts))
-  (define (unshaped?)
-    (not (and (for/and ([v (in-list (list left right samples threshold weights impurity))])
-                (= (host-vector-length v) n))
-              (= (host-matrix-rows value) n)
-              (= (host-matrix-cols value) width))))
-  (define (not-pre-order)
-    (for/first ([(t root end) (in-trees bounds)]
-                #:unless (pre-order? feature left right root end))
-      t))
-  (define (bad-split)
-    (for*/first ([(t root end) (in-trees bounds)]
-                 [node (in-range root end)]
-                 #:unless (= (host-vector-ref left node) -1)
-                 #:unless (< -1 (host-vector-ref feature node) n-features))
-      (format "tree ~a splits on feature ~a of ~a" t (host-vector-ref feature node) n-features)))
-  (cond
-    [(< n-features 1) (format "~a features" n-features)]
-    [(> n-features unbacked-count-max)
-     (format "~a features, more than ~a" n-features unbacked-count-max)]
-    [(< width 1) (format "~a outputs" width)]
-    [(not (offsets? bounds n)) "the tree offsets are not valid"]
-    [(unshaped?) "the arrays have different lengths"]
-    [(not-pre-order)
-     =>
-     (lambda (t) (format "tree ~a is not a binary tree in pre-order" t))]
-    [else (bad-split)]))
+;; A fit's rows stand behind its number of features, and nothing stands behind a file's.
+(define (saved-tree-problem n-features . fields)
+  (if (> n-features unbacked-count-max)
+      (format "~a features, more than ~a" n-features unbacked-count-max)
+      (apply flat-tree-problem n-features fields)))
 
 (define-model-record flat-tree-codec
                      flat-tree
-                     #:problem flat-tree-problem
+                     #:problem saved-tree-problem
                      [n-features count]
                      [width count]
                      [starts int64-vector]

@@ -24,6 +24,7 @@
                   check-result
                   check-width
                   choice-code)
+         (only-in racket/flonum ->fl fl* fl+ fl= fl> fl>= flabs flexpt)
          (only-in racket/match match-define)
          (only-in "flat-tree.rkt"
                   check-max-depth
@@ -44,6 +45,7 @@
 
 (define-result adaboost-classifier-result
                (tree labels weights)
+               #:problem adaboost-problem
                #:public (classes n-features-in estimator-weights))
 
 (define-hyperparameters adaboost-classifier-params
@@ -122,10 +124,10 @@
                              (host-vector-memory n-nodes)))
    (lambda ()
      (define n-estimators (host-vector-ref n-trees 0))
-     (define-values (tree copy)
+     (define-values (make-tree copy)
        (copying-trees (host-vector-ref n-nodes 0) cols n-classes n-estimators))
      (define weights (blank-vector n-estimators 'float64))
-     (values (adaboost-classifier-result tree labels weights)
+     (values (lambda () (adaboost-classifier-result (make-tree) labels weights))
              (lambda (call grown)
                (define copied (copy call grown))
                (cond
@@ -157,12 +159,23 @@
     [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
     [else #f]))
 
+(define epsilon (flexpt 2.0 -52.0))
+
+(define (adaboost-problem tree labels weights)
+  (define each (host-vector->list weights))
+  (define sum (foldl fl+ 0.0 each))
+  (define sizes (foldl (lambda (w total) (fl+ total (flabs w))) 0.0 each))
+  (define bound (fl* (->fl (* 2 (add1 (length each)))) (fl* epsilon sizes)))
+  (cond
+    [(shape-problem tree labels weights)]
+    [(not (andmap rational? each)) "weights: the trees' weights are not finite"]
+    [(fl= sizes +inf.0) "weights: the trees' weights are too large"]
+    ;; n additions in any order err by under n * epsilon * sizes / 2, and 1e-300 keeps half the sum normal
+    [(not (and (fl>= sum 1e-300) (fl> sum bound))) "weights: no tree is better than chance"]
+    [else #f]))
+
 (define (checked who result X)
-  (match-define (adaboost-classifier-result tree labels weights) (fitted who result))
-  (define problem (shape-problem tree labels weights))
-  (when problem
-    (raise-mlpack who "~a" problem))
-  (check-width who 'X X (flat-tree-n-features tree))
+  (check-width who 'X X (flat-tree-n-features (adaboost-classifier-result-tree (fitted who result))))
   result)
 
 (define (vote who result X #:labels [codes #f] #:probabilities [probabilities #f])
@@ -201,22 +214,8 @@
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in mlpack/core/private/labels labels-codec)
-           (only-in racket/flonum ->fl fl* fl+ fl= fl> fl>= flabs flexpt)
            (only-in "flat-tree.rkt" flat-tree-codec))
   (provide adaboost-classifier-result)
-  (define epsilon (flexpt 2.0 -52.0))
-  (define (adaboost-problem tree labels weights)
-    (define each (host-vector->list weights))
-    (define sum (foldl fl+ 0.0 each))
-    (define sizes (foldl (lambda (w total) (fl+ total (flabs w))) 0.0 each))
-    (define bound (fl* (->fl (* 2 (add1 (length each)))) (fl* epsilon sizes)))
-    (cond
-      [(shape-problem tree labels weights)]
-      [(not (andmap rational? each)) "weights: the trees' weights are not finite"]
-      [(fl= sizes +inf.0) "weights: the trees' weights are too large"]
-      ;; n additions in any order err by under n * epsilon * sizes / 2, and 1e-300 keeps half the sum normal
-      [(not (and (fl>= sum 1e-300) (fl> sum bound))) "weights: no tree is better than chance"]
-      [else #f]))
   (define-model-kind adaboost-classifier-kind
                      adaboost-classifier-result
                      #:problem adaboost-problem

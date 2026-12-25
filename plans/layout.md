@@ -79,7 +79,8 @@ splits belong to the wrapper, in Racket.
 - **Models:** plain structs of arrays where the model is small, and for decision
   trees and forests, which are copied out of mlpack into scikit-learn's arrays of
   nodes (`flat-tree.rkt`), as are AdaBoost's; a native handle with a finalizer for
-  search trees (`native-model.rkt`).
+  search trees (`native-model.rkt`). An AdaBoost result checks its fields where
+  it is made, by a fit, a load or a caller, so a prediction does not (#86).
   Phantom bytes tell the collector its size: without them, all 1,500 of a run of
   4 MB models were alive at once, and with them 2.
 - **Save and load:** `mlpack/model` has `save-model`, `load-model`,

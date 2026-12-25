@@ -104,40 +104,47 @@
 (define (weights-of . xs)
   (list->host-vector xs))
 
-(define (by-hand #:tree
-                 [tree (adaboost-classifier-result-tree (bytes->model (sealed (boosted-items))))]
+(define (stumps n)
+  (define items (boosted-items #:thresholds (make-list n 0.5) #:weights `(f64s ,@(make-list n 1.0))))
+  (adaboost-classifier-result-tree (bytes->model (sealed items))))
+
+(define (by-hand #:tree [tree (stumps 2)]
                  #:classes [classes '(a b)]
                  #:weights [weights (weights-of 1.0 0.5)])
   (assembled tree (encode-labels 'by-hand classes (length classes)) weights))
 
-(test-case "each forged problem is refused with its message on saving"
-  (define three-trees
-    (adaboost-classifier-result-tree (adaboost-classifier-fit X y #:n-estimators 3)))
-  (define three-stumps
-    (adaboost-classifier-result-tree (bytes->model (sealed (boosted-items #:thresholds '(0.5 1.5 0.5)
-                                                                          #:weights
-                                                                          '(f64s 1.0 1.0 1.0))))))
-  (check-refusals
-   [(string-append unsavable "labels: expected at most 2 classes, got 3")
-    (model->bytes (by-hand #:classes '(a b c)))]
-   [(string-append unsavable "the tree has 2 outputs for 1 classes")
-    (model->bytes (by-hand #:classes '(a)))]
-   [(string-append unsavable "weights: expected 2, one for each tree, got 1")
-    (model->bytes (by-hand #:weights (weights-of 1.0)))]
-   [(string-append unsavable "weights: the trees' weights are not finite")
-    (model->bytes (by-hand #:weights (weights-of -inf.0 1.0)))]
-   [(string-append unsavable "weights: no tree is better than chance")
-    (model->bytes (by-hand #:weights (weights-of -1.0 0.5)))]
-   [(string-append unsavable "weights: expected 3, one for each tree, got 2")
-    (model->bytes (by-hand #:tree three-trees))]
-   [(string-append unsavable "weights: no tree is better than chance")
-    (model->bytes (by-hand #:weights (weights-of 5e-324 0.0)))]
-   [(string-append unsavable "weights: no tree is better than chance")
-    (model->bytes (by-hand #:weights (weights-of 5e-324 5e-324)))]
-   [(string-append unsavable "weights: the trees' weights are too large")
-    (model->bytes (by-hand #:tree three-stumps #:weights (weights-of 1.7e308 1.7e308 1.7e308)))]
-   [(string-append unsavable "weights: no tree is better than chance")
-    (model->bytes (by-hand #:tree three-stumps #:weights (weights-of 1.0 -1.0 1e-300)))]))
+(define (unmade message make)
+  (cons (string-append "adaboost-classifier-result: " message) make))
+
+(test-case "a result made by hand with weights that are not finite or cancel is refused where it is made"
+  (define cases
+    '(("weights: the trees' weights are not finite" (1.0 +nan.0))
+      ("weights: the trees' weights are not finite" (-inf.0 1.0))
+      ("weights: no tree is better than chance" (1.0 -1.0))
+      ("weights: no tree is better than chance" (-1.0 0.5))
+      ("weights: no tree is better than chance" (5e-324 0.0))
+      ("weights: no tree is better than chance" (5e-324 5e-324))
+      ("weights: no tree is better than chance" (1.0 -1.0 1e-300))
+      ("weights: the trees' weights are too large" (1.7e308 1.7e308 1.7e308))))
+  (check-all-refusals
+   (for/list ([row (in-list cases)])
+     (match-define (list message weights) row)
+     (define tree (stumps (length weights)))
+     (unmade message (lambda () (by-hand #:tree tree #:weights (list->host-vector weights)))))))
+
+(test-case "a result made by hand whose weights, trees and classes disagree is refused where it is made"
+  (define one-output
+    (decision-tree-regressor-result-tree
+     (decision-tree-regressor-fit three-rows (list->host-vector '(0.0 1.0 2.0)))))
+  (check-all-refusals
+   (list (unmade "weights: expected 2, one for each tree, got 3"
+                 (lambda () (by-hand #:weights (weights-of 1.0 0.5 0.25))))
+         (unmade "weights: expected 2, one for each tree, got 1"
+                 (lambda () (by-hand #:weights (weights-of 1.0))))
+         (unmade "labels: expected at most 2 classes, got 3" (lambda () (by-hand #:classes '(a b c))))
+         (unmade "the tree has 2 outputs for 1 classes" (lambda () (by-hand #:classes '(a))))
+         (unmade "the tree has 1 outputs for 2 classes"
+                 (lambda () (by-hand #:tree one-output #:weights (weights-of 1.0)))))))
 
 (define honest-weights '((37.42994775023705 2.0) (1.0 0.0) (1e-9 1e-9) (1.0 -1.1102230246251565e-16)))
 
@@ -150,27 +157,6 @@
     (check-equal? (filter (lambda (share) (not (<= 0.0 share 1.0))) (append* shares)) '())
     (check-close (map (lambda (row) (apply + row)) shares) '(1.0 1.0 1.0) 1e-12)
     (check-equal? (model->bytes m) b)))
-
-(define two-columns (list*->host-matrix '((0 0) (1 1) (2 2))))
-
-(test-case "predict and predict-proba refuse a hand-made result whose weights, trees and classes disagree before they check X's width"
-  (define one-output
-    (decision-tree-regressor-result-tree
-     (decision-tree-regressor-fit three-rows (list->host-vector '(0.0 1.0 2.0)))))
-  (define made
-    `(("weights: expected 2, one for each tree, got 3" ,(by-hand #:weights (weights-of 1.0 0.5 0.25)))
-      ("weights: expected 2, one for each tree, got 1" ,(by-hand #:weights (weights-of 1.0)))
-      ("labels: expected at most 2 classes, got 3" ,(by-hand #:classes '(a b c)))
-      ("the tree has 1 outputs for 2 classes" ,(by-hand #:tree one-output
-                                                        #:weights (weights-of 1.0)))))
-  (check-all-refusals
-   (for*/list ([case (in-list made)]
-               [procedure (in-list `((adaboost-classifier-predict ,adaboost-classifier-predict)
-                                     (adaboost-classifier-predict-proba
-                                      ,adaboost-classifier-predict-proba)))])
-     (match-define (list message m) case)
-     (match-define (list who predict) procedure)
-     (cons (format "~a: ~a" who message) (lambda () (predict m two-columns))))))
 
 (test-case "a fit whose weight is changed to NaN cannot be saved"
   (define fitted (adaboost-classifier-fit X y #:n-estimators 3))

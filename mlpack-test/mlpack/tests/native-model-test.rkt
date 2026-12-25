@@ -92,7 +92,7 @@
   (check-true (wait-for (lambda () (equal? freed 32)))))
 
 (define ((last-use use))
-  (values 'done use))
+  (values (lambda () 'done) use))
 
 (define (recording)
   (define freed '())
@@ -115,6 +115,23 @@
     (check-exn message (lambda () (call-with-native-model 'probe free (writing 48) (last-use use))))
     (check-equal? (filter values (freed)) '(48))
     (check-true (wait-for (lambda () (equal? (freed) '(#f 48)))))))
+
+(test-case "a result is made after the last use, and not when that fails"
+  (define-values (freed free) (recording))
+  (for ([status (in-list '(0 1))]
+        [expected (in-list '((use make) (use)))])
+    (define steps '())
+    (define (step! name)
+      (set! steps (cons name steps)))
+    (define (prepare)
+      (values (lambda () (step! 'make))
+              (lambda (_call _pointer)
+                (step! 'use)
+                status)))
+    (with-handlers ([exn:fail:mlpack? void])
+      (call-with-native-model 'probe free (writing 48) prepare))
+    (check-equal? (reverse steps) expected)
+    (check-equal? (filter values (freed)) (build-list (add1 status) (lambda (_) 48)))))
 
 (test-case "a model whose caller is killed before its last use is freed"
   (define-values (freed free) (recording))
