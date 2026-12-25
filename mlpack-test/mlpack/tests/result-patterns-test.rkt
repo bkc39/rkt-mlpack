@@ -252,6 +252,12 @@
     (match-define (cons pattern expected) row)
     (check-equal? (refusal (list 'match-lambda (list pattern 1))) expected)))
 
+(define (dotted-refusal name)
+  (refusal (list 'match-lambda (list (cons name '(c . l)) 1))))
+
+(test-case "a dotted pattern is refused as any structure type's is"
+  (check-equal? (dotted-refusal 'kmeans-result) (dotted-refusal 'arity-at-least)))
+
 (test-case "every type's pattern refuses an unknown keyword with the ones it takes"
   (for ([name (in-list names)])
     (check-equal? (refusal (list 'match-lambda (list (list name '#:none) 1)))
