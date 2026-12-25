@@ -1,0 +1,1 @@
+lint/tests/define-result.rkt:13:38:warning:identifier 'private-result-dead' is never used

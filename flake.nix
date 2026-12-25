@@ -118,7 +118,10 @@
           review = pkgs.runCommand "rkt-mlpack-review" { nativeBuildInputs = [ racketTools ]; } ''
             export HOME=$TMPDIR
             cp -r ${self} src && chmod -R u+w src && cd src
-            find lint mlpack-* -name '*.rkt' -print0 | xargs -0 raco-review
+            find lint mlpack-* -name '*.rkt' -not -path 'lint/tests/*' -print0 | xargs -0 raco-review
+            for file in lint/tests/*.rkt; do
+              { raco-review "$file" || true; } | sed "s|^$PWD/||" | diff "$file.out" -
+            done
             touch $out
           '';
 

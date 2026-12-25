@@ -18,7 +18,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `mlpack-x86_64-linux/`, `mlpack-aarch64-macosx/` | a package per platform for the native library, which is not in git |
 | `mlpack/` | the meta package that users install |
 | `mlpack-doc/` | the manual: a guide, and a reference with a file per family |
-| `lint/` | `raco review` rules for the repository's macros: add a macro that binds names |
+| `lint/` | `raco review` rules for the repository's macros: add a macro that binds names. `lint/tests/` holds declarations and, in `.out`, the warnings they must give |
 | `flake.nix` | the platforms, checks and dev shell |
 | `nix/mlpack.nix`, `nix/ensmallen.nix` | the two header-only libraries nixpkgs lacks |
 | `nix/datasets.nix` | the `datasets-core` package, which `mlpack-lib` depends on |
