@@ -122,6 +122,7 @@
             for file in lint/tests/*.rkt; do
               { raco-review "$file" || true; } | sed "s|^$PWD/||" | diff "$file.out" -
             done
+            bash scripts/release/check-tag-test.sh
             touch $out
           '';
 

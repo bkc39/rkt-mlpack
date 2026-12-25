@@ -1,0 +1,17 @@
+mlpack-aarch64-macosx: notices
+
+native-libs/libmlpackrkt.dylib is rkt-mlpack's own code, under the Apache
+License 2.0 (LICENSE), compiled together with:
+
+  mlpack       BSD 3-clause
+               licenses/mlpack/LICENSE.txt, licenses/mlpack/COPYRIGHT.txt
+  Armadillo    Apache 2.0
+               licenses/armadillo/LICENSE.txt, licenses/armadillo/NOTICE.txt
+  cereal       BSD 3-clause
+               licenses/cereal/LICENSE
+               and Rene Nyffenegger's base64, under the zlib license
+               licenses/cereal/base64.txt
+
+BLAS and LAPACK are macOS's Accelerate, and the C++ library is macOS's libc++:
+the package has neither. The templates of libc++ that the compiler put in the
+library need no notice, by the LLVM exception to their Apache License 2.0.

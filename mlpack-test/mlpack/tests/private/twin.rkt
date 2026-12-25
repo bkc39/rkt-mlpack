@@ -107,4 +107,4 @@
   (if python
       (test-case name
         body ...)
-      (eprintf "skipped without MLPACK_TWIN_PYTHON: ~a\n" name)))
+      (printf "skipped without MLPACK_TWIN_PYTHON: ~a\n" name)))

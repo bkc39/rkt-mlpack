@@ -82,10 +82,11 @@ MLPACKRKT_API int mlpackrkt_kmeans_fit(mlpackrkt_call* call,
 
 ## The Racket side
 
-Each call copies nothing in: `host-matrix` memory never moves, so mlpack reads
-it in place. `call-native` runs the entry in a parallel thread, waits for it,
-and raises `exn:fail:mlpack` with the calling procedure's name. A break that
-arrives during a fit is delivered when the fit returns.
+Each call copies nothing in: `host-matrix` memory is made so that it does not
+move (`layout.md`, "Core"), and mlpack reads it in place. `call-native` runs the
+entry in a parallel thread, waits for it, and raises `exn:fail:mlpack` with the
+calling procedure's name. A break that arrives during a fit is delivered when
+the fit returns.
 
 ## k-means
 
@@ -137,13 +138,13 @@ libraries assign differently. The twin therefore uses data without ties.
 | | Linux x86-64 | macOS arm64 |
 |---|---|---|
 | BLAS | OpenBLAS, linked statically with hidden symbols | Accelerate, part of macOS |
-| OpenMP | libgomp, shipped beside the library under a name of its own | none: a call uses one processor |
+| OpenMP | libgomp, shipped beside the library under a name of its own | none: mlpack's own loops use one thread |
 | Built in | a manylinux container, for an old glibc | Nix |
 
 OpenBLAS is built for Nehalem, Haswell, Zen and Skylake-X only (nixpkgs' build
 for every x86 CPU is 34 MB). LAPACK comes from OpenBLAS's translation to C:
 the container's gfortran runtime cannot go into a shared library. With k-means
-alone the archive is 0.5 MB.
+alone the archive was 0.5 MB; it is now 2 MB, and macOS's 0.4 MB.
 
 The archives go on GitHub releases, as rkt-raft's do, rather than into git as
 glmnet's do.

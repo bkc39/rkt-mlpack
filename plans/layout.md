@@ -192,8 +192,8 @@ Each is a rule for the shim, with a test.
    distance only: rkt-cuml's cosine and precomputed distances are still to come.
 3. Tables, scaling and decomposition (#27).
 4. Neighbours and density (#42).
-5. Naive Bayes, mixtures and hidden Markov models.
-6. Trees, with save and load. Release 0.1.
+5. Trees, with save and load. Release 0.1.
+6. Naive Bayes, mixtures and hidden Markov models.
 7. Linear models.
 8. Metric learning, recommenders, sparse coding, kernel search, density trees.
 

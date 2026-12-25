@@ -15,6 +15,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  tag:
+    name: Check the tag against the versions
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/release/check-tag.sh "$GITHUB_REF_NAME"
+
   build:
     name: Build ${{ matrix.package }}
     strategy:
@@ -75,10 +83,24 @@ jobs:
           path: archives
           if-no-files-found: error
 
+  pkg-build:
+    name: Install and test as the package catalog does
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: mlpack-x86_64-linux
+          path: archives
+      - run: scripts/release/server-racket.sh "$RUNNER_TEMP/racket.sh"
+      - run: scripts/release/pkg-build-test.sh archives/mlpack-x86_64-linux.zip "$RUNNER_TEMP/racket.sh"
+
   draft:
     name: Draft the GitHub release
     if: github.ref_type == 'tag'
-    needs: install
+    needs: [tag, install, pkg-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
