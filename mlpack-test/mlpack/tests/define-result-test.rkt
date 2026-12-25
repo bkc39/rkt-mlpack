@@ -5,27 +5,8 @@
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
+         (only-in "private/boxes.rkt" box-calls box-result box-result-weight make-box)
          (only-in "private/expansion.rkt" expansion-message))
-
-(module boxes racket/base
-  (require (only-in mlpack/core/private/define-result define-result))
-  (provide box-calls
-           make-box)
-  (define-result box-result (hidden size) #:public (size depth weight))
-  (define calls '())
-  (define (box-result-depth result)
-    (set! calls (cons 'depth calls))
-    (length (box-result-hidden result)))
-  (define (box-result-weight _result)
-    (set! calls (cons 'weight calls))
-    7)
-  (define (make-box)
-    (set! calls '())
-    (box-result '(a b) 5))
-  (define (box-calls)
-    (reverse calls)))
-
-(require (only-in 'boxes box-calls box-result box-result-weight make-box))
 
 (test-case "a clause calls each accessor it names once, and none after a pattern that refuses"
   (match-define (box-result #:weight #:depth d #:size) (make-box))
@@ -50,7 +31,7 @@
                         ,(cons 'define-result declaration))))
 
 (define refused-declarations
-  '(((a-result (b c) #:public (c d)) #rx"^provide: provided identifier is not defined or required$")
+  '(((a-result (b c) #:public (c d)) #rx"^a-result-d: unbound identifier$")
     ((a-result (b c) #:public (c c)) #rx"^define-result: duplicate accessor")
     ((a-result (b c) #:public ()) #rx"^define-result: expected more terms")
     ((a-result ()) #rx"^define-result: expected more terms")))

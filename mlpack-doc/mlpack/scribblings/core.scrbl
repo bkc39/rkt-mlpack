@@ -6,7 +6,7 @@
                      racket/contract/base
                      racket/flonum))
 
-@title[#:tag "core"]{Arrays, threads and errors}
+@title[#:tag "core"]{Arrays, results, threads and errors}
 
 @defmodule[mlpack/core #:no-declare]
 @declare-exporting[mlpack/core mlpack]
@@ -112,6 +112,26 @@ The length and element type of @racket[v], and its element at @racket[i].
 @examples[#:eval ev #:label #f
 (define labels (list->host-vector '(0 1 1)))
 (list (host-vector-length labels) (host-vector-dtype labels) (host-vector-ref labels 2))
+]}
+
+@section[#:tag "results"]{Results}
+
+@defform[(let-result ([(binding ...) result] ...) body ...+)
+         #:grammar ([binding name
+                             [name accessor]])]{
+
+Binds each @racket[name] in the @racket[body]s, as @racket[let-values] does. The accessor is
+written without its type: @racket[labels] is @racket[kmeans-result-labels] for a k-means
+result and @racket[dbscan-result-labels] for a DBSCAN one. A @racket[name] alone also names
+the accessor. A @racket[result] that is not a result of this library, or that lacks one of its
+clause's accessors, raises @racket[exn:fail:mlpack] before any accessor of that clause is called.
+
+@examples[#:eval ev #:label #f
+(define corners (list*->host-matrix '((0 0) (0 1) (9 9))))
+(let-result ([(centroids [iterations n-iter]) (kmeans-fit corners #:n-clusters 2)]
+             [(mean) (pca-fit corners)])
+  (list centroids iterations mean))
+(eval:error (let-result ([(lables) (pca-fit corners)]) lables))
 ]}
 
 @section[#:tag "thread-count"]{Threads}

@@ -19,6 +19,10 @@
                   list*->host-matrix
                   list->host-vector)
          (only-in "core/private/exn.rkt" exn:fail:mlpack exn:fail:mlpack? struct:exn:fail:mlpack)
+         (only-in "core/private/let-result.rkt" let-result)
          (only-in "core/private/native.rkt" current-thread-count mlpack-version))
 
-(provide (all-from-out "core/private/array.rkt" "core/private/exn.rkt" "core/private/native.rkt"))
+(provide (all-from-out "core/private/array.rkt"
+                       "core/private/exn.rkt"
+                       "core/private/let-result.rkt"
+                       "core/private/native.rkt"))

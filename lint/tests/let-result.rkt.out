@@ -1,0 +1,2 @@
+lint/tests/let-result.rkt:16:25:warning:identifier 'inertia' is never used
+lint/tests/let-result.rkt:20:18:warning:identifier 'labels' is never used

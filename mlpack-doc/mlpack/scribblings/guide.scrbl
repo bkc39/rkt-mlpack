@@ -106,6 +106,17 @@ DBSCAN's label for noise is -1:
 (remove-duplicates (host-vector->list (cluster-labels (dbscan-fit X))))
 ]
 
+@racket[let-result] binds accessors without naming the type, so it takes any result that has them.
+Use a pattern where the type is known: a misspelled keyword does not compile, while a name that
+@racket[let-result] cannot find is an error only when the code runs.
+
+@examples[#:eval ev #:label #f
+(define (cluster-count result)
+  (let-result ([(labels) result])
+    (length (remove -1 (remove-duplicates (host-vector->list labels))))))
+(map cluster-count (list fit (mean-shift-fit X) (dbscan-fit X)))
+]
+
 @section[#:tag "scaling"]{Scaling features}
 
 The wine data (S. Aeberhard and M. Forina, 1991, from the same repository,
