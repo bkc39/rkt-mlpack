@@ -194,8 +194,9 @@ Each is a rule for the shim, with a test.
 
 - **Naive Bayes on wide data:** a prediction takes time and memory in the square of
   the columns. For 1,000 rows and 10 classes on one thread it took 22 ms of
-  processor time against scikit-learn's 7 at 100 columns, 1.3 s against 0.11 at
-  1,000 and 30 s against 0.42 at 5,000, where it held 0.4 GB, or 1.6 on 8 threads.
+  processor time against scikit-learn's 7 at 100 columns, 1.4 s against 0.1 to 0.5
+  at 1,000 and 30 s against 0.46 at 5,000, where it held 0.4 GB, or 1.6 on 8
+  threads.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
