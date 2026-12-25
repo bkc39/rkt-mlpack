@@ -271,6 +271,15 @@
      (define-struct _pair (left [right #:auto]))
      (define-model-kind _kind _pair [left count] [right count])))
 
+(define pattern-only-kind
+  '(module opaque racket/base
+     (require (only-in mlpack/core/private/define-saved define-model-kind)
+              (only-in mlpack/density kernel-density-result))
+     (define-model-kind _kind kernel-density-result [n-samples-fit count])))
+
+(test-case "a kind refuses a name that is only a pattern"
+  (check-equal? (expansion-message pattern-only-kind) "define-model-kind: expected a structure type"))
+
 (test-case "a kind names its structure type by the type's own name"
   (check-equal?
    (expansion-message renamed-kind)
