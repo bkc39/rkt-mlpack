@@ -8,6 +8,7 @@
                   host-matrix-rows
                   host-vector->list
                   host-vector-memory)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -25,14 +26,12 @@
 
 (provide kernel-density-fit
          kernel-density-params
-         kernel-density-result-bandwidth
-         kernel-density-result-n-features-in
-         kernel-density-result-n-samples-fit
-         kernel-density-result?
          kernel-density-score
          kernel-density-score-samples)
 
-(struct kernel-density-result (tree n-samples-fit n-features-in bandwidth kernel rtol))
+(define-result kernel-density-result
+               (tree n-samples-fit n-features-in bandwidth kernel rtol)
+               #:public (n-samples-fit n-features-in bandwidth))
 
 (define-hyperparameters kernel-density-params
   [bandwidth 1.0]

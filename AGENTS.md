@@ -18,7 +18,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `mlpack-x86_64-linux/`, `mlpack-aarch64-macosx/` | a package per platform for the native library, which is not in git |
 | `mlpack/` | the meta package that users install |
 | `mlpack-doc/` | the manual: a guide, and a reference with a file per family |
-| `lint/` | `raco review` rules for the repository's macros: add a macro that binds names |
+| `lint/` | `raco review` rules for the repository's macros: add a macro that binds names. `lint/tests/` holds declarations and, in `.out`, the warnings they must give |
 | `flake.nix` | the platforms, checks and dev shell |
 | `nix/mlpack.nix`, `nix/ensmallen.nix` | the two header-only libraries nixpkgs lacks |
 | `nix/datasets.nix` | the `datasets-core` package, which `mlpack-lib` depends on |
@@ -98,8 +98,10 @@ word. The first change to the library after a release raises `native-version` in
    move (#87).
 6. Document every export in `mlpack-doc/`, with an example. The `docs` check
    fails on one that is missing, on an example that raises, and on a dead link.
-7. A new result struct gets a kind, `define-model-kind` in a `(module+ model …)`
-   beside the struct, an entry in `model/private/kinds.rkt`, a probe in
+7. A new result is declared with `define-result`, and gets a row in
+   `result-patterns-test.rkt` and, if it has private fields, a `defpattern` in its
+   chapter. It also gets a kind, `define-model-kind` in a `(module+ model …)`
+   beside the declaration, an entry in `model/private/kinds.rkt`, a probe in
    `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
    written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
    committed model file: a change of format adds `models/v2/`.

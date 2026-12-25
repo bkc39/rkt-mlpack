@@ -4,9 +4,9 @@
          mlpack
          (only-in mlpack/core/private/array host-vector-memory)
          (only-in mlpack/core/private/labels encode-labels)
-         (only-in mlpack/tree/private/adaboost-classifier
-                  adaboost-classifier-result
-                  adaboost-classifier-result-tree)
+         (only-in mlpack/tree/private/adaboost-classifier adaboost-classifier-result-tree)
+         (only-in (submod mlpack/tree/private/adaboost-classifier model)
+                  [adaboost-classifier-result assembled])
          (only-in mlpack/tree/private/decision-tree-regressor decision-tree-regressor-result-tree)
          (only-in racket/list append* append-map make-list range)
          (only-in racket/match match-define)
@@ -108,7 +108,7 @@
                  [tree (adaboost-classifier-result-tree (bytes->model (sealed (boosted-items))))]
                  #:classes [classes '(a b)]
                  #:weights [weights (weights-of 1.0 0.5)])
-  (adaboost-classifier-result tree (encode-labels 'by-hand classes (length classes)) weights))
+  (assembled tree (encode-labels 'by-hand classes (length classes)) weights))
 
 (test-case "each forged problem is refused with its message on saving"
   (define three-trees

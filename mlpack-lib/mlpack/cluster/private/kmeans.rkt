@@ -11,6 +11,7 @@
                   host-matrix?
                   host-vector-memory
                   host-vector-ref)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -23,14 +24,13 @@
                   choice-code)
          (only-in "nearest.rkt" nearest-centroids nearest-labels))
 
-(provide (struct-out kmeans-result)
-         kmeans-fit
+(provide kmeans-fit
          kmeans-params
          kmeans-predict
          kmeans-score
          kmeans-transform)
 
-(struct kmeans-result (centroids labels inertia n-iter))
+(define-result kmeans-result (centroids labels inertia n-iter))
 
 (define-hyperparameters kmeans-params
   [init 'k-means++]

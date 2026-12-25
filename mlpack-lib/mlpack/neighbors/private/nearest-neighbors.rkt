@@ -6,6 +6,7 @@
                   host-vector-memory
                   host-vector-ref
                   vector-slice)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native define-native)
@@ -22,12 +23,11 @@
          nearest-neighbors-kfurthest
          nearest-neighbors-kneighbors
          nearest-neighbors-params
-         nearest-neighbors-radius-neighbors
-         nearest-neighbors-result-n-features-in
-         nearest-neighbors-result-n-samples-fit
-         nearest-neighbors-result?)
+         nearest-neighbors-radius-neighbors)
 
-(struct nearest-neighbors-result (tree n-samples-fit n-features-in n-neighbors radius))
+(define-result nearest-neighbors-result
+               (tree n-samples-fit n-features-in n-neighbors radius)
+               #:public (n-samples-fit n-features-in))
 
 (define-hyperparameters nearest-neighbors-params
   [n-neighbors 5]

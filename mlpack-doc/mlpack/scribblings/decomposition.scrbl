@@ -3,7 +3,8 @@
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "decomposition"]{Decomposition}
 
@@ -102,7 +103,15 @@ The parameters for @racket[#:params], as from @racket[kmeans-params].
 A fit: a unit vector per row of @racket[components], whose entry of largest
 magnitude is positive; the variance along each, in decreasing order, and its
 share of the total; the singular values of @racket[X] less the @racket[mean] of
-its rows; and the mean of the variances that were not kept, or 0.}
+its rows; and the mean of the variances that were not kept, or 0.
+
+It matches by position, or @seclink["matching-results"]{by keyword}, as this chapter's
+other results do.
+
+@examples[#:eval ev #:label #f
+(match-define (pca-result #:explained-variance-ratio) fit)
+explained-variance-ratio
+]}
 
 @section[#:tag "tsvd"]{Truncated singular value decomposition}
 

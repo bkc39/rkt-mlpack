@@ -9,6 +9,7 @@
                   host-vector->float64
                   host-vector?
                   vector->column)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -18,12 +19,11 @@
 
 (provide kneighbors-regressor-fit
          kneighbors-regressor-params
-         kneighbors-regressor-predict
-         kneighbors-regressor-result-n-features-in
-         kneighbors-regressor-result-n-samples-fit
-         kneighbors-regressor-result?)
+         kneighbors-regressor-predict)
 
-(struct kneighbors-regressor-result (averages vector? n-samples-fit n-features-in))
+(define-result kneighbors-regressor-result
+               (averages vector? n-samples-fit n-features-in)
+               #:public (n-samples-fit n-features-in))
 
 (define-hyperparameters kneighbors-regressor-params
   [n-neighbors 5]

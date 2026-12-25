@@ -6,7 +6,8 @@
                      (only-in racket/struct-info
                               extract-struct-info
                               struct-auto-info-lists
-                              struct-auto-info?)
+                              struct-auto-info?
+                              struct-info?)
                      (only-in racket/syntax format-id)
                      syntax/parse/pre)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -138,7 +139,9 @@
   (define (struct-parts who form struct-id declared)
     (define (not-a-struct)
       (raise-syntax-error who "expected a structure type" form struct-id))
-    (define info (syntax-local-value struct-id not-a-struct))
+    (define info (syntax-local-value struct-id (lambda () #f)))
+    (unless (struct-info? info)
+      (not-a-struct))
     (match-define (list descriptor make ok? accessors _ super) (extract-struct-info info))
     (define given-name (symbol->string (syntax-e struct-id)))
     (define own-name

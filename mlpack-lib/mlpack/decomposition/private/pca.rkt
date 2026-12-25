@@ -11,6 +11,7 @@
                   host-vector-memory
                   list->host-vector
                   matrix-prefix)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -23,11 +24,11 @@
          pca-fit-transform
          pca-inverse-transform
          pca-params
-         (struct-out pca-result)
          pca-transform)
 
-(struct pca-result
-        (components explained-variance explained-variance-ratio singular-values mean noise-variance))
+(define-result
+ pca-result
+ (components explained-variance explained-variance-ratio singular-values mean noise-variance))
 
 (define-hyperparameters pca-params
   [n-components #f])

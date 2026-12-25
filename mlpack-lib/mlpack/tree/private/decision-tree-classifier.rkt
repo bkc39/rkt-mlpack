@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in mlpack/core/private/array host-matrix-rows)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels encode-labels labels-classes shares->labels)
@@ -16,15 +17,11 @@
          decision-tree-classifier-params
          decision-tree-classifier-predict
          decision-tree-classifier-predict-proba
-         decision-tree-classifier-result-classes
-         decision-tree-classifier-result-depth
-         decision-tree-classifier-result-feature-importances
-         decision-tree-classifier-result-n-features-in
-         decision-tree-classifier-result-n-leaves
-         decision-tree-classifier-result-tree
-         decision-tree-classifier-result?)
+         decision-tree-classifier-result-tree)
 
-(struct decision-tree-classifier-result (tree labels))
+(define-result decision-tree-classifier-result
+               (tree labels)
+               #:public (classes n-features-in depth n-leaves feature-importances))
 
 (define-hyperparameters decision-tree-classifier-params
   [criterion 'gini]

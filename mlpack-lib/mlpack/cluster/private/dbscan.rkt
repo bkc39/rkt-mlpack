@@ -10,16 +10,16 @@
                   host-vector-memory
                   host-vector-ref
                   vector-prefix)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars check-count check-length check-matrix check-positive))
 
-(provide (struct-out dbscan-result)
-         dbscan-fit
+(provide dbscan-fit
          dbscan-params)
 
-(struct dbscan-result (labels core-sample-indices))
+(define-result dbscan-result (labels core-sample-indices))
 
 (define-hyperparameters dbscan-params
   [eps 0.5]

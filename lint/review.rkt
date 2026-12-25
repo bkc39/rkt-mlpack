@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in review/ext pop-scope push-scope recur track-binding)
+(require (only-in racket/syntax format-id)
+         (only-in review/ext pop-scope push-scope recur track-binding)
          syntax/parse/define
          syntax/parse/pre)
 
@@ -29,14 +30,7 @@
                                 #:with (kept ...) #'(one)
                                 #:attr table #f))
 
-(define forest-suffixes
-  (list "-fit"
-        "-params"
-        "-predict"
-        "-result?"
-        "-result-feature-importances"
-        "-result-n-features-in"
-        "-result-tree"))
+(define forest-suffixes (list "-fit" "-params" "-predict" "-result-tree"))
 
 (define (type-expressions stx)
   (syntax-parse stx
@@ -48,7 +42,7 @@
 (define-splicing-syntax-class forest-option
                               #:attributes (value suffixes)
                               (pattern (~seq #:criterion value)
-                                #:attr suffixes '("-predict-proba" "-result-classes"))
+                                #:attr suffixes '("-predict-proba"))
                               (pattern (~seq _:keyword value)
                                 #:attr suffixes '()))
 
@@ -60,6 +54,7 @@
                      define-splicing-syntax-class
                      define-syntax-class
                      define-syntax-parse-rule
+                     define-result
                      define-tree-accessors
                      define/who
                      test-case
@@ -96,6 +91,24 @@
                     (track-binding #'name)
                     (recur #'(lambda (f.kept ... ...)
                                body ...))))
+  (pattern ((~and head define-result) name:id
+                                      (field:id ...)
+                                      (~optional (~seq #:public (public:id ...))
+                                                 #:defaults ([(public 1) '()])))
+    #:do [(define prefix (symbol->string (syntax-e #'name)))
+          (define opaque? (pair? (attribute public)))
+          (define (accessor id)
+            (format-id id "~a-~a" prefix id))]
+    #:attr
+    review
+    (lambda ()
+      (recur #'head)
+      (track-binding #'name #:check-usages? #f)
+      (track-binding #'name "~a?" #:check-usages? #f)
+      (for ([id (in-list (attribute field))])
+        (track-binding id (string-append prefix "-~a") #:check-usages? opaque? #:related-to #'name))
+      (with-scope (for ([id (in-list (attribute public))])
+                    (recur (accessor id))))))
   (pattern ((~and head define-tree-accessors) result:id (~seq _:keyword accessor:id) ...)
     #:attr review (lambda ()
                     (recur #'head)

@@ -7,6 +7,7 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector-memory)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -19,10 +20,9 @@
          min-max-scaler-fit-transform
          min-max-scaler-inverse-transform
          min-max-scaler-params
-         (struct-out min-max-scaler-result)
          min-max-scaler-transform)
 
-(struct min-max-scaler-result (data-min data-max scale min))
+(define-result min-max-scaler-result (data-min data-max scale min))
 
 (define-hyperparameters min-max-scaler-params
   [feature-range '(0 1)])

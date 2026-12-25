@@ -16,4 +16,8 @@
                                                       (regexp-quote (path->bytes (path->directory-path
                                                                                   dir)))))))
                    (sandbox-path-permissions))])
-    (apply make-base-eval #:lang 'racket/base '(require mlpack) setup)))
+    (apply make-base-eval
+           #:lang 'racket/base
+           '(require mlpack
+                     racket/match)
+           setup)))

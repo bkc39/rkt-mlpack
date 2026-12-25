@@ -7,6 +7,7 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector-memory)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars check-matrix check-result)
@@ -15,10 +16,9 @@
 (provide max-abs-scaler-fit
          max-abs-scaler-fit-transform
          max-abs-scaler-inverse-transform
-         (struct-out max-abs-scaler-result)
          max-abs-scaler-transform)
 
-(struct max-abs-scaler-result (scale))
+(define-result max-abs-scaler-result (scale))
 
 (define-native mlpackrkt-max-abs-scaler-fit
                (_fun #:blocking? #t _pointer _pointer _int64 _int64 _pointer -> _int))

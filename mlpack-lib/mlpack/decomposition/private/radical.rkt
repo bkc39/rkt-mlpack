@@ -9,6 +9,7 @@
                   host-matrix-rows
                   host-vector-memory
                   matrix-transpose)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
@@ -19,10 +20,9 @@
          radical-fit-transform
          radical-inverse-transform
          radical-params
-         (struct-out radical-result)
          radical-transform)
 
-(struct radical-result (components mixing mean))
+(define-result radical-result (components mixing mean))
 
 (define-hyperparameters radical-params
   [noise-std-dev 0.175]

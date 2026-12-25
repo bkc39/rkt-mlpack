@@ -11,6 +11,7 @@
                   host-vector-length
                   host-vector-memory
                   host-vector-ref)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -39,14 +40,11 @@
          adaboost-classifier-params
          adaboost-classifier-predict
          adaboost-classifier-predict-proba
-         adaboost-classifier-result
-         adaboost-classifier-result-classes
-         adaboost-classifier-result-estimator-weights
-         adaboost-classifier-result-n-features-in
-         adaboost-classifier-result-tree
-         adaboost-classifier-result?)
+         adaboost-classifier-result-tree)
 
-(struct adaboost-classifier-result (tree labels weights))
+(define-result adaboost-classifier-result
+               (tree labels weights)
+               #:public (classes n-features-in estimator-weights))
 
 (define-hyperparameters adaboost-classifier-params
   [n-estimators 50]
@@ -205,6 +203,7 @@
            (only-in mlpack/core/private/labels labels-codec)
            (only-in racket/flonum ->fl fl* fl+ fl= fl> fl>= flabs flexpt)
            (only-in "flat-tree.rkt" flat-tree-codec))
+  (provide adaboost-classifier-result)
   (define epsilon (flexpt 2.0 -52.0))
   (define (adaboost-problem tree labels weights)
     (define each (host-vector->list weights))

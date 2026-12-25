@@ -1,9 +1,11 @@
 #lang scribble/manual
 @(require scribble/example
+          "defpattern.rkt"
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "tree"]{Decision trees}
 
@@ -76,7 +78,9 @@ memory in the square of its rows: 0.4 GB for 10,000.
 The parameters for @racket[decision-tree-classifier-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(decision-tree-classifier-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[decision-tree-classifier-result
+                          #:classes #:n-features-in #:depth #:n-leaves #:feature-importances]
+              @defproc[(decision-tree-classifier-result? [v any/c]) boolean?]
               @defproc[(decision-tree-classifier-result-classes
                         [result decision-tree-classifier-result?])
                        list?]
@@ -96,6 +100,14 @@ of its tree, and its number of leaves.
 @examples[#:eval ev #:label #f
 (decision-tree-classifier-result-depth sorts)
 (decision-tree-classifier-result-n-leaves sorts)
+]
+
+Its name is a pattern that takes these values and the feature importances
+@seclink["matching-results"]{by keyword}, as this chapter's other results do.
+
+@examples[#:eval ev #:label #f
+(match-define (decision-tree-classifier-result #:depth #:n-leaves) sorts)
+(list depth n-leaves)
 ]}
 
 @defproc[(decision-tree-classifier-predict [result decision-tree-classifier-result?]
@@ -163,7 +175,9 @@ in scikit-learn, so targets that small should be scaled first.
 The parameters for @racket[decision-tree-regressor-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(decision-tree-regressor-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[decision-tree-regressor-result
+                          #:n-features-in #:depth #:n-leaves #:feature-importances]
+              @defproc[(decision-tree-regressor-result? [v any/c]) boolean?]
               @defproc[(decision-tree-regressor-result-n-features-in
                         [result decision-tree-regressor-result?])
                        exact-positive-integer?]

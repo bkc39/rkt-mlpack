@@ -1,9 +1,11 @@
 #lang scribble/manual
 @(require scribble/example
+          "defpattern.rkt"
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "density"]{Density estimation}
 
@@ -62,7 +64,8 @@ share of itself. With a small @racket[bandwidth] and the kernels @racket['gaussi
 The parameters for @racket[kernel-density-fit], as @racket[kmeans-params] makes
 those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(kernel-density-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[kernel-density-result #:n-samples-fit #:n-features-in #:bandwidth]
+              @defproc[(kernel-density-result? [v any/c]) boolean?]
               @defproc[(kernel-density-result-n-samples-fit [result kernel-density-result?])
                        exact-positive-integer?]
               @defproc[(kernel-density-result-n-features-in [result kernel-density-result?])
@@ -70,7 +73,15 @@ those of @racket[kmeans-fit].}
               @defproc[(kernel-density-result-bandwidth [result kernel-density-result?])
                        flonum?])]{
 
-A fit, the number of its rows and of their columns, and its bandwidth.}
+A fit, the number of its rows and of their columns, and its bandwidth.
+
+Its name is a pattern that takes these values
+@seclink["matching-results"]{by keyword}.
+
+@examples[#:eval ev #:label #f
+(match-define (kernel-density-result #:bandwidth h #:n-samples-fit n) fitted)
+(list h n)
+]}
 
 @defproc[(kernel-density-score-samples [result kernel-density-result?] [X host-matrix?])
          host-vector?]{
