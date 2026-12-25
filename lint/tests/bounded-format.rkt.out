@@ -1,0 +1,3 @@
+lint/tests/bounded-format.rkt:12:30:warning:this can print the whole of a large value: use bounded-format
+lint/tests/bounded-format.rkt:13:30:warning:this can print the whole of a large value: use bounded-format
+lint/tests/bounded-format.rkt:14:3:warning:this can print the whole of a large value: use bounded-format

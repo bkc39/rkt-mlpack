@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in racket/syntax format-id)
-         (only-in review/ext pop-scope push-scope recur track-binding)
+         (only-in review/ext pop-scope push-scope recur track-binding track-warning)
          syntax/parse/define
          syntax/parse/pre)
 
@@ -49,6 +49,14 @@
 (define-syntax-class bound-name
   (pattern (~or* name:id [name:id _])))
 
+(define-syntax-class unbounded-message
+  #:description #f
+  (pattern message:str
+    #:when (regexp-match? #rx"~[.]?[evEV]|~[.][asAS]" (syntax-e #'message))))
+
+(define (test-source? stx)
+  (regexp-match? #rx"mlpack-test/" (format "~a" (syntax-source stx))))
+
 (define-syntax-class reviewed-form
   #:datum-literals (define-cstruct define-forest
                      define-model-kind
@@ -60,6 +68,8 @@
                      define-result
                      define-tree-accessors
                      define/who
+                     error
+                     format
                      let-result
                      test-case
                      test-twin)
@@ -88,6 +98,12 @@
     #:attr review (lambda ()
                     (track-binding #'name)
                     (for-each recur (attribute default))))
+  (pattern ((~and head (~or* error format)) before ... :unbounded-message after ...)
+    #:when (not (test-source? this-syntax))
+    #:attr review (lambda ()
+                    (track-warning this-syntax
+                                   "this can print the whole of a large value: use bounded-format")
+                    (for-each recur (syntax->list #'(head before ... after ...)))))
   (pattern ((~and head define/who) (name:id f:formal ...) body ...+)
     #:attr review (lambda ()
                     (recur #'head)

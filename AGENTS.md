@@ -155,3 +155,6 @@ version, and it drafts both archives.
 The racket-dev plugin's `style-rules` skill is the full list. C++ and Racket
 files hold at most 500 lines. Usage documentation lives in Scribble, not in
 comments. Work on a branch and open a pull request.
+
+Raise with `raise-mlpack`, which bounds what a `~e` costs, and make any other
+text that shows a caller's value with `bounded-format`, never `format`.
