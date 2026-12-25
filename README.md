@@ -10,7 +10,7 @@ Racket bindings to the classical machine learning algorithms of
   regressor, and kernel density.
 - **Trees:** decision trees, random forests and extra trees for classes and
   targets, and AdaBoost for two classes.
-- **Beside them:** scalers, matrices from tables, and saving and loading models.
+- **Also:** scalers, matrices from tables, and saving and loading models.
 
 Naive Bayes, mixtures, hidden Markov models, linear models, metric learning and
 recommenders are planned.
@@ -26,7 +26,8 @@ It needs Racket 9.3 or later, on one of:
 
 - **Linux x86-64** with glibc 2.17 or later and a processor with SSE4.2
   (x86-64-v2).
-- **macOS arm64**, 14 or later. Each call there uses one processor.
+- **macOS arm64**, 14 or later. mlpack's own loops use one thread there, and
+  Accelerate, macOS's BLAS, may use more.
 
 The library comes compiled, in a package per platform. On any other platform
 `mlpack-lib` installs, and `(require mlpack)` raises
@@ -36,7 +37,7 @@ mlpack: libmlpackrkt is not installed
   mlpack has none for aarch64-linux; to use your own, set MLPACK_NATIVE_LIB_PATH to a directory whose lib/ holds it
 ```
 
-Compile one from `shim/`, with CMake.
+To use another platform, compile `libmlpackrkt` from `shim/` with CMake.
 
 ## Use
 
@@ -79,8 +80,8 @@ and BLAS work, and that a seed gives a repeatable random forest.
 ## License
 
 Apache-2.0. The native packages also hold code under other licenses, which their
-`NOTICE` files list: mlpack and cereal (BSD), Armadillo (Apache-2.0), and on
-Linux OpenBLAS and LAPACK (BSD) and GCC's runtime libraries (GPL-3.0 or later
-with the GCC Runtime Library Exception).
+`NOTICE` files list: mlpack and cereal (BSD), base64 (zlib), Armadillo
+(Apache-2.0), and on Linux OpenBLAS and LAPACK (BSD) and GCC's runtime libraries
+(GPL-3.0 or later with the GCC Runtime Library Exception).
 
 This repository was created with the use of AI tools.

@@ -122,8 +122,8 @@ The most processors a call uses on Linux. It starts as the number of processors,
 or as the environment variable @envvar{OMP_NUM_THREADS}, and is at most four
 times that. Small problems use fewer. Calls that run side by side with the same
 number share the machine, while those with different numbers above one take turns.
-On macOS a call always uses one, and fits in separate Racket threads use one each:
-see @secref["threads"].}
+On macOS it changes nothing: mlpack's own loops use one thread, and Accelerate, macOS's
+BLAS, may use more. For fits side by side, see @secref["threads"].}
 
 @section[#:tag "native-library"]{The native library}
 

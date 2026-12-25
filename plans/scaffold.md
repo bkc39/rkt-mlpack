@@ -138,13 +138,13 @@ libraries assign differently. The twin therefore uses data without ties.
 | | Linux x86-64 | macOS arm64 |
 |---|---|---|
 | BLAS | OpenBLAS, linked statically with hidden symbols | Accelerate, part of macOS |
-| OpenMP | libgomp, shipped beside the library under a name of its own | none: a call uses one processor |
+| OpenMP | libgomp, shipped beside the library under a name of its own | none: mlpack's own loops use one thread |
 | Built in | a manylinux container, for an old glibc | Nix |
 
 OpenBLAS is built for Nehalem, Haswell, Zen and Skylake-X only (nixpkgs' build
 for every x86 CPU is 34 MB). LAPACK comes from OpenBLAS's translation to C:
 the container's gfortran runtime cannot go into a shared library. With k-means
-alone the archive was 0.5 MB; release 0.1's is 2 MB, and macOS's 0.4 MB.
+alone the archive was 0.5 MB; it is now 2 MB, and macOS's 0.4 MB.
 
 The archives go on GitHub releases, as rkt-raft's do, rather than into git as
 glmnet's do.
