@@ -21,14 +21,18 @@
   (with-handlers ([exn:fail:filesystem? void])
     (delete-file path)))
 
-(define (write-in-place-of path temporary b)
-  (call-with-output-file*
-   temporary
-   #:exists 'truncate
-   (lambda (out)
-     (when (file-exists? path)
-       (file-or-directory-permissions temporary (file-or-directory-permissions path 'bits)))
-     (write-bytes b out))))
+;; Another process may have opened the temporary file, so 'replace makes a new one,
+;; which has its permission bits from the start. A port with a buffer would stay
+;; open when its last bytes cannot be written.
+(define (write-replacement path temporary b)
+  (define kept (and (file-exists? path) (file-or-directory-permissions path 'bits)))
+  (call-with-output-file* temporary
+                          #:exists 'replace
+                          #:permissions (or kept #o666)
+                          #:replace-permissions? (and kept #t)
+                          (lambda (out)
+                            (file-stream-buffer-mode out 'none)
+                            (write-bytes b out))))
 
 ;; The temporary file's name must stay short: the path's can be the longest that
 ;; the file system allows.
@@ -37,10 +41,10 @@
   (parameterize-break
    #f
    (define temporary (make-temporary-file ".mlpack-~a" #:base-dir dir))
-   (with-handlers ([void (lambda (e)
-                           (delete-if-possible temporary)
-                           (raise e))])
-     (call-with-break-parameterization breaks (lambda () (write-in-place-of path temporary b)))
+   (with-handlers ([(lambda (_) #t) (lambda (e)
+                                      (delete-if-possible temporary)
+                                      (raise e))])
+     (call-with-break-parameterization breaks (lambda () (write-replacement path temporary b)))
      (rename-file-or-directory temporary path #t))))
 
 (define/who (save-model who model path)

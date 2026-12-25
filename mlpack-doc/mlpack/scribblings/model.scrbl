@@ -30,8 +30,9 @@ builds its tree again, which takes about twice as long as the fit did.
 
 Writes @racket[model] to @racket[path], replacing any file there. The file is first
 written to a new file beside it and then renamed, so @racket[path] holds either the
-old file or the new one, never part of one. A model that cannot be saved leaves
-@racket[path] as it was.
+old file or the new one, never part of one. The new file has the permission bits of the
+one it replaces, and a symbolic link at @racket[path] is replaced, not followed. A
+model that cannot be saved leaves @racket[path] as it was.
 
 @examples[#:eval ev #:label #f
 (define fruit (list*->host-matrix '((150 7) (170 8) (140 7) (110 19) (120 18))))
