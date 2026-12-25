@@ -46,7 +46,11 @@
          (check-equal? (native-package platform) (string->symbol package))
          platform])))
   (check-equal? (sort platforms string<?)
-                '("aarch64-darwin" "aarch64-macosx" "x86_64-linux" "x86_64-linux-natipkg")))
+                '("aarch64-darwin" "aarch64-linux"
+                                   "aarch64-linux-natipkg"
+                                   "aarch64-macosx"
+                                   "x86_64-linux"
+                                   "x86_64-linux-natipkg")))
 
 (test-case "the platform's package holds the library"
   (call-without-override (lambda ()

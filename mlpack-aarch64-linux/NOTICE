@@ -1,0 +1,67 @@
+mlpack-aarch64-linux: notices
+
+native-libs/libmlpackrkt.so is rkt-mlpack's own code, under the Apache License
+2.0 (LICENSE), compiled together with:
+
+  mlpack       BSD 3-clause
+               licenses/mlpack/LICENSE.txt, licenses/mlpack/COPYRIGHT.txt
+  Armadillo    Apache 2.0
+               licenses/armadillo/LICENSE.txt, licenses/armadillo/NOTICE.txt
+  cereal       BSD 3-clause
+               licenses/cereal/LICENSE
+               and Rene Nyffenegger's base64, under the zlib license
+               licenses/cereal/base64.txt
+  OpenBLAS     BSD 3-clause
+               licenses/openblas/LICENSE
+               based on GotoBLAS2, BSD 2-clause (BSD-2-Clause-Views)
+               licenses/openblas/GotoBLAS_00License.txt
+               and Qualcomm's stand-ins for its SME kernels, BSD 3-clause Clear
+               (BSD-3-Clause-Clear), whose text is below
+  LAPACK       BSD 3-clause with a patent disclaimer (BSD-3-Clause-Open-MPI),
+               as translated to C in OpenBLAS's source
+               licenses/lapack/LICENSE
+  libstdc++ and libgcc, of GCC 10
+               GPL 3.0 or later, with the GCC Runtime Library Exception 3.1
+               licenses/gcc/GPL-3.0-only.txt, licenses/gcc/GCC-exception-3.1.txt
+
+native-libs/libgomp-mlpackrkt.so.1 is libgomp, GCC's OpenMP runtime, under the
+same license and exception. It is CentOS 7's libgomp.so.1, stripped and with its
+soname changed.
+
+The GCC libraries are CentOS 7's (gcc) and its Software Collections'
+(devtoolset-10-gcc). Their sources are at
+https://vault.centos.org/altarch/7.9.2009/, in os/Source/SPackages/ and
+sclo/Source/rh/.
+
+The license of the stand-ins for SME kernels:
+
+Copyright (c) 2025 Qualcomm Innovation Center, Inc. All rights reserved.
+Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted (subject to the limitations in the disclaimer
+below) provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived from
+    this software without specific prior written permission.
+
+NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED BY
+THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.

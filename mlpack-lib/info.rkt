@@ -10,6 +10,8 @@
     ("datasets-core" #:version "0.1")
     ("mlpack-x86_64-linux" #:platform "x86_64-linux" #:version ,native-version)
     ("mlpack-x86_64-linux" #:platform "x86_64-linux-natipkg" #:version ,native-version)
+    ("mlpack-aarch64-linux" #:platform "aarch64-linux" #:version ,native-version)
+    ("mlpack-aarch64-linux" #:platform "aarch64-linux-natipkg" #:version ,native-version)
     ("mlpack-aarch64-macosx" #:platform "aarch64-macosx" #:version ,native-version)
     ("mlpack-aarch64-macosx" #:platform "aarch64-darwin" #:version ,native-version)))
 (define pkg-desc

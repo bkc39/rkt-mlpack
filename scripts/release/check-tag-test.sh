@@ -3,7 +3,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-packages=(mlpack mlpack-{lib,doc,test,x86_64-linux,aarch64-macosx})
+packages=(mlpack mlpack-{lib,doc,test,{x86_64,aarch64}-linux,aarch64-macosx})
 tree=$(mktemp -d)
 trap 'rm -rf "${tree:?}"' EXIT
 
@@ -65,7 +65,7 @@ for package in mlpack-{doc,test}; do
   sed -i.bak 's/"mlpack-lib"/("mlpack-lib"\n  #:version "1.1")/' "$tree/$package/info.rkt"
   expect 1 v1.2 "$package/info.rkt asks for mlpack-lib 1.1"
 done
-for name in mlpack-{x86_64-linux,aarch64-macosx}; do
+for name in mlpack-{x86_64-linux,aarch64-linux,aarch64-macosx}; do
   reset
   sed -i.bak "/\"$name\"/s/,native-version/\"1.1\"/" "$tree/mlpack-lib/info.rkt"
   expect 1 v1.2 "mlpack-lib/info.rkt asks for $name 1.1"

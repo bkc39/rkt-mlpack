@@ -27,7 +27,7 @@ asked() {
     sed -n -E 's/\("(mlpack[^"]*)"[^()]*#:version +"([^"]*)"/\n\1 \2\n/gp' |
     grep -E '^mlpack[^ ]* [^ ]*$' || true
 }
-for package in mlpack mlpack-{lib,doc,test,x86_64-linux,aarch64-macosx}; do
+for package in mlpack mlpack-{lib,doc,test,{x86_64,aarch64}-linux,aarch64-macosx}; do
   check "$package" version
   while read -r name version; do
     [ "v$version" = "$tag" ] || differs "$package/info.rkt asks for $name $version"
