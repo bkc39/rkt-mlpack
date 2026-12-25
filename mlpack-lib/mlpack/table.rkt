@@ -8,6 +8,7 @@
          (only-in ffi/unsafe _double ptr-set!)
          (only-in racket/list check-duplicates)
          (only-in "core/private/array.rkt" blank-matrix float-of host-matrix-memory)
+         (only-in "core/private/bounded-format.rkt" written)
          (only-in "core/private/define-who.rkt" define/who)
          (only-in "core/private/exn.rkt" raise-mlpack))
 
@@ -18,10 +19,10 @@
     (raise-mlpack who "columns: expected #f or a list of at least one column name, got ~e" names))
   (define repeated (check-duplicates names))
   (when repeated
-    (raise-mlpack who "columns: expected distinct names, got ~s twice" repeated))
+    (raise-mlpack who "columns: expected distinct names, got ~a twice" (written repeated)))
   (for ([name (in-list names)])
     (unless (member name available)
-      (raise-mlpack who "columns: expected names from ~s, got ~s" available name))))
+      (raise-mlpack who "columns: expected names from ~s, got ~a" available (written name)))))
 
 (define/who (table->host-matrix who table #:columns [columns #f])
   (unless (dataset-table? table)
