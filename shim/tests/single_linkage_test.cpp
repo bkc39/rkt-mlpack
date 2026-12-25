@@ -182,10 +182,12 @@ TEST(SingleLinkageFit, JoinsEqualRowsFirst) {
 // Each row is half its length from the row before it in its column, and the
 // first rows of the columns are the nearest between columns.
 matrix chain_heights(const chains::chain& c) {
+  const double least = std::ldexp(1.0, c.first_power);
   matrix found;
   for (int64_t row = 1; row < c.count; ++row) {
-    const double least = std::ldexp(1.0, c.first_power);
     const double gap = std::ldexp(least, static_cast<int>(row / c.cols) - 1);
+    // Squared and rooted as the library does it: the smallest gaps underflow
+    // to 0.
     found.push_back(row < c.cols ? std::sqrt(2 * least * least)
                                  : std::sqrt(gap * gap));
   }
@@ -195,8 +197,8 @@ matrix chain_heights(const chains::chain& c) {
 
 TEST(SingleLinkageFit, AChainFromA512KibThreadJoinsAlongItsColumns) {
   for (const chains::chain& c : chains::kDeep) {
-    SCOPED_TRACE(testing::Message() << c.count << "x" << c.cols);
-    ASSERT_GT(chains::depth_of(c), 2 * mlpackrkt::kShallowDepth);
+    SCOPED_TRACE(testing::Message() << c);
+    ASSERT_TRUE(chains::is_deep(c));
     const matrix x = c.rows();
     fit result;
     small_stack::on_thread(small_stack::kSmallStack,
@@ -206,7 +208,7 @@ TEST(SingleLinkageFit, AChainFromA512KibThreadJoinsAlongItsColumns) {
     std::set<std::set<int64_t>> groups;
     std::set<int64_t> joined;
     for (int64_t row = 0; row < c.count; ++row) {
-      if (row < c.below_1())
+      if (row < c.rows_below_1())
         joined.insert(row);
       else
         groups.insert({row});

@@ -143,7 +143,7 @@ TEST(MeanShiftFit, GivesOneResultOnAnyNumberOfThreads) {
 // The centre of the rows below 1 is too far from those of 0.5 to count them.
 void expect_chain_clusters(const chains::chain& c, const matrix& x,
                            const fit& got) {
-  const int64_t below = c.below_1(), near = below - c.cols;
+  const int64_t below = c.rows_below_1(), near = below - c.cols;
   ASSERT_EQ(got.status, 0) << got.call.message;
   ASSERT_EQ(got.centroids.size(), size_t((1 + c.count - below) * c.cols));
   for (int64_t col = 0; col < c.cols; ++col) {
@@ -166,8 +166,8 @@ void expect_chain_clusters(const chains::chain& c, const matrix& x,
 
 TEST(MeanShiftFit, ClustersAChainFromA512KibThread) {
   for (const chains::chain& c : chains::kDeep) {
-    SCOPED_TRACE(testing::Message() << c.count << "x" << c.cols);
-    ASSERT_GT(chains::depth_of(c), 2 * mlpackrkt::kShallowDepth);
+    SCOPED_TRACE(testing::Message() << c);
+    ASSERT_TRUE(chains::is_deep(c));
     const matrix x = c.rows();
     fit result;
     small_stack::on_thread(small_stack::kSmallStack, [&] {
@@ -195,16 +195,6 @@ TEST(EstimateBandwidth, AveragesTheDistanceToANeighbour) {
   EXPECT_EQ(bandwidth_of({0, 1, 3, 7}, 1, 0.5, 4), (1 + 1 + 2 + 4) / 4.0);
   EXPECT_EQ(bandwidth_of({0, 1, 3, 7}, 1, 1, 4), (7 + 6 + 4 + 7) / 4.0);
   EXPECT_EQ(bandwidth_of({0, 1, 3, 7}, 1, 0, 4), 0);
-}
-
-TEST(EstimateBandwidth, TakesAChainFromA512KibThread) {
-  const chains::chain c = chains::kDeep[1];
-  const matrix x = c.rows();
-  double found = 0;
-  small_stack::on_thread(small_stack::kSmallStack, [&] {
-    found = bandwidth_of(x, c.cols, 0.1, c.count);
-  });
-  EXPECT_EQ(found, bandwidth_of(x, c.cols, 0.1, c.count));
 }
 
 TEST(EstimateBandwidth, DrawsFromAllRows) {

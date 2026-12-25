@@ -28,17 +28,17 @@ class radius_search {
   }
 
   // Calls visit(i) for each points().col(i) at most `radius` from `point`,
-  // until it returns false. The order depends only on the points. Called within
-  // for_each, whose threads have the stack that a deep tree needs.
+  // until it returns false. The order depends only on the points. Call only
+  // inside parallel_for: a deep tree needs its threads' stacks.
   template <class Visit>
   void each_within(const double* point, double radius, Visit&& visit) const {
     descend(*tree_, point, radius * radius, visit);
   }
 
-  // Calls body(i) for each i below `count`, `size` in a row on one thread.
+  // Calls body(i) for each i below `count`, `block` in a row on one thread.
   template <class Body>
-  void for_each(size_t count, size_t size, Body&& body) const {
-    tree_.for_blocks(count, size, [&](size_t first, size_t last) {
+  void parallel_for(size_t count, size_t block, Body&& body) const {
+    tree_.for_blocks(count, block, [&](size_t first, size_t last) {
       for (size_t i = first; i < last; ++i)
         body(i);
     });

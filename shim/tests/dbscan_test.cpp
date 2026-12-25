@@ -176,11 +176,11 @@ TEST(DbscanFit, JoinsALongChain) {
 
 TEST(DbscanFit, AChainFromA512KibThreadIsAClusterAndNoise) {
   for (const chains::chain& c : chains::kDeep) {
-    SCOPED_TRACE(testing::Message() << c.count << "x" << c.cols);
-    ASSERT_GT(chains::depth_of(c), 2 * mlpackrkt::kShallowDepth);
+    SCOPED_TRACE(testing::Message() << c);
+    ASSERT_TRUE(chains::is_deep(c));
     const matrix x = c.rows();
-    labels_type labels(c.count, -1), core(c.below_1());
-    std::fill_n(labels.begin(), c.below_1(), 0);
+    labels_type labels(c.count, -1), core(c.rows_below_1());
+    std::fill_n(labels.begin(), c.rows_below_1(), 0);
     std::iota(core.begin(), core.end(), 0);
     fit result;
     small_stack::on_thread(small_stack::kSmallStack, [&] {

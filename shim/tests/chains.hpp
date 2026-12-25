@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <mlpack/core.hpp>
+#include <ostream>
 #include <vector>
 
 #include "big_stack.hpp"
@@ -27,10 +28,14 @@ struct chain {
     return x;
   }
 
-  int64_t below_1() const {
+  int64_t rows_below_1() const {
     return -first_power * cols;
   }
 };
+
+inline std::ostream& operator<<(std::ostream& out, const chain& c) {
+  return out << c.count << "x" << c.cols;
+}
 
 // Joins the rows below 1, and no others.
 constexpr double kReach = 0.4;
@@ -50,6 +55,11 @@ inline size_t depth_of(const chain& c) {
                                                                      c.cols);
 }
 
-const std::vector<chain> kDeep = {{1400, 1, -900}, {4004, 4, -500}};
+inline bool is_deep(const chain& c) {
+  return depth_of(c) > 2 * mlpackrkt::kShallowDepth;
+}
+
+constexpr chain kFourColumns = {4004, 4, -500};
+const std::vector<chain> kDeep = {{1400, 1, -900}, kFourColumns};
 
 }  // namespace chains

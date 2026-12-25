@@ -16,6 +16,7 @@
 
 namespace {
 
+using chains::kFourColumns;
 using neighbors_entries::distance;
 using neighbors_entries::matrix;
 using neighbors_entries::model;
@@ -217,10 +218,12 @@ chain at_the_shallow_limit(const chain& deep) {
 }
 
 // The Chebyshev chain stops at 2^40, where a ball tree loses rows (#90).
-const std::vector<chain> kDeep = {{MLPACKRKT_MANHATTAN, 10, -1070, 20860},
-                                  {MLPACKRKT_CHEBYSHEV, 4, -1070, 4444},
-                                  {MLPACKRKT_EUCLIDEAN, 4, -500, 4004},
-                                  {MLPACKRKT_COSINE, 8, -500, 3792, true}};
+const std::vector<chain> kDeep = {
+    {MLPACKRKT_MANHATTAN, 10, -1070, 20860},
+    {MLPACKRKT_CHEBYSHEV, 4, -1070, 4444},
+    {MLPACKRKT_EUCLIDEAN, kFourColumns.cols, kFourColumns.first_power,
+     kFourColumns.count},
+    {MLPACKRKT_COSINE, 8, -500, 3792, true}};
 
 TEST(DeepTrees, AChainFitsAnswersAndFreesFromA512KibThread) {
   for (const chain& c : kDeep) {

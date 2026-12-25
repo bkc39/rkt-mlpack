@@ -64,7 +64,7 @@ std::vector<char> find_core(const radius_search& search, double eps,
                             int64_t min_samples, const double* weight) {
   const arma::mat& points = search.points();
   std::vector<char> core(points.n_cols);
-  search.for_each(points.n_cols, 64, [&](size_t i) {
+  search.parallel_for(points.n_cols, 64, [&](size_t i) {
     bool enough = false;
     if (weight) {
       double total = 0;
@@ -88,7 +88,7 @@ std::vector<char> find_core(const radius_search& search, double eps,
 void join_core(const radius_search& search, double eps,
                const std::vector<char>& core, row_sets& sets) {
   const arma::mat& points = search.points();
-  search.for_each(points.n_cols, 64, [&](size_t i) {
+  search.parallel_for(points.n_cols, 64, [&](size_t i) {
     const size_t row = search.row(i);
     if (!core[row])
       return;
@@ -104,7 +104,7 @@ void join_core(const radius_search& search, double eps,
 void label_border(const radius_search& search, double eps,
                   const std::vector<char>& core, int64_t* labels) {
   const arma::mat& points = search.points();
-  search.for_each(points.n_cols, 64, [&](size_t i) {
+  search.parallel_for(points.n_cols, 64, [&](size_t i) {
     const size_t row = search.row(i);
     if (core[row])
       return;

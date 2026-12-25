@@ -63,7 +63,7 @@ climbs climb(const radius_search& search, const arma::mat& starts,
   const arma::mat& points = search.points();
   climbs found = {starts, std::vector<size_t>(starts.n_cols),
                   std::vector<int64_t>(starts.n_cols)};
-  search.for_each(starts.n_cols, 1, [&](size_t start) {
+  search.parallel_for(starts.n_cols, 1, [&](size_t start) {
     double* end = found.ends.colptr(start);
     std::vector<double> mean(points.n_rows);
     for (;;) {
