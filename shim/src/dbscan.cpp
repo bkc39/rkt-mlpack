@@ -64,8 +64,7 @@ std::vector<char> find_core(const radius_search& search, double eps,
                             int64_t min_samples, const double* weight) {
   const arma::mat& points = search.points();
   std::vector<char> core(points.n_cols);
-#pragma omp parallel for schedule(dynamic, 64)
-  for (size_t i = 0; i < points.n_cols; ++i) {
+  search.for_each(points.n_cols, 64, [&](size_t i) {
     bool enough = false;
     if (weight) {
       double total = 0;
@@ -82,35 +81,33 @@ std::vector<char> find_core(const radius_search& search, double eps,
       });
     }
     core[search.row(i)] = enough;
-  }
+  });
   return core;
 }
 
 void join_core(const radius_search& search, double eps,
                const std::vector<char>& core, row_sets& sets) {
   const arma::mat& points = search.points();
-#pragma omp parallel for schedule(dynamic, 64)
-  for (size_t i = 0; i < points.n_cols; ++i) {
+  search.for_each(points.n_cols, 64, [&](size_t i) {
     const size_t row = search.row(i);
     if (!core[row])
-      continue;
+      return;
     search.each_within(points.colptr(i), eps, [&](size_t j) {
       if (j < i && core[search.row(j)])
         sets.join(row, search.row(j));
       return true;
     });
-  }
+  });
 }
 
 // A sample near several clusters joins the first of them, as in scikit-learn.
 void label_border(const radius_search& search, double eps,
                   const std::vector<char>& core, int64_t* labels) {
   const arma::mat& points = search.points();
-#pragma omp parallel for schedule(dynamic, 64)
-  for (size_t i = 0; i < points.n_cols; ++i) {
+  search.for_each(points.n_cols, 64, [&](size_t i) {
     const size_t row = search.row(i);
     if (core[row])
-      continue;
+      return;
     int64_t first = -1;
     search.each_within(points.colptr(i), eps, [&](size_t j) {
       if (core[search.row(j)]) {
@@ -120,7 +117,7 @@ void label_border(const radius_search& search, double eps,
       return true;
     });
     labels[row] = first;
-  }
+  });
 }
 
 }  // namespace

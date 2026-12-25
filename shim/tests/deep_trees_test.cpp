@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "chains.hpp"
 #include "density_entries.hpp"
 #include "mlpackrkt.h"
 #include "neighbors_entries.hpp"
@@ -36,7 +37,6 @@ constexpr size_t kShallowStack = 4 * kSmallStack;
 constexpr size_t kShallowStack = kSmallStack;
 #endif
 
-// Each split of mlpack's trees takes off a row or two of a chain.
 struct chain {
   int64_t metric;
   int64_t chained;
@@ -49,12 +49,14 @@ struct chain {
   }
 
   matrix rows() const {
-    matrix x(count * cols(), 0.0);
+    const matrix powers = chains::chain{count, chained, first_power}.rows();
+    if (!ones)
+      return powers;
+    matrix x;
     for (int64_t row = 0; row < count; ++row) {
-      x[row * cols() + row % chained] =
-          std::ldexp(1.0, first_power + static_cast<int>(row / chained));
-      if (ones)
-        x[row * cols() + chained] = 1;
+      x.insert(x.end(), powers.begin() + row * chained,
+               powers.begin() + (row + 1) * chained);
+      x.push_back(1);
     }
     return x;
   }
@@ -193,21 +195,14 @@ void expect_brute_force(const chain& c, const matrix& x, const answers& got) {
   }
 }
 
-template <class Tree>
-size_t depth_of(const chain& c) {
-  const matrix x = c.rows();
-  const arma::mat points(x.data(), c.cols(), x.size() / c.cols());
-  size_t depth = 0;
-  mlpackrkt::on_stack(mlpackrkt::stack_for(0, 1, points.n_cols),
-                      [&] { depth = mlpackrkt::tree_depth(Tree(points)); });
-  return depth;
-}
-
 size_t depth_of(const chain& c) {
   using namespace mlpack;
   if (c.metric == MLPACKRKT_CHEBYSHEV)
-    return depth_of<BallTree<ChebyshevDistance, EmptyStatistic, arma::mat>>(c);
-  return depth_of<KDTree<EuclideanDistance, EmptyStatistic, arma::mat>>(c);
+    return chains::depth_of<
+        BallTree<ChebyshevDistance, EmptyStatistic, arma::mat>>(c.rows(),
+                                                                c.cols());
+  return chains::depth_of<KDTree<EuclideanDistance, EmptyStatistic, arma::mat>>(
+      c.rows(), c.cols());
 }
 
 chain at_the_shallow_limit(const chain& deep) {

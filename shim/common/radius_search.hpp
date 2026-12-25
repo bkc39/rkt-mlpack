@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ordered_distance.hpp"
+#include "tree_on_stack.hpp"
 
 namespace mlpackrkt {
 
@@ -14,11 +15,12 @@ namespace mlpackrkt {
 // neighbours in memory and cannot be shared between threads.
 class radius_search {
  public:
-  explicit radius_search(const arma::mat& points) : tree_(points, rows_) {}
+  explicit radius_search(const arma::mat& points)
+      : tree_(points.n_cols, points, rows_) {}
 
   // The points in the tree's order, where neighbours are close in memory.
   const arma::mat& points() const {
-    return tree_.Dataset();
+    return tree_->Dataset();
   }
   // The row of X that points().col(i) came from.
   size_t row(size_t i) const {
@@ -26,10 +28,20 @@ class radius_search {
   }
 
   // Calls visit(i) for each points().col(i) at most `radius` from `point`,
-  // until it returns false. The order depends only on the points.
+  // until it returns false. The order depends only on the points. Called within
+  // for_each, whose threads have the stack that a deep tree needs.
   template <class Visit>
   void each_within(const double* point, double radius, Visit&& visit) const {
-    descend(tree_, point, radius * radius, visit);
+    descend(*tree_, point, radius * radius, visit);
+  }
+
+  // Calls body(i) for each i below `count`, `size` in a row on one thread.
+  template <class Body>
+  void for_each(size_t count, size_t size, Body&& body) const {
+    tree_.for_blocks(count, size, [&](size_t first, size_t last) {
+      for (size_t i = first; i < last; ++i)
+        body(i);
+    });
   }
 
  private:
@@ -67,7 +79,7 @@ class radius_search {
   }
 
   std::vector<size_t> rows_;
-  tree tree_;
+  tree_on_stack<tree> tree_;
 };
 
 }  // namespace mlpackrkt
