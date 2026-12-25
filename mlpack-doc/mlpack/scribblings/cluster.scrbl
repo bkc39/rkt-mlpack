@@ -105,7 +105,7 @@ It matches by position, or @seclink["matching-results"]{by keyword}, as this cha
 other results do.
 
 @examples[#:eval ev #:label #f
-(match-define (kmeans-result #:centroids #:n-iter) fit)
+(match-define (kmeans-result #:n-iter) fit)
 n-iter
 ]}
 

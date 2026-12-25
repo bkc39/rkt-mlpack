@@ -61,7 +61,7 @@ those of @racket[kmeans-fit].}
 
 A fit, and the number of its rows and of their columns.
 
-Its name is a pattern that takes the values above
+Its name is a pattern that takes these values
 @seclink["matching-results"]{by keyword}, as this chapter's other results do.
 
 @examples[#:eval ev #:label #f

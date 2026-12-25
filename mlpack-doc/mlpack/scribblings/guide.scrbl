@@ -96,12 +96,14 @@ iterations
 ]
 
 A result of another type does not match, so one function can take several.
+DBSCAN's label for noise is -1:
 
 @examples[#:eval ev #:label #f
 (define (cluster-labels result)
   (match result
     [(or (kmeans-result #:labels) (dbscan-result #:labels)) labels]))
-(host-vector-length (cluster-labels fit))
+(remove-duplicates (host-vector->list (cluster-labels fit)))
+(remove-duplicates (host-vector->list (cluster-labels (dbscan-fit X))))
 ]
 
 @section[#:tag "scaling"]{Scaling features}

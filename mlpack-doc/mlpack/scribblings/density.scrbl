@@ -75,12 +75,12 @@ those of @racket[kmeans-fit].}
 
 A fit, the number of its rows and of their columns, and its bandwidth.
 
-Its name is a pattern that takes the values above
+Its name is a pattern that takes these values
 @seclink["matching-results"]{by keyword}.
 
 @examples[#:eval ev #:label #f
 (match-define (kernel-density-result #:bandwidth h #:n-samples-fit n) fitted)
-h
+(list h n)
 ]}
 
 @defproc[(kernel-density-score-samples [result kernel-density-result?] [X host-matrix?])

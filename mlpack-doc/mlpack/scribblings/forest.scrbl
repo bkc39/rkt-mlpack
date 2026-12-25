@@ -88,7 +88,7 @@ makes those of @racket[kmeans-fit].}
 
 A fit, its classes in increasing order, and the number of columns of its rows.
 
-Its name is a pattern that takes the values above
+Its name is a pattern that takes these values and the feature importances
 @seclink["matching-results"]{by keyword}, as this chapter's other results do.
 
 @examples[#:eval ev #:label #f

@@ -72,7 +72,7 @@ every row weighs 2 or more, where scikit-learn gives it 1.
 (adaboost-classifier-result-estimator-weights weather)
 ]
 
-Its name is a pattern that takes the values above
+Its name is a pattern that takes these values
 @seclink["matching-results"]{by keyword}.
 
 @examples[#:eval ev #:label #f

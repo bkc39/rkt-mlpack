@@ -13,13 +13,12 @@
   (define (in-a-row . parts)
     (define (located part datum column width)
       (datum->syntax part datum (list 'defpattern 1 column (add1 column) width)))
-    (define-values (end row)
-      (for/fold ([column 1]
-                 [row '()])
-                ([part (in-list parts)])
-        (define width (string-length (symbol->string (syntax-e part))))
-        (values (+ column width 1) (cons (located part (syntax-e part) column width) row))))
-    (located #f (reverse row) 0 end)))
+    (for/fold ([column 1]
+               [row '()]
+               #:result (located #f (reverse row) 0 column))
+              ([part (in-list parts)])
+      (define width (string-length (symbol->string (syntax-e part))))
+      (values (+ column width 1) (cons (located part (syntax-e part) column width) row)))))
 
 (define-syntax-parse-rule (defpattern result:id key:keyword ...+)
   #:with form (in-a-row #'result #'argument #'(... ...))

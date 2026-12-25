@@ -102,12 +102,12 @@ of its tree, and its number of leaves.
 (decision-tree-classifier-result-n-leaves sorts)
 ]
 
-Its name is a pattern that takes the values above
+Its name is a pattern that takes these values and the feature importances
 @seclink["matching-results"]{by keyword}, as this chapter's other results do.
 
 @examples[#:eval ev #:label #f
 (match-define (decision-tree-classifier-result #:depth #:n-leaves) sorts)
-depth
+(list depth n-leaves)
 ]}
 
 @defproc[(decision-tree-classifier-predict [result decision-tree-classifier-result?]
