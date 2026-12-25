@@ -101,37 +101,62 @@
                 '()))
 
 (define libc (ffi-lib #f))
-(define pipe
-  (get-ffi-obj "pipe"
+(define AF_UNIX 1)
+(define SOCK_STREAM 1)
+(define MSG_WAITALL
+  (case (system-type 'os*)
+    [(macosx) #x40]
+    [else #x100]))
+(define socketpair
+  (get-ffi-obj "socketpair"
                libc
-               (_fun (ends : (_list o _int 2)) -> (status : _int) -> (and (zero? status) ends))))
-(define read-while-racket-runs
-  (get-ffi-obj "read" libc (_fun #:blocking? #t _int _pointer _size -> _ssize)))
+               (_fun (_int = AF_UNIX) (_int = SOCK_STREAM) (_int = 0) (ends : (_list o _int 2))
+                     -> (status : _int)
+                     -> (and (zero? status) ends))))
+(define receive-all-while-racket-runs
+  (get-ffi-obj "recv" libc (_fun #:blocking? #t _int _pointer _size (_int = MSG_WAITALL) -> _ssize)))
 (define write-now (get-ffi-obj "write" libc (_fun _int _pointer _size -> _ssize)))
 (define close (get-ffi-obj "close" libc (_fun _int -> _int)))
 
-(define (call-with-blocked-read memory proc)
-  (match-define (list in out) (pipe))
-  (define reader
-    (thread #:pool 'own #:keep 'results (lambda () (read-while-racket-runs in memory 8))))
+(define (send x out)
+  (write-now out (real->floating-point-bytes x 8) 8))
+
+(define (comes-true? done?)
+  (define deadline (+ (current-inexact-monotonic-milliseconds) 30000))
+  (let wait ()
+    (cond
+      [(done?) #t]
+      [(> (current-inexact-monotonic-milliseconds) deadline) #f]
+      [else
+       (sleep 0.001)
+       (wait)])))
+
+;; The call asks for more than it is sent, so it returns only once `out` is closed.
+(define (call-while-receiving memory size proc)
+  (match-define (list in out) (socketpair))
+  (define receiver
+    (thread #:pool 'own #:keep 'results (lambda () (receive-all-while-racket-runs in memory size))))
   (dynamic-wind void
                 (lambda () (proc out))
                 (lambda ()
                   (close out)
-                  (thread-wait reader)
+                  (thread-wait receiver)
                   (close in)))
-  (thread-wait reader))
+  (thread-wait receiver))
 
 (test-case "what a foreign call writes into a fresh large matrix during a collection arrives"
+  (define elements 300000)
   (for ([sent (in-list '(1.5 2.5 3.5 4.5 5.5))])
     (collect-garbage 'minor)
-    (define m (blank-matrix 300000 1))
-    (define (collect-then-send out)
-      (sleep 0.05)
+    (define m (blank-matrix elements 1))
+    (define (collect-between-sends out)
+      (send sent out)
+      (check-true (comes-true? (lambda () (= (host-matrix-ref m 0 0) sent))) "the call has started")
       (collect-garbage 'minor)
-      (write-now out (real->floating-point-bytes sent 8) 8))
-    (check-equal? (call-with-blocked-read (host-matrix-memory m) collect-then-send) 8)
-    (check-equal? (host-matrix-ref m 0 0) sent)))
+      (send (- sent) out))
+    (check-equal? (call-while-receiving (host-matrix-memory m) (* 8 elements) collect-between-sends)
+                  16)
+    (check-equal? (list (host-matrix-ref m 0 0) (host-matrix-ref m 1 0)) (list sent (- sent)))))
 
 (test-case "a blank array holds zeros"
   (for ([_ (in-range 100)])

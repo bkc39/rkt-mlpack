@@ -63,7 +63,7 @@ splits belong to the wrapper, in Racket.
   device arrays. Memory comes from `(malloc 'atomic-interior)`: collected,
   and read by mlpack without a copy or transpose. It must not move, and on
   Racket CS 9.3 a fresh block of about 2 MiB or more can, so a large array
-  also makes a small block, which stops that (#87).
+  also makes a small block, which stops that (#87). Racket 9.4 moved none.
 - **Element types:** `double` for data and `int64` for labels. Eleven
   algorithms do not compile for `float`.
 - **Long calls:** a `#:blocking? #t` foreign call in a parallel thread
