@@ -1,0 +1,1 @@
+lint/tests/let-result.rkt:15:25:warning:identifier 'inertia' is never used

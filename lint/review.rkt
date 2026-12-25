@@ -46,6 +46,9 @@
                               (pattern (~seq _:keyword value)
                                 #:attr suffixes '()))
 
+(define-syntax-class bound-name
+  (pattern (~or* name:id [name:id _])))
+
 (define-syntax-class reviewed-form
   #:datum-literals (define-cstruct define-forest
                      define-model-kind
@@ -57,6 +60,7 @@
                      define-result
                      define-tree-accessors
                      define/who
+                     let-result
                      test-case
                      test-twin)
   (pattern (define-syntax-parse-rule (name:id . _)
@@ -134,6 +138,13 @@
                     (when (attribute problem)
                       (recur #'problem))
                     (for-each recur (apply append (map type-expressions (attribute type))))))
+  (pattern ((~and head let-result) ([(bound:bound-name ...) result] ...) body ...+)
+    #:attr review (lambda ()
+                    (recur #'head)
+                    (for-each recur (attribute result))
+                    (with-scope (for ([name (in-list (apply append (attribute bound.name)))])
+                                  (track-binding name))
+                                (with-scope (for-each recur (attribute body))))))
   (pattern ((~and head (~or* test-case test-twin)) name body ...)
     #:attr review (lambda ()
                     (recur #'head)

@@ -12,7 +12,8 @@
                      syntax/parse/pre)
          (only-in racket/match prop:match-expander)
          (only-in syntax/parse/define define-syntax-parse-rule)
-         (only-in "hyperparameters.rkt" key->keyword))
+         (only-in "hyperparameters.rkt" key->keyword)
+         (only-in "let-result.rkt" prop:accessors))
 
 (provide define-result)
 
@@ -103,7 +104,7 @@
 
   (define-splicing-syntax-class
    (exposed result fields)
-   #:attributes (exported value (export 1))
+   #:attributes (exported value (export 1) (name 1) (name.accessor 1))
    (pattern (~seq #:public ((~var name (accessed result)) ...+))
      #:fail-when (check-duplicate-identifier (attribute name)) "duplicate accessor"
      #:with exported (exported-id result)
@@ -124,7 +125,9 @@
                                          (field:id ...+)
                                          (~var type (exposed #'result #'(field ...))))
   (begin
-    (struct result (field ...))
+    (struct result (field ...)
+      #:property prop:accessors
+      (cons 'result (lambda () (list (cons 'type.name type.name.accessor) ...))))
     (define-syntax type.exported type.value)
     (provide type.export ...
              (rename-out (type.exported result)))))
