@@ -1,0 +1,31 @@
+mlpack-x86_64-linux: notices
+
+native-libs/libmlpackrkt.so is rkt-mlpack's own code, under the Apache License
+2.0 (LICENSE), compiled together with:
+
+  mlpack       BSD 3-clause
+               licenses/mlpack/LICENSE.txt, licenses/mlpack/COPYRIGHT.txt
+  Armadillo    Apache 2.0
+               licenses/armadillo/LICENSE.txt, licenses/armadillo/NOTICE.txt
+  cereal       BSD 3-clause
+               licenses/cereal/LICENSE
+               and Rene Nyffenegger's base64, under the zlib license
+               licenses/cereal/base64.txt
+  OpenBLAS     BSD 3-clause
+               licenses/openblas/LICENSE
+               based on GotoBLAS2, BSD 2-clause (BSD-2-Clause-Views)
+               licenses/openblas/GotoBLAS_00License.txt
+  LAPACK       BSD 3-clause with a patent disclaimer (BSD-3-Clause-Open-MPI),
+               as translated to C in OpenBLAS's source
+               licenses/lapack/LICENSE
+  libstdc++ and libgcc, of GCC 10
+               GPL 3.0 or later, with the GCC Runtime Library Exception 3.1
+               licenses/gcc/GPL-3.0-only.txt, licenses/gcc/GCC-exception-3.1.txt
+
+native-libs/libgomp-mlpackrkt.so.1 is libgomp, GCC's OpenMP runtime, under the
+same license and exception. It is CentOS 7's libgomp.so.1, stripped and with its
+soname changed.
+
+The GCC libraries are CentOS 7's (gcc) and its Software Collections'
+(devtoolset-10-gcc). Their sources are at https://vault.centos.org/7.9.2009/, in
+os/Source/SPackages/ and sclo/Source/rh/.

@@ -15,9 +15,17 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/$package/native-libs" "$archives"
-cp "$root/$package"/*.rkt "$root/LICENSE" "$work/$package/"
+cp "$root/$package"/{*.rkt,NOTICE} "$root/LICENSE" "$work/$package/"
 cp "$built"/lib* "$work/$package/native-libs/"
 cp -R "$built/licenses" "$work/$package/"
 chmod -R u+w "$work"
+
+named=$(grep -o 'licenses/[^ ,]*' "$work/$package/NOTICE" | sort -u)
+shipped=$(cd "$work/$package" && find licenses -type f | sort)
+[ "$named" = "$shipped" ] || {
+  echo "package: NOTICE and licenses/ differ:" >&2
+  diff <(echo "$named") <(echo "$shipped") >&2 || true
+  exit 1
+}
 raco pkg create --format zip --dest "$archives" "$work/$package"
 ls -l "$archives"

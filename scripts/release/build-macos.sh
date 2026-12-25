@@ -17,7 +17,7 @@ mkdir -p "$out/licenses"
 install -m 755 "$shim/lib/libmlpackrkt.dylib" "$library"
 install_name_tool -id @rpath/libmlpackrkt.dylib "$library"
 codesign --force --sign - "$library"
-for contained in armadillo cereal ensmallen mlpack; do
+for contained in armadillo cereal mlpack; do
   cp -R "$sources/licenses/$contained" "$out/licenses/"
   chmod -R u+w "$out/licenses"
 done
