@@ -2,7 +2,8 @@
 
 (require (only-in mlpack/core let-result))
 
-(provide used
+(provide outer
+         used
          unused)
 
 (define (used fit)
@@ -14,3 +15,7 @@
 (define (unused fit)
   (let-result ([(labels inertia) fit])
     labels))
+
+(define (outer labels)
+  (let-result ([(labels) labels])
+    3))
