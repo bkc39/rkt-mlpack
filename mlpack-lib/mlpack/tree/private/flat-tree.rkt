@@ -21,7 +21,7 @@
                   vector->column)
          (only-in mlpack/core/private/define-saved define-model-record)
          (only-in mlpack/core/private/define-who define/who)
-         (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/exn problem-guard raise-mlpack)
          (only-in mlpack/core/private/labels labels-codes)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model call-with-native-model)
@@ -53,12 +53,14 @@
 (provide check-max-depth
          copying-trees
          define-tree-accessors
+         flat-tree
          flat-tree->arrays
          flat-tree->hash
          flat-tree-codec
          flat-tree-n-features
          flat-tree-starts
          flat-tree-width
+         flat-tree?
          grow-tree
          labels->codes
          mlpackrkt-tree-classifier-fit
@@ -82,7 +84,8 @@
                     threshold
                     weighted-n-node-samples
                     impurity
-                    value))
+                    value)
+  #:guard (problem-guard flat-tree-problem))
 
 (define-cstruct _options
   ([rows _int64]
