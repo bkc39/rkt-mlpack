@@ -145,6 +145,41 @@ TEST(TreeOnStack, AFailingBlockReachesTheCallerOnceAfterEveryThreadEnds) {
   EXPECT_EQ(exited, int(got.threads.size()));
 }
 
+TEST(TreeOnStack,
+     AShallowTreesFailingBlockReachesTheCallerOnceAfterEveryBlock) {
+  const mlpackrkt::thread_count team(4);
+  const int threads = mlpackrkt::most_threads();
+  const tree_on_stack<chain_tree> shallow(kShallowDepth, kShallowDepth);
+  struct leave {
+    std::atomic<int>& left;
+    ~leave() {
+      ++left;
+    }
+  };
+  std::atomic<int> left{0};
+  seen got;
+  int caught = 0;
+  try {
+    shallow.for_blocks(100, 1, [&](size_t first, size_t last) {
+      const leave leaving{left};
+      got.enter(first, last, threads);
+      if (first % 10 == 3)
+        throw std::runtime_error("block " + std::to_string(first));
+    });
+  } catch (const std::runtime_error& e) {
+    ++caught;
+    EXPECT_EQ(left, got.entered);
+    EXPECT_EQ(std::string(e.what()).rfind("block ", 0), 0u);
+  }
+  EXPECT_EQ(caught, 1);
+  EXPECT_EQ(got.threads.size(), size_t(threads));
+  seen later;
+  shallow.for_blocks(100, 3, [&](size_t first, size_t last) {
+    later.enter(first, last, threads);
+  });
+  later.expect_each_item_once(100, 3);
+}
+
 int starts = 0;
 
 int start_the_first(pthread_t* thread, const pthread_attr_t* attributes,
