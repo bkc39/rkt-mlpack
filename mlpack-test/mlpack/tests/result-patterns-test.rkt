@@ -362,9 +362,7 @@
     (check-equal? (refusal `(let-result ,clauses
                               1))
                   expected))
-  (define without-body
-    '(let-result ([(labels) fit])
-       ))
+  (define without-body (list 'let-result '([(labels) fit])))
   (check-equal? (refusal without-body) (list "let-result: expected a body" without-body))
   (define nothing '(define-values () (values)))
   (check-equal? (refusal `(let-result ()
