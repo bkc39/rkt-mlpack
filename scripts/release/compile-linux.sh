@@ -10,7 +10,8 @@ case $(uname -m) in
   aarch64)
     # ARMV8 has the same double kernels as the Cortex-A57 and A72. None is for
     # SVE: OpenBLAS tunes those for the building computer with a GCC before 10.4.
-    kernels=(TARGET=ARMV8 DYNAMIC_LIST="CORTEXA53 NEOVERSEN1")
+    # The bfloat16 kernels, on by default, need the single ones, which are off.
+    kernels=(TARGET=ARMV8 DYNAMIC_LIST="CORTEXA53 NEOVERSEN1" BUILD_BFLOAT16=0)
     # GCC fuses a product with its sum here, and not on x86-64, which has no such
     # instruction in x86-64-v2. The two round differently.
     cxx_flags+=" -ffp-contract=off"
