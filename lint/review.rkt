@@ -153,6 +153,7 @@
                                body ...))))
   (pattern ((~and head define-result) name:id
                                       (field:id ...)
+                                      (~optional (~seq #:problem problem))
                                       (~optional (~seq #:public (public:id ...))
                                                  #:defaults ([(public 1) '()])))
     #:do [(define prefix (symbol->string (syntax-e #'name)))
@@ -163,6 +164,8 @@
     review
     (lambda ()
       (recur #'head)
+      (when (attribute problem)
+        (recur #'(lambda () problem)))
       (track-binding #'name #:check-usages? #f)
       (track-binding #'name "~a?" #:check-usages? #f)
       (for ([id (in-list (attribute field))])

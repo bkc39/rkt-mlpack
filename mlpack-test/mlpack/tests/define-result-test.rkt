@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in mlpack/core/private/define-result define-result)
+(require (only-in mlpack/core exn:fail:mlpack?)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in racket/match match match-define)
          rackunit
          ;; whole-module: its syntax classes come with it
@@ -24,6 +25,17 @@
     (match (make-box)
       [(box-result #:size) body]))
   (check-equal? (inner size) 'outer))
+
+(define-result checked-result (low high) #:problem out-of-order #:public (low))
+
+(define (out-of-order low high)
+  (and (> low high) (format "~a is above ~a" low high)))
+
+(test-case "a declaration's #:problem refuses a value where it is made, and names the type"
+  (check-equal? (checked-result-high (checked-result 1 2)) 2)
+  (check-exn (lambda (e)
+               (and (exn:fail:mlpack? e) (equal? (exn-message e) "checked-result: 3 is above 2")))
+             (lambda () (checked-result 3 2))))
 
 (define (declaration-message declaration)
   (expansion-message `(module declared racket/base
