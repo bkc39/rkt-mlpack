@@ -3,32 +3,26 @@
 (require (for-syntax racket/base
                      (only-in racket/list append*)
                      syntax/parse/pre)
-         (only-in racket/match match-define)
+         (only-in racket/match match match-define)
          (only-in syntax/parse/define define-syntax-parse-rule)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide let-result
          prop:accessors)
 
-;; A type's name, and a procedure that gives its public accessors by name: a
-;; derived accessor is defined after the type.
+;; a thunk: derived accessors are defined after the type
 (define-values (prop:accessors _has-accessors? accessors-of) (make-struct-type-property 'accessors))
 
 (define (result-values keys v)
-  (define entry (accessors-of v #f))
-  (unless entry
-    (raise-mlpack 'let-result "~s: expected a result, got ~e" keys v))
-  (match-define (cons type get-accessors) entry)
+  (match-define (cons type get-accessors)
+    (accessors-of v (lambda () (raise-mlpack 'let-result "~s: expected a result, got ~e" keys v))))
   (define accessors (get-accessors))
-  (define chosen
-    (for/list ([key (in-list keys)])
-      (define found (assq key accessors))
-      (unless found
-        (raise-mlpack 'let-result "~a has no accessor ~a, only ~s" type key (map car accessors)))
-      (cdr found)))
-  (apply values
-         (for/list ([accessor (in-list chosen)])
-           (accessor v))))
+  (define (key->accessor key)
+    (match (assq key accessors)
+      [(cons _ accessor) accessor]
+      [#f (raise-mlpack 'let-result "~a has no accessor ~a, only ~s" type key (map car accessors))]))
+  (define chosen (map key->accessor keys))
+  (apply values (map (lambda (accessor) (accessor v)) chosen)))
 
 (begin-for-syntax
   (define-syntax-class binding
