@@ -30,7 +30,7 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/cluster` | k-means, DBSCAN, mean shift, single linkage | none |
 | `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
 | `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
-| `mlpack/naive-bayes` | Gaussian, with incremental updates | none |
+| `mlpack/naive-bayes` | Gaussian; later incremental updates | none |
 | `mlpack/mixture` | Gaussian mixtures (full, diagonal), hidden Markov models | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
@@ -154,6 +154,10 @@ Each is a rule for the shim, with a test.
 | `RandomForest` draws its trees on threads in any order, from mlpack's one generator, so the forest depends on the threads | Grow the trees ourselves, each seeded by its number, and join them in order |
 | mlpack has no forest of regression trees | Grow `DecisionTreeRegressor`s in the same loop |
 | A tree copies the node's weights for every column it tries | Accept it: extra trees take 2–3 times scikit-learn's time (#67) |
+| Naive Bayes divides a class's variance by one less than its rows, and adds an absolute 1e-10 | Scale by (n - 1) / n, and add scikit-learn's share of the largest variance |
+| A second batch of its incremental training gives wrong variances and priors that add up to more than 1 | Never train incrementally |
+| It gives NaN for a class with a variance of 0, and for a row far from every class | Refuse both |
+| It multiplies by a dense matrix where a diagonal is meant, so a prediction takes time in the square of the columns | Accept it; report upstream |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
 
@@ -187,6 +191,11 @@ Each is a rule for the shim, with a test.
 - **Near-constant columns:** scikit-learn compares a node's values in float32 and
   takes a column whose values there differ by at most 1e-7 as constant; ours splits
   it, so trees can differ deep down.
+
+- **Naive Bayes on wide data:** a prediction takes time and memory in the square of
+  the columns. For 1,000 rows and 10 classes on one thread it took 22 ms of
+  processor time against scikit-learn's 7 at 100 columns, 1.3 s against 0.11 at
+  1,000 and 30 s against 0.42 at 5,000, where it held 0.4 GB, or 1.6 on 8 threads.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
