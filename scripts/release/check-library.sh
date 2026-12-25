@@ -25,7 +25,7 @@ if [ "$(uname)" = Darwin ]; then
 else
   library=libmlpackrkt.so
   needed=$(readelf -d -- *.so* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-  allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-x86-64\.so\.2)$'
+  allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-(x86-64\.so\.2|aarch64\.so\.1))$'
   exports=$(nm -D --defined-only "$library" | awk '{ print $3 }')
   prefix=mlpackrkt_
   glibc=$(objdump -T -- *.so* | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)

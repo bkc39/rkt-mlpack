@@ -189,6 +189,10 @@
     in
     {
       packages = collect "packages";
+      # What build-linux.sh asks for on aarch64. No check evaluates legacyPackages.
+      legacyPackages.aarch64-linux = {
+        inherit ((perSystem "aarch64-linux").packages) release-sources;
+      };
       checks = collect "checks";
       devShells = collect "devShells";
       formatter = collect "formatter";
