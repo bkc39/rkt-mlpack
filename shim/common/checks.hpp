@@ -4,6 +4,7 @@
 #include <armadillo>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -46,6 +47,19 @@ inline void require_finite(const arma::mat& points, const char* name) {
       throw std::invalid_argument(message.str());
     }
   }
+}
+
+inline arma::Row<size_t> codes_of(const int64_t* y, size_t rows,
+                                  int64_t n_classes) {
+  arma::Row<size_t> codes(rows);
+  for (size_t row = 0; row < rows; ++row) {
+    require(0 <= y[row] && y[row] < n_classes,
+            "y: expected codes from 0 to " + std::to_string(n_classes - 1) +
+                ", got " + std::to_string(y[row]) + " at row " +
+                std::to_string(row));
+    codes[row] = static_cast<size_t>(y[row]);
+  }
+  return codes;
 }
 
 inline double largest_of(const arma::mat& values) {
