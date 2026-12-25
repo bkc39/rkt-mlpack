@@ -5,6 +5,7 @@
                      mlpack
                      plot
                      racket/base
+                     racket/contract/base
                      racket/list
                      racket/match
                      racket/math))
@@ -115,6 +116,29 @@ Use a pattern where the type is known: a misspelled keyword does not compile, wh
   (let-result ([(labels) result])
     (length (remove -1 (remove-duplicates (host-vector->list labels))))))
 (map cluster-count (list fit (mean-shift-fit X) (dbscan-fit X)))
+]
+
+A module that exports a whole result type again under @racket[contract-out] keeps
+the constructor and the pattern by position, and loses the pattern by keyword. A
+keyword there is a pattern for the next field, which no result matches:
+
+@examples[#:eval ev #:label #f
+(module contracted racket/base
+  (require mlpack racket/contract/base)
+  (provide (contract-out
+            (struct kmeans-result ([centroids host-matrix?]
+                                   [labels host-vector?]
+                                   [inertia real?]
+                                   [n-iter exact-positive-integer?])))))
+(let ()
+  (local-require 'contracted)
+  (match fit
+    [(kmeans-result _ _ inertia _) inertia]))
+(eval:error
+ (let ()
+   (local-require 'contracted)
+   (match fit
+     [(kmeans-result #:inertia) inertia])))
 ]
 
 @section[#:tag "scaling"]{Scaling features}
