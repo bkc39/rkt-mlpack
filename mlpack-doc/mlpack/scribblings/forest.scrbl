@@ -1,9 +1,11 @@
 #lang scribble/manual
 @(require scribble/example
+          "defpattern.rkt"
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "forest"]{Forests of trees}
 
@@ -74,7 +76,9 @@ on any number of threads. Trees grow side by side on one thread, and one more fo
 The parameters for @racket[random-forest-classifier-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(random-forest-classifier-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[random-forest-classifier-result
+                          #:classes #:n-features-in #:feature-importances]
+              @defproc[(random-forest-classifier-result? [v any/c]) boolean?]
               @defproc[(random-forest-classifier-result-classes
                         [result random-forest-classifier-result?])
                        list?]
@@ -82,7 +86,15 @@ makes those of @racket[kmeans-fit].}
                         [result random-forest-classifier-result?])
                        exact-positive-integer?])]{
 
-A fit, its classes in increasing order, and the number of columns of its rows.}
+A fit, its classes in increasing order, and the number of columns of its rows.
+
+Its name is a pattern that takes the values above
+@seclink["matching-results"]{by keyword}, as this chapter's other results do.
+
+@examples[#:eval ev #:label #f
+(match-define (random-forest-classifier-result #:classes) grove)
+classes
+]}
 
 @defproc[(random-forest-classifier-predict-proba [result random-forest-classifier-result?]
                                                  [X host-matrix?])
@@ -159,7 +171,9 @@ threshold leaves fewer than @racket[min-samples-leaf] rows on a side counts as t
 The parameters for @racket[extra-trees-classifier-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(extra-trees-classifier-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[extra-trees-classifier-result
+                          #:classes #:n-features-in #:feature-importances]
+              @defproc[(extra-trees-classifier-result? [v any/c]) boolean?]
               @defproc[(extra-trees-classifier-result-classes
                         [result extra-trees-classifier-result?])
                        list?]
@@ -228,7 +242,8 @@ by default, as in scikit-learn.
 The parameters for @racket[random-forest-regressor-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(random-forest-regressor-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[random-forest-regressor-result #:n-features-in #:feature-importances]
+              @defproc[(random-forest-regressor-result? [v any/c]) boolean?]
               @defproc[(random-forest-regressor-result-n-features-in
                         [result random-forest-regressor-result?])
                        exact-positive-integer?]
@@ -289,7 +304,8 @@ Grows trees as @racket[random-forest-regressor-fit] does, with the thresholds of
 The parameters for @racket[extra-trees-regressor-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(extra-trees-regressor-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[extra-trees-regressor-result #:n-features-in #:feature-importances]
+              @defproc[(extra-trees-regressor-result? [v any/c]) boolean?]
               @defproc[(extra-trees-regressor-result-n-features-in
                         [result extra-trees-regressor-result?])
                        exact-positive-integer?]

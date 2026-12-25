@@ -8,17 +8,17 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector-memory)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars check-count check-matrix check-nonnegative))
 
-(provide (struct-out single-linkage-result)
-         single-linkage-fit
+(provide single-linkage-fit
          single-linkage-params)
 
-(struct single-linkage-result (labels children distances))
+(define-result single-linkage-result (labels children distances))
 
 (define-hyperparameters single-linkage-params
   [distance-threshold #f]

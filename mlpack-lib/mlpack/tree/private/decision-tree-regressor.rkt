@@ -6,6 +6,7 @@
                   host-vector->float64
                   host-vector-length
                   host-vector?)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -19,14 +20,11 @@
 (provide decision-tree-regressor-fit
          decision-tree-regressor-params
          decision-tree-regressor-predict
-         decision-tree-regressor-result-depth
-         decision-tree-regressor-result-feature-importances
-         decision-tree-regressor-result-n-features-in
-         decision-tree-regressor-result-n-leaves
-         decision-tree-regressor-result-tree
-         decision-tree-regressor-result?)
+         decision-tree-regressor-result-tree)
 
-(struct decision-tree-regressor-result (tree))
+(define-result decision-tree-regressor-result
+               (tree)
+               #:public (n-features-in depth n-leaves feature-importances))
 
 (define-hyperparameters decision-tree-regressor-params
   [max-depth #f]

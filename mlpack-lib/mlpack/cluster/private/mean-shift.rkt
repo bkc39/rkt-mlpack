@@ -10,6 +10,7 @@
                   host-vector-memory
                   host-vector-ref
                   matrix-prefix)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -23,12 +24,11 @@
          (only-in "nearest.rkt" nearest-labels))
 
 (provide estimate-bandwidth
-         (struct-out mean-shift-result)
          mean-shift-fit
          mean-shift-params
          mean-shift-predict)
 
-(struct mean-shift-result (centroids labels n-iter))
+(define-result mean-shift-result (centroids labels n-iter))
 
 (define-hyperparameters mean-shift-params
   [bandwidth #f]

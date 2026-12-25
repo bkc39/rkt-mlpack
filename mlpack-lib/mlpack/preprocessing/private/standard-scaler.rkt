@@ -7,6 +7,7 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector-memory)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
@@ -17,10 +18,9 @@
          standard-scaler-fit-transform
          standard-scaler-inverse-transform
          standard-scaler-params
-         (struct-out standard-scaler-result)
          standard-scaler-transform)
 
-(struct standard-scaler-result (mean scale with-mean))
+(define-result standard-scaler-result (mean scale with-mean))
 
 (define-hyperparameters standard-scaler-params
   [with-mean #t]

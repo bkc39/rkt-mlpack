@@ -6,6 +6,7 @@
                   host-matrix-cols
                   host-matrix-memory
                   host-matrix-rows)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -17,10 +18,9 @@
 (provide nystroem-fit
          nystroem-fit-transform
          nystroem-params
-         (struct-out nystroem-result)
          nystroem-transform)
 
-(struct nystroem-result (components kernel gamma degree coef0))
+(define-result nystroem-result (components kernel gamma degree coef0))
 
 (define-hyperparameters nystroem-params
   [n-components 100]

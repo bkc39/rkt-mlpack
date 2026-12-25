@@ -4,6 +4,7 @@
                      (only-in racket/syntax format-id)
                      syntax/parse/pre)
          (only-in mlpack/core/private/array column->vector host-matrix-rows host-vector->float64)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels encode-labels labels-classes labels-codec shares->labels)
@@ -24,34 +25,20 @@
          extra-trees-classifier-params
          extra-trees-classifier-predict
          extra-trees-classifier-predict-proba
-         extra-trees-classifier-result-classes
-         extra-trees-classifier-result-feature-importances
-         extra-trees-classifier-result-n-features-in
          extra-trees-classifier-result-tree
-         extra-trees-classifier-result?
          extra-trees-regressor-fit
          extra-trees-regressor-params
          extra-trees-regressor-predict
-         extra-trees-regressor-result-feature-importances
-         extra-trees-regressor-result-n-features-in
          extra-trees-regressor-result-tree
-         extra-trees-regressor-result?
          random-forest-classifier-fit
          random-forest-classifier-params
          random-forest-classifier-predict
          random-forest-classifier-predict-proba
-         random-forest-classifier-result-classes
-         random-forest-classifier-result-feature-importances
-         random-forest-classifier-result-n-features-in
          random-forest-classifier-result-tree
-         random-forest-classifier-result?
          random-forest-regressor-fit
          random-forest-regressor-params
          random-forest-regressor-predict
-         random-forest-regressor-result-feature-importances
-         random-forest-regressor-result-n-features-in
-         random-forest-regressor-result-tree
-         random-forest-regressor-result?)
+         random-forest-regressor-result-tree)
 
 ;; What a forest fits, and how it reads its trees' values: X and y give the
 ;; native fit's y, the width of a node's value, and the labels the result keeps,
@@ -97,7 +84,8 @@
                            #:max-features default-max-features:expr
                            #:targets kind:id
                            (~optional (~seq #:criterion default-criterion:expr
-                                            (~bind [criterion (key-of #'model 'criterion)]
+                                            (~bind [classes #'classes]
+                                                   [criterion (key-of #'model 'criterion)]
                                                    [result-classes (named #'model "result-classes")]
                                                    [predict-proba (named #'model "predict-proba")]))))
   #:with result (named #'model "result")
@@ -106,8 +94,8 @@
   #:with result-labels (named #'model "result-labels")
   #:with params (named #'model "params")
   #:with fit (named #'model "fit")
-  #:with n-features-in (named #'model "result-n-features-in")
-  #:with feature-importances (named #'model "result-feature-importances")
+  #:with result-n-features-in (named #'model "result-n-features-in")
+  #:with result-feature-importances (named #'model "result-feature-importances")
   #:with predict (named #'model "predict")
   #:with
   (n-estimators max-depth min-samples-leaf max-features bootstrap max-samples random-state)
@@ -119,7 +107,7 @@
                                           random-state))])
     (key-of #'model key))
   (begin
-    (struct result (tree labels))
+    (define-result result (tree labels) #:public ((~? classes) n-features-in feature-importances))
     (define-hyperparameters params
       [n-estimators 100]
       (~? [criterion default-criterion])
@@ -150,8 +138,8 @@
               labels))
     (define-tree-accessors result
                            #:fitted fitted
-                           #:n-features-in n-features-in
-                           #:feature-importances feature-importances)
+                           #:n-features-in result-n-features-in
+                           #:feature-importances result-feature-importances)
     (~? (define/who (result-classes who v)
           (fitted who v)
           (labels-classes (result-labels v))))

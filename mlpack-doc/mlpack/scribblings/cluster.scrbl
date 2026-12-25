@@ -3,7 +3,8 @@
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "clustering"]{Clustering}
 
@@ -98,7 +99,15 @@ with the given keywords' values. Nothing else in @racket[params] changes, so a n
 
 A fit: a centroid per row of @racket[centroids]; in @racket[labels], the row of
 each sample's nearest centroid; the @tech{inertia}; and the iterations of the run
-that was kept.}
+that was kept.
+
+It matches by position, or @seclink["matching-results"]{by keyword}, as this chapter's
+other results do.
+
+@examples[#:eval ev #:label #f
+(match-define (kmeans-result #:centroids #:n-iter) fit)
+n-iter
+]}
 
 @defproc[(kmeans-predict [centroids host-matrix?] [X host-matrix?]) host-vector?]{
 

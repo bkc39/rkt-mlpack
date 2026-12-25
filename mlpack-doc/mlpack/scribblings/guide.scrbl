@@ -84,6 +84,26 @@ The centroids are all that @racket[kmeans-predict] needs to label new flowers:
                                       (6.6 3.0 5.6 2.0))))
 ]
 
+@section[#:tag "matching-results"]{Taking a result apart}
+
+Every result is also a @racket[match] pattern. A keyword names an accessor, and what
+follows it matches the value. A keyword alone binds its own name.
+
+@examples[#:eval ev #:label #f
+(match-define (kmeans-result #:inertia #:n-iter iterations) fit)
+inertia
+iterations
+]
+
+A result of another type does not match, so one function can take several.
+
+@examples[#:eval ev #:label #f
+(define (cluster-labels result)
+  (match result
+    [(or (kmeans-result #:labels) (dbscan-result #:labels)) labels]))
+(host-vector-length (cluster-labels fit))
+]
+
 @section[#:tag "scaling"]{Scaling features}
 
 The wine data (S. Aeberhard and M. Forina, 1991, from the same repository,

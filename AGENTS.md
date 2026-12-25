@@ -98,8 +98,10 @@ word. The first change to the library after a release raises `native-version` in
    move (#87).
 6. Document every export in `mlpack-doc/`, with an example. The `docs` check
    fails on one that is missing, on an example that raises, and on a dead link.
-7. A new result struct gets a kind, `define-model-kind` in a `(module+ model …)`
-   beside the struct, an entry in `model/private/kinds.rkt`, a probe in
+7. A new result is declared with `define-result`, and gets a row in
+   `result-patterns-test.rkt` and, if it has private fields, a `defpattern` in its
+   chapter. It also gets a kind, `define-model-kind` in a `(module+ model …)`
+   beside the declaration, an entry in `model/private/kinds.rkt`, a probe in
    `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
    written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
    committed model file: a change of format adds `models/v2/`.

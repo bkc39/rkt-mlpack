@@ -11,6 +11,7 @@
                   host-vector-memory
                   matrix-left-columns
                   vector-prefix)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
@@ -20,10 +21,9 @@
 
 (provide kernel-pca-fit
          kernel-pca-fit-transform
-         kernel-pca-params
-         (struct-out kernel-pca-result))
+         kernel-pca-params)
 
-(struct kernel-pca-result (eigenvalues eigenvectors))
+(define-result kernel-pca-result (eigenvalues eigenvectors))
 
 (define-hyperparameters kernel-pca-params
   [n-components #f]

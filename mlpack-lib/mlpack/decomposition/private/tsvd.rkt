@@ -8,6 +8,7 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector-memory)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
@@ -18,10 +19,9 @@
          tsvd-fit-transform
          tsvd-inverse-transform
          tsvd-params
-         (struct-out tsvd-result)
          tsvd-transform)
 
-(struct tsvd-result (components explained-variance explained-variance-ratio singular-values))
+(define-result tsvd-result (components explained-variance explained-variance-ratio singular-values))
 
 (define-hyperparameters tsvd-params
   [n-components 2]

@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require (only-in mlpack/core/private/array host-matrix-cols host-matrix-rows)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels encode-labels labels-classes labels-codes shares->labels)
@@ -10,13 +11,11 @@
 (provide kneighbors-classifier-fit
          kneighbors-classifier-params
          kneighbors-classifier-predict
-         kneighbors-classifier-predict-proba
-         kneighbors-classifier-result-classes
-         kneighbors-classifier-result-n-features-in
-         kneighbors-classifier-result-n-samples-fit
-         kneighbors-classifier-result?)
+         kneighbors-classifier-predict-proba)
 
-(struct kneighbors-classifier-result (votes labels n-samples-fit n-features-in))
+(define-result kneighbors-classifier-result
+               (votes labels n-samples-fit n-features-in)
+               #:public (classes n-samples-fit n-features-in))
 
 (define-hyperparameters kneighbors-classifier-params
   [n-neighbors 5]

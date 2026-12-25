@@ -1,9 +1,11 @@
 #lang scribble/manual
 @(require scribble/example
+          "defpattern.rkt"
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "neighbors"]{Nearest neighbours}
 
@@ -50,13 +52,22 @@ about 15 columns it visits nearly all of them, and scikit-learn is faster.}
 The parameters for @racket[nearest-neighbors-fit], as @racket[kmeans-params] makes
 those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(nearest-neighbors-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[nearest-neighbors-result #:n-samples-fit #:n-features-in]
+              @defproc[(nearest-neighbors-result? [v any/c]) boolean?]
               @defproc[(nearest-neighbors-result-n-samples-fit [result nearest-neighbors-result?])
                        exact-positive-integer?]
               @defproc[(nearest-neighbors-result-n-features-in [result nearest-neighbors-result?])
                        exact-positive-integer?])]{
 
-A fit, and the number of its rows and of their columns.}
+A fit, and the number of its rows and of their columns.
+
+Its name is a pattern that takes the values above
+@seclink["matching-results"]{by keyword}, as this chapter's other results do.
+
+@examples[#:eval ev #:label #f
+(match-define (nearest-neighbors-result #:n-samples-fit n) fitted)
+n
+]}
 
 @defproc[(nearest-neighbors-kneighbors [result nearest-neighbors-result?]
                                        [X (or/c #f host-matrix?) #f]
@@ -159,7 +170,9 @@ distance, and if any neighbours are at a distance of 0, only they vote. The
 The parameters for @racket[kneighbors-classifier-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(kneighbors-classifier-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[kneighbors-classifier-result
+                          #:classes #:n-samples-fit #:n-features-in]
+              @defproc[(kneighbors-classifier-result? [v any/c]) boolean?]
               @defproc[(kneighbors-classifier-result-classes
                         [result kneighbors-classifier-result?])
                        list?]
@@ -223,7 +236,8 @@ target per row, and a host-matrix a row of them. The other parameters are those 
 The parameters for @racket[kneighbors-regressor-fit], as @racket[kmeans-params]
 makes those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(kneighbors-regressor-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[kneighbors-regressor-result #:n-samples-fit #:n-features-in]
+              @defproc[(kneighbors-regressor-result? [v any/c]) boolean?]
               @defproc[(kneighbors-regressor-result-n-samples-fit
                         [result kneighbors-regressor-result?])
                        exact-positive-integer?]

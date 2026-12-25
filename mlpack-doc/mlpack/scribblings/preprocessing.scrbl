@@ -3,7 +3,8 @@
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "preprocessing"]{Preprocessing}
 
@@ -85,7 +86,15 @@ The parameters for @racket[#:params], as from @racket[kmeans-params].
 A fit, with an element per column. @racket[scale] is @racket[#f] without
 @racket[#:with-std], and 1 for a column whose values are all equal. Values that
 differ only by rounding are not equal, and scaling makes their differences as
-large as any column's.}
+large as any column's.
+
+It matches by position, or @seclink["matching-results"]{by keyword}, as this chapter's
+other results do.
+
+@examples[#:eval ev #:label #f
+(match-define (standard-scaler-result #:mean) standard)
+mean
+]}
 
 @section[#:tag "min-max-scaler"]{Scaling to a range}
 

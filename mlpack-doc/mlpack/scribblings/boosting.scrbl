@@ -1,9 +1,11 @@
 #lang scribble/manual
 @(require scribble/example
+          "defpattern.rkt"
           "evaluator.rkt"
           (for-label mlpack
                      racket/base
-                     racket/contract/base))
+                     racket/contract/base
+                     racket/match))
 
 @title[#:tag "boosting"]{Boosted trees}
 
@@ -49,7 +51,9 @@ no tree is better than chance fails. @racket[random-state] settles ties.
 The parameters for @racket[adaboost-classifier-fit], as @racket[kmeans-params] makes
 those of @racket[kmeans-fit].}
 
-@deftogether[(@defproc[(adaboost-classifier-result? [v any/c]) boolean?]
+@deftogether[(@defpattern[adaboost-classifier-result
+                          #:classes #:n-features-in #:estimator-weights]
+              @defproc[(adaboost-classifier-result? [v any/c]) boolean?]
               @defproc[(adaboost-classifier-result-classes
                         [result adaboost-classifier-result?])
                        list?]
@@ -66,6 +70,14 @@ every row weighs 2 or more, where scikit-learn gives it 1.
 
 @examples[#:eval ev #:label #f
 (adaboost-classifier-result-estimator-weights weather)
+]
+
+Its name is a pattern that takes the values above
+@seclink["matching-results"]{by keyword}.
+
+@examples[#:eval ev #:label #f
+(match-define (adaboost-classifier-result #:classes) weather)
+classes
 ]}
 
 @defproc[(adaboost-classifier-predict-proba [result adaboost-classifier-result?]

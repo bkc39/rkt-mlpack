@@ -11,6 +11,7 @@
                   host-matrix?
                   host-vector-memory
                   host-vector-ref)
+         (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
@@ -27,10 +28,9 @@
 (provide nmf-fit
          nmf-fit-transform
          nmf-inverse-transform
-         nmf-params
-         (struct-out nmf-result))
+         nmf-params)
 
-(struct nmf-result (components reconstruction-err n-iter))
+(define-result nmf-result (components reconstruction-err n-iter))
 
 (define-hyperparameters nmf-params
   [n-components #f]
