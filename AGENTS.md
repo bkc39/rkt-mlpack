@@ -48,8 +48,9 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
   on any number of threads. mlpack's own OpenMP reductions do not.
 - Grow mlpack's decision trees inside `on_stack` and keep its search trees in a
   `tree_on_stack` (`shim/common/big_stack.hpp`, `tree_on_stack.hpp`): they
-  recurse once per level, and a tree can be as deep as its rows. DBSCAN, single
-  linkage and mean shift do not yet (#89).
+  recurse once per level, and a tree can be as deep as its rows. An mlpack
+  algorithm that builds its tree inside itself, as `DualTreeBoruvka` does, runs
+  inside `on_stack`.
 - Never pass mlpack non-finite input: k-means aborts the process on a NaN.
   Check it with `require_finite`.
 

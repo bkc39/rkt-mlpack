@@ -10,7 +10,9 @@
 #include <string>
 #include <vector>
 
+#include "chains.hpp"
 #include "mlpackrkt.h"
+#include "small_stack.hpp"
 
 namespace {
 
@@ -175,6 +177,45 @@ TEST(SingleLinkageFit, JoinsEqualRowsFirst) {
   EXPECT_EQ(groups_of(result.labels),
             (std::set<std::set<int64_t>>{{0, 2, 4}, {1, 3}}));
   EXPECT_EQ(run(matrix(1000, 3.5), 2, 1).distances, matrix(499, 0));
+}
+
+// Each row is half its length from the row before it in its column, and the
+// first rows of the columns are the nearest between columns.
+matrix chain_heights(const chains::chain& c) {
+  const double least = std::ldexp(1.0, c.first_power);
+  matrix found;
+  for (int64_t row = 1; row < c.count; ++row) {
+    const double gap = std::ldexp(least, static_cast<int>(row / c.cols) - 1);
+    // Squared and rooted as the library does it: the smallest gaps underflow
+    // to 0.
+    found.push_back(row < c.cols ? std::sqrt(2 * least * least)
+                                 : std::sqrt(gap * gap));
+  }
+  std::sort(found.begin(), found.end());
+  return found;
+}
+
+TEST(SingleLinkageFit, AChainFromA512KibThreadJoinsAlongItsColumns) {
+  for (const chains::chain& c : chains::kDeep) {
+    SCOPED_TRACE(testing::Message() << c);
+    ASSERT_TRUE(chains::is_deep(c));
+    const matrix x = c.rows();
+    fit result;
+    small_stack::on_thread(small_stack::kSmallStack,
+                           [&] { result = run(x, c.cols, 0, chains::kReach); });
+    ASSERT_EQ(result.status, 0) << result.call.message;
+    EXPECT_EQ(result.distances, chain_heights(c));
+    std::set<std::set<int64_t>> groups;
+    std::set<int64_t> joined;
+    for (int64_t row = 0; row < c.count; ++row) {
+      if (row < c.rows_below_1())
+        joined.insert(row);
+      else
+        groups.insert({row});
+    }
+    groups.insert(joined);
+    EXPECT_EQ(groups_of(result.labels), groups);
+  }
 }
 
 TEST(SingleLinkageFit, RefusesBadInput) {

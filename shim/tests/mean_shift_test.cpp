@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "chains.hpp"
 #include "mlpackrkt.h"
+#include "small_stack.hpp"
 
 namespace {
 
@@ -135,6 +137,43 @@ TEST(MeanShiftFit, GivesOneResultOnAnyNumberOfThreads) {
     EXPECT_EQ(shared.centroids, alone.centroids);
     EXPECT_EQ(shared.labels, alone.labels);
     EXPECT_EQ(shared.n_iter, alone.n_iter);
+  }
+}
+
+// The centre of the rows below 1 is too far from those of 0.5 to count them.
+void expect_chain_clusters(const chains::chain& c, const matrix& x,
+                           const fit& got) {
+  const int64_t below = c.rows_below_1(), near = below - c.cols;
+  ASSERT_EQ(got.status, 0) << got.call.message;
+  ASSERT_EQ(got.centroids.size(), size_t((1 + c.count - below) * c.cols));
+  for (int64_t col = 0; col < c.cols; ++col) {
+    double total = 0;
+    for (int64_t row = 0; row < near; ++row)
+      total += x[row * c.cols + col];
+    EXPECT_NEAR(got.centroids[col], total / near, 1e-12);
+  }
+  for (int64_t row = 0; row < c.count; ++row) {
+    if (row < below) {
+      ASSERT_EQ(got.labels[row], 0) << row;
+      continue;
+    }
+    ASSERT_GT(got.labels[row], 0) << row;
+    ASSERT_TRUE(std::equal(&x[row * c.cols], &x[row * c.cols] + c.cols,
+                           &got.centroids[got.labels[row] * c.cols]))
+        << row;
+  }
+}
+
+TEST(MeanShiftFit, ClustersAChainFromA512KibThread) {
+  for (const chains::chain& c : chains::kDeep) {
+    SCOPED_TRACE(testing::Message() << c);
+    ASSERT_TRUE(chains::is_deep(c));
+    const matrix x = c.rows();
+    fit result;
+    small_stack::on_thread(small_stack::kSmallStack, [&] {
+      result = run(options_for(c.count, c.cols, chains::kReach), x, {}, 4);
+    });
+    expect_chain_clusters(c, x, result);
   }
 }
 

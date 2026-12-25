@@ -63,14 +63,11 @@ climbs climb(const radius_search& search, const arma::mat& starts,
   const arma::mat& points = search.points();
   climbs found = {starts, std::vector<size_t>(starts.n_cols),
                   std::vector<int64_t>(starts.n_cols)};
-  // Made here, since an allocation that fails in the loop ends the process.
-  arma::mat means(points.n_rows, most_threads());
-#pragma omp parallel for schedule(dynamic)
-  for (size_t start = 0; start < starts.n_cols; ++start) {
+  search.parallel_for(starts.n_cols, 1, [&](size_t start) {
     double* end = found.ends.colptr(start);
-    double* mean = means.colptr(this_thread());
+    std::vector<double> mean(points.n_rows);
     for (;;) {
-      std::fill_n(mean, points.n_rows, 0.0);
+      std::fill(mean.begin(), mean.end(), 0.0);
       size_t size = 0;
       search.each_within(end, radius, [&](size_t i) {
         const double* point = points.colptr(i);
@@ -85,13 +82,13 @@ climbs climb(const radius_search& search, const arma::mat& starts,
       for (size_t col = 0; col < points.n_rows; ++col)
         mean[col] /= static_cast<double>(size);
       const double moved =
-          std::sqrt(squared_distance(mean, end, points.n_rows));
-      std::copy_n(mean, points.n_rows, end);
+          std::sqrt(squared_distance(mean.data(), end, points.n_rows));
+      std::copy(mean.begin(), mean.end(), end);
       if (moved <= 1e-3 * radius || found.steps[start] == max_iter)
         break;
       ++found.steps[start];
     }
-  }
+  });
   return found;
 }
 

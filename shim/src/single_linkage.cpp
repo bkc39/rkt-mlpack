@@ -7,6 +7,7 @@
 #include <tuple>
 #include <vector>
 
+#include "big_stack.hpp"
 #include "checks.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
@@ -47,7 +48,9 @@ struct edge {
 // The edges of the minimum spanning tree, shortest first, and by row on a tie.
 std::vector<edge> spanning_tree(const arma::mat& points) {
   arma::mat found;
-  mlpack::DualTreeBoruvka<ordered_euclidean>(points).ComputeMST(found);
+  mlpackrkt::on_stack(mlpackrkt::stack_for(0, 1, points.n_cols), [&] {
+    mlpack::DualTreeBoruvka<ordered_euclidean>(points).ComputeMST(found);
+  });
   std::vector<edge> edges(found.n_cols);
   for (size_t i = 0; i < edges.size(); ++i)
     edges[i] = {found(2, i), static_cast<size_t>(found(0, i)),

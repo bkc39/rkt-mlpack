@@ -32,7 +32,7 @@ stdenv.mkDerivation {
   };
   checkPhase = ''
     runHook preCheck
-    ctest --output-on-failure --timeout 300
+    ctest --output-on-failure --timeout ${if sanitize == "" then "300" else "1800"}
     runHook postCheck
   '';
 }

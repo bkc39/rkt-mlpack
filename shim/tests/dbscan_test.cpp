@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <string>
 #include <vector>
 
+#include "chains.hpp"
 #include "mlpackrkt.h"
+#include "small_stack.hpp"
 
 namespace {
 
@@ -169,6 +172,24 @@ TEST(DbscanFit, JoinsALongChain) {
   const fit result = run({rows, 1, 2, 1}, x, {}, 8);
   ASSERT_EQ(result.status, 0) << result.call.message;
   EXPECT_EQ(result.labels, labels_type(rows, 0));
+}
+
+TEST(DbscanFit, AChainFromA512KibThreadIsAClusterAndNoise) {
+  for (const chains::chain& c : chains::kDeep) {
+    SCOPED_TRACE(testing::Message() << c);
+    ASSERT_TRUE(chains::is_deep(c));
+    const matrix x = c.rows();
+    labels_type labels(c.count, -1), core(c.rows_below_1());
+    std::fill_n(labels.begin(), c.rows_below_1(), 0);
+    std::iota(core.begin(), core.end(), 0);
+    fit result;
+    small_stack::on_thread(small_stack::kSmallStack, [&] {
+      result = run({c.count, c.cols, 3, chains::kReach}, x, {}, 4);
+    });
+    ASSERT_EQ(result.status, 0) << result.call.message;
+    EXPECT_EQ(result.labels, labels);
+    EXPECT_EQ(result.core, core);
+  }
 }
 
 TEST(DbscanFit, RefusesBadInput) {
