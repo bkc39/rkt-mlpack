@@ -282,8 +282,7 @@
          [form (in-list (structure-uses name))])
     (check-match (refusal form) (list (? string?) (== name)))))
 
-;; Fields that no type makes public: labels is public in some types and private in others.
-(define private-fields '(averages n-neighbors radius rtol tree vector? votes weights))
+(define never-public-fields '(averages n-neighbors radius rtol tree vector? votes weights))
 (define public-names (remove-duplicates (append-map cddr types)))
 
 (define (outcome proc . arguments)
@@ -291,11 +290,13 @@
     (->data (apply proc arguments))))
 
 (define (binding clauses . body)
-  (list 'lambda '(fit) (list* 'let-result clauses body)))
+  `(lambda (fit) ;; noqa
+     (let-result ,clauses
+       ,@body)))
 
 (test-case "let-result gives any type's accessor by its name, and refuses a name the type lacks"
   (define by-name
-    (for/list ([key (in-list (append public-names private-fields))])
+    (for/list ([key (in-list (append public-names never-public-fields))])
       (cons key (evaluate (binding `([(,key) fit]) key)))))
   (for ([type (in-list types)])
     (match-define (list* name _ keys) type)
@@ -358,9 +359,14 @@
 (test-case "a malformed let-result is refused, and the part that is wrong is blamed"
   (for ([row (in-list refused-clauses)])
     (match-define (cons clauses expected) row)
-    (check-equal? (refusal (list 'let-result clauses 1)) expected))
-  (define without-body (list 'let-result '([(labels) fit])))
+    (check-equal? (refusal `(let-result ,clauses
+                              1))
+                  expected))
+  (define without-body
+    '(let-result ([(labels) fit])
+       ))
   (check-equal? (refusal without-body) (list "let-result: expected a body" without-body))
   (define nothing '(define-values () (values)))
-  (check-equal? (refusal (list 'let-result '() nothing))
+  (check-equal? (refusal `(let-result ()
+                            ,nothing))
                 (list "begin (possibly implicit): the last form is not an expression" nothing)))
