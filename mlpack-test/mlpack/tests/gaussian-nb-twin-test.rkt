@@ -5,16 +5,21 @@
          mlpack/naive-bayes
          (only-in racket/list range remove-duplicates)
          (only-in racket/match match-define)
+         (only-in racket/promise delay force)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
-         (only-in "private/twin.rkt" ask-one check-defaults check-relative check-twin test-twin))
+         (only-in "private/twin.rkt" ask-twin check-defaults check-relative test-twin))
 
 (define-runtime-path gaussian_nb.py "python/gaussian_nb.py")
 
 (define (load-data)
-  (for/hash ([data (in-list '("iris" "wine" "digits"))])
-    (values data (ask-one gaussian_nb.py (hasheq 'ask "rows_and_labels" 'data data)))))
+  (define names '("iris" "wine" "digits"))
+  (define (request-for data)
+    (hasheq 'ask "rows_and_labels" 'data data))
+  (for/hash ([data (in-list names)]
+             [loaded (in-list (ask-twin gaussian_nb.py (map request-for names)))])
+    (values data loaded)))
 
 (define (rising classes)
   (define weights (range 1 (add1 classes)))
@@ -28,20 +33,32 @@
                                      (rising (length (remove-duplicates (hash-ref loaded 'y))))))])
     (hasheq 'ask "classify" 'data data 'var-smoothing var-smoothing 'priors priors)))
 
+(define (fit-ours all-data request)
+  (match-define (hash* ['data data] ['var-smoothing var-smoothing] ['priors priors]) request)
+  (match-define (hash* ['X X] ['y y]) (hash-ref all-data data))
+  (gaussian-nb-fit (list*->host-matrix X)
+                   y
+                   #:priors (and (list? priors) (list->host-vector priors))
+                   #:var-smoothing var-smoothing))
+
+(struct answered (request fitted queries theirs))
+
+;; Asked once, on demand, for all the tests.
+(define answers
+  (delay
+    (define all-data (load-data))
+    (define asked (requests all-data))
+    (for/list ([request (in-list asked)]
+               [theirs (in-list (ask-twin gaussian_nb.py asked))])
+      (answered request
+                (fit-ours all-data request)
+                (list*->host-matrix (hash-ref (hash-ref all-data (hash-ref request 'data)) 'queries))
+                theirs))))
+
 (define (check-against-scikit-learn check)
-  (define all-data (load-data))
-  (check-twin gaussian_nb.py
-              (requests all-data)
-              (lambda (request theirs)
-                (match-define (hash* ['data data] ['var-smoothing var-smoothing] ['priors priors])
-                  request)
-                (match-define (hash* ['X X] ['y y] ['queries queries]) (hash-ref all-data data))
-                (define fitted
-                  (gaussian-nb-fit (list*->host-matrix X)
-                                   y
-                                   #:priors (and (list? priors) (list->host-vector priors))
-                                   #:var-smoothing var-smoothing))
-                (check fitted (list*->host-matrix queries) theirs))))
+  (for ([answer (in-list (force answers))])
+    (match-define (answered request fitted queries theirs) answer)
+    (with-check-info (['request request]) (check fitted queries theirs))))
 
 (test-twin "means, variances and epsilon are scikit-learn's"
   (check-against-scikit-learn

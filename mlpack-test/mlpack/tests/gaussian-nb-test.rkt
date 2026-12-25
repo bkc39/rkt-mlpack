@@ -1,8 +1,8 @@
 #lang racket/base
 
 (require mlpack/core
-         mlpack/naive-bayes
          (only-in mlpack/core/private/native most-threads)
+         mlpack/naive-bayes
          (only-in mlpack/naive-bayes/private/gaussian-nb gaussian-nb-result-raw-var)
          (only-in racket/list append* index-of make-list range shuffle take-right)
          (only-in racket/match match match-define)
@@ -295,12 +295,12 @@
 
 (test-case "a constant column has a variance of epsilon and tells the classes nothing"
   (define-values (rows y) (three-classes))
-  (define (with-fives rows)
-    (map (lambda (row) (append row '(5.0))) rows))
+  (define (with-fives narrow)
+    (map (lambda (row) (append row '(5.0))) narrow))
   (define fitted (fit-rows rows y))
   (define wider (fit-rows (with-fives rows) y))
-  (define (last-column rows)
-    (append* (map (lambda (row) (take-right row 1)) rows)))
+  (define (last-column table)
+    (append* (map (lambda (row) (take-right row 1)) table)))
   (check-equal? (last-column (rows-of-raw-var wider)) '(0.0 0.0 0.0))
   (check-equal? (last-column (rows-of-var wider)) (make-list 3 (gaussian-nb-result-epsilon wider)))
   (check-close (probabilities wider (list*->host-matrix (with-fives (host-matrix->list* queries))))
@@ -385,9 +385,10 @@
 (test-case "priors are accepted within scikit-learn's tolerance of a sum of 1"
   (check-equal? (class-priors (fit-with-priors 0.5 0.50001)) '(0.5 0.50001))
   (check-equal? (class-priors (fit-with-priors 0.5 0.49999)) '(0.5 0.49999))
-  (check-refusals
-   ["gaussian-nb-fit: priors: expected a sum of 1, got 1.00002" (fit-with-priors 0.5 0.50002)]
-   ["gaussian-nb-fit: priors: expected a sum of 1, got 0.99998" (fit-with-priors 0.5 0.49998)]))
+  (check-refusals ["gaussian-nb-fit: priors: expected a sum of 1, got 1.0000200000000001"
+                   (fit-with-priors 0.5 0.50002)]
+                  ["gaussian-nb-fit: priors: expected a sum of 1, got 0.99998"
+                   (fit-with-priors 0.5 0.49998)]))
 
 (define predictions
   (list (cons 'gaussian-nb-predict gaussian-nb-predict)
@@ -421,7 +422,7 @@
    [(label-refusal "'a") (gaussian-nb-fit four 'a)]
    [(label-refusal (format "~e" (floats 0 0 1 1))) (gaussian-nb-fit four (floats 0 0 1 1))]
    ["gaussian-nb-fit: y: expected 4 elements, got 3" (gaussian-nb-fit four '(a a b))]
-   ["gaussian-nb-fit: var-smoothing: expected a finite real of at least 0, got -1e-09"
+   ["gaussian-nb-fit: var-smoothing: expected a finite real of at least 0, got -1e-9"
     (gaussian-nb-fit four y #:var-smoothing -1e-9)]
    ["gaussian-nb-fit: var-smoothing: expected a finite real of at least 0, got +inf.0"
     (gaussian-nb-fit four y #:var-smoothing +inf.0)]
