@@ -1,7 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/list append* range)
-         (only-in racket/match == match-define)
+(require (only-in racket/list append-map filter-map range)
+         (only-in racket/match == match-define match-lambda)
          rackunit
          (only-in "private/model-probes.rkt" ->data probe-fit probe-name probes))
 
@@ -40,15 +40,28 @@
     (adaboost-classifier-result opaque classes n-features-in estimator-weights)))
 
 (define names (map car types))
-(define whole-types (filter (lambda (type) (eq? (cadr type) 'whole)) types))
-(define opaque-names (map car (filter (lambda (type) (eq? (cadr type) 'opaque)) types)))
+(define whole-types
+  (filter (match-lambda
+            [(list* _ 'whole _) #t]
+            [_ #f])
+          types))
+(define opaque-names
+  (filter-map (match-lambda
+                [(list* name 'opaque _) name]
+                [_ #f])
+              types))
 
 (define-namespace-anchor here)
 
 (define programs (namespace-anchor->empty-namespace here))
 
 (parameterize ([current-namespace programs])
-  (for-each namespace-require '(racket/base racket/match mlpack)))
+  (for-each namespace-require
+            '(mlpack racket/base
+                     racket/match
+                     (for-syntax racket/base
+                                 racket/match
+                                 racket/struct-info))))
 
 (define (evaluate form)
   (parameterize ([current-namespace programs])
@@ -60,8 +73,8 @@
 ;; What a program's syntax error says, and the part of the program that it blames.
 (define (refusal form)
   (with-handlers ([exn:fail:syntax? (lambda (e)
-                                      (list (exn-message e)
-                                            (syntax->datum (car (exn:fail:syntax-exprs e)))))])
+                                      (match-define (cons blamed _) (exn:fail:syntax-exprs e))
+                                      (list (exn-message e) (syntax->datum blamed)))])
     (parameterize ([error-print-source-location #f])
       (evaluate form))
     'accepted))
@@ -108,17 +121,16 @@
                   (sorted (map (lambda (key) (accessor name key)) keys)))))
 
 (test-case "a keyword matches what its accessor gives"
-  (for* ([type (in-list types)]
-         [key (in-list (cddr type))])
-    (check-matched (car type) (list key) (list (car type) (key->keyword key) key))))
+  (for ([type (in-list types)])
+    (match-define (list* name _ keys) type)
+    (for ([key (in-list keys)])
+      (check-matched name (list key) (list name (key->keyword key) key)))))
 
 (test-case "all the keywords match together, in any order"
   (for ([type (in-list types)])
     (match-define (list* name _ keys) type)
-    (define arguments
-      (for/list ([key (in-list (reverse keys))])
-        (list (key->keyword key) key)))
-    (check-matched name keys (cons name (append* arguments)))))
+    (define arguments (append-map (lambda (key) (list (key->keyword key) key)) (reverse keys)))
+    (check-matched name keys (cons name arguments))))
 
 (test-case "a keyword alone binds its own name"
   (for ([type (in-list types)])
@@ -141,7 +153,7 @@
 (test-case "a keyword's pattern can refuse, and no accessor is given another type's value"
   (for ([type (in-list types)])
     (match-define (list* name _ keys) type)
-    (define arguments (append* (map (lambda (key) (list (key->keyword key) '(? void?))) keys)))
+    (define arguments (append-map (lambda (key) (list (key->keyword key) '(? void?))) keys))
     (define refuses (matcher (list (cons name arguments) ''matched) `[(,name) 'refused] `[_ 'other]))
     (check-equal? (refuses (fitted name)) 'refused (symbol->string name))
     (check-equal? (refuses 5) 'other (symbol->string name))))
@@ -149,16 +161,18 @@
 (test-case "a type exported whole keeps its constructor, positional pattern and struct-copy"
   (for ([type (in-list whole-types)])
     (match-define (list* name _ fields) type)
+    (match-define (cons first-field _) fields)
     (define m (fitted name))
     (define stored (by-accessor name fields m))
+    (match-define (cons _ kept) stored)
     (define by-position (matcher (list (cons name fields) (cons 'list fields))))
     (define by-struct (matcher (list (list 'struct name fields) (cons 'list fields))))
-    (define change (evaluate `(lambda (value) (struct-copy ,name value [,(car fields) 'changed]))))
+    (define change (evaluate `(lambda (value) (struct-copy ,name value [,first-field 'changed]))))
     (define numbers (range (length fields)))
     (check-equal? (by-position m) stored (symbol->string name))
     (check-equal? (by-struct (apply (evaluate name) stored)) stored (symbol->string name))
     (check-equal? (by-position (evaluate (cons name numbers))) numbers (symbol->string name))
-    (check-equal? (by-position (change m)) (cons 'changed (cdr stored)) (symbol->string name))))
+    (check-equal? (by-position (change m)) (cons 'changed kept) (symbol->string name))))
 
 (test-case "a module can export a type again whole, and its name keeps both patterns"
   (for-each evaluate
@@ -174,8 +188,47 @@
                     [(and (kmeans-result _ l _ _) (kmeans-result #:n-iter)) (list l n-iter)])))))
   (check-equal? (evaluate '(dynamic-require ''user 'found)) '(l 3)))
 
+(define (message-of form)
+  (with-handlers ([exn:fail? exn-message])
+    (evaluate form)
+    'accepted))
+
+(define (constructor-of name)
+  (evaluate `(let-syntax ([constructor (lambda (_)
+                                         (define info (syntax-local-value #',name))
+                                         (match-define (list* _ id _) (extract-struct-info info))
+                                         #`'#,id)])
+               (constructor))))
+
+(test-case "a whole type's constructor has the type's name"
+  (for ([type (in-list whole-types)])
+    (match-define (list* name _ _) type)
+    (check-equal? (constructor-of name) name)
+    (check-equal? (object-name (evaluate name)) name)
+    (check-regexp-match (format "^~a: arity mismatch" name) (message-of (list name)))))
+
+(define (message-under-contract name fields)
+  (define contracted (string->symbol (format "contracted-~a" name)))
+  (evaluate `(module ,contracted racket/base
+               (require mlpack
+                        racket/contract/base)
+               (provide (contract-out
+                         (struct ,name ,(map (lambda (field) (list field 'number?)) fields))))))
+  (message-of `(let ()
+                 (local-require ',contracted)
+                 (,name ,@(map (lambda (_) ''wrong) fields)))))
+
+(test-case "a contract put on a whole type's fields names the type, and the place of its declaration"
+  (for ([type (in-list whole-types)])
+    (match-define (list* name _ fields) type)
+    (define message (message-under-contract name fields))
+    (check-regexp-match (format "^~a: contract violation" name) message)
+    (check-regexp-match #rx"\n  at: [^\n]*/private/[a-z-]+[.]rkt:" message)
+    (check-false (regexp-match? #rx"define-result[.]rkt" message) message)))
+
 (define (keywords-of name)
-  (map key->keyword (cddr (assq name types))))
+  (match-define (list* _ _ keys) (assq name types))
+  (map key->keyword keys))
 
 (define (keyword-expected name)
   (format "~a: expected a keyword from ~s" name (keywords-of name)))

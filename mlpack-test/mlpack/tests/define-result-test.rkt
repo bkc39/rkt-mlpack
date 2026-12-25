@@ -4,7 +4,8 @@
          (only-in racket/match match match-define)
          rackunit
          ;; whole-module: its syntax classes come with it
-         syntax/parse/define)
+         syntax/parse/define
+         (only-in "private/expansion.rkt" expansion-message))
 
 (module boxes racket/base
   (require (only-in mlpack/core/private/define-result define-result))
@@ -43,25 +44,19 @@
       [(box-result #:size) body]))
   (check-equal? (inner size) 'outer))
 
-(define-namespace-anchor here)
+(define (declaration-message declaration)
+  (expansion-message `(module declared racket/base
+                        (require (only-in mlpack/core/private/define-result define-result))
+                        ,(cons 'define-result declaration))))
 
-(define (declaration-message . declaration)
-  (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]
-                 [error-print-source-location #f])
-    (namespace-require 'racket/base)
-    (with-handlers ([exn:fail:syntax? exn-message])
-      (expand (list 'module
-                    'declared
-                    'racket/base
-                    '(require (only-in mlpack/core/private/define-result define-result))
-                    (cons 'define-result declaration)))
-      'expanded)))
+(define refused-declarations
+  '(((a-result (b c) #:public (c d)) #rx"^provide: provided identifier is not defined or required$")
+    ((a-result (b c) #:public (c c)) #rx"^define-result: duplicate accessor")
+    ((a-result (b c) #:public ()) #rx"^define-result: expected more terms")
+    ((a-result ()) #rx"^define-result: expected more terms")))
 
 (test-case "a declaration names each of its accessors once, and only ones that exist"
-  (check-equal? (declaration-message 'a-result '(b c) '#:public '(c)) 'expanded)
-  (check-equal? (declaration-message 'a-result '(b c) '#:public '(c d))
-                "provide: provided identifier is not defined or required")
-  (check-regexp-match #rx"define-result: duplicate accessor"
-                      (declaration-message 'a-result '(b c) '#:public '(c c)))
-  (check-pred string? (declaration-message 'a-result '(b c) '#:public '()))
-  (check-pred string? (declaration-message 'a-result '())))
+  (check-equal? (declaration-message '(a-result (b c) #:public (c))) 'expanded)
+  (for ([row (in-list refused-declarations)])
+    (match-define (list declaration expected) row)
+    (check-regexp-match expected (declaration-message declaration))))

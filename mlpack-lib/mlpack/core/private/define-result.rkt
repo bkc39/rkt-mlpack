@@ -43,47 +43,48 @@
 
   (struct keyword-pattern (result? accessors)
     #:property prop:match-expander
-    (lambda (self stx)
-      (define accessors (keyword-pattern-accessors self))
-      (by-keyword stx (keyword-pattern-result? self) accessors (keywords-expected accessors)))
+    (lambda (self stx) (expand-keywords self stx))
     #:property prop:procedure
     (lambda (_ stx)
       (raise-syntax-error #f "only a match pattern: a result comes from a fit or a saved model" stx)))
 
+  (define (expand-keywords self stx)
+    (match-define (keyword-pattern result? accessors) self)
+    (by-keyword stx result? accessors (keywords-expected accessors)))
+
   (define-syntax-class by-position
     (pattern (_ (~not _:keyword) ...+))
-    (pattern (_ . rest)
-      #:when (not (syntax->list #'rest))))
+    (pattern (_ . (~not (_ ...)))))
 
-  (define (as-struct self stx)
-    (define struct-id (struct-pattern-struct-id self))
-    (syntax-parse stx
-      [_:id struct-id]
-      [(_ . arguments) (datum->syntax stx (cons struct-id #'arguments) stx stx)]))
-
-  (define (info self)
-    (syntax-local-value (struct-pattern-struct-id self)))
-
-  ;; struct-out exports the constructor that the information names, so it is the
-  ;; exported name and not the struct's own, which stays in its module.
-  (struct struct-pattern (id struct-id result? accessors)
+  ;; struct-out exports the constructor this names, so it must be the exported name.
+  (struct struct-pattern (exported struct-id result? accessors)
     #:property prop:struct-info
     (lambda (self)
-      (match-define (list* descriptor _ parts) (extract-struct-info (info self)))
-      (list* descriptor (struct-pattern-id self) parts))
+      (match-define (struct-pattern exported struct-id _ _) self)
+      (match-define (list* descriptor _ parts) (extract-struct-info (syntax-local-value struct-id)))
+      (list* descriptor exported parts))
     #:property prop:struct-field-info
-    (lambda (self) (struct-field-info-list (info self)))
+    (lambda (self)
+      (match-define (struct-pattern _ struct-id _ _) self)
+      (struct-field-info-list (syntax-local-value struct-id)))
     #:property prop:procedure
-    as-struct
+    (lambda (self stx) (as-struct self stx))
     #:property prop:match-expander
     (lambda (self stx)
       (syntax-parse stx
         [_:by-position (as-struct self stx)]
         [_
+         (match-define (struct-pattern _ _ result? accessors) self)
          (by-keyword stx
-                     (struct-pattern-result? self)
-                     (struct-pattern-accessors self)
+                     result?
+                     accessors
                      "expected patterns by position or by keyword, not both")])))
+
+  (define (as-struct self stx)
+    (match-define (struct-pattern _ struct-id _ _) self)
+    (syntax-parse stx
+      [_:id struct-id]
+      [(_ . arguments) (datum->syntax stx (cons struct-id #'arguments) stx stx)]))
 
   (define-syntax-class (accessed result)
     #:attributes (accessor entry)
@@ -92,18 +93,28 @@
       #:with keyword (key->keyword #'name)
       #:with entry #'(cons 'keyword (quote-syntax accessor))))
 
+  (define (predicate-id result)
+    (format-id result "~a?" result))
+
+  ;; The declared name in this module's scope: in the declaring module the name is
+  ;; still the struct, and what reports the export says the type's name and place.
+  (define (exported-id result)
+    (datum->syntax #'here (syntax-e result) result))
+
   (define-splicing-syntax-class
-   (exposed id result fields)
-   #:attributes (value (export 1))
+   (exposed result fields)
+   #:attributes (exported value (export 1))
    (pattern (~seq #:public ((~var name (accessed result)) ...+))
      #:fail-when (check-duplicate-identifier (attribute name)) "duplicate accessor"
-     #:with result? (format-id result "~a?" result)
+     #:with exported (exported-id result)
+     #:with result? (predicate-id result)
      #:with value #'(keyword-pattern (quote-syntax result?) (list name.entry ...))
      #:with (export ...) #'(result? name.accessor ...))
    (pattern (~seq)
-     #:with result? (format-id result "~a?" result)
+     #:with exported (exported-id result)
+     #:with result? (predicate-id result)
      #:with ((~var name (accessed result)) ...) fields
-     #:with value #`(struct-pattern (quote-syntax #,id)
+     #:with value #`(struct-pattern (quote-syntax exported)
                                     (quote-syntax #,result)
                                     (quote-syntax result?)
                                     (list name.entry ...))
@@ -111,9 +122,9 @@
 
 (define-syntax-parse-rule (define-result result:id
                                          (field:id ...+)
-                                         (~var names (exposed #'pattern #'result #'(field ...))))
+                                         (~var type (exposed #'result #'(field ...))))
   (begin
     (struct result (field ...))
-    (define-syntax pattern names.value)
-    (provide names.export ...
-             (rename-out (pattern result)))))
+    (define-syntax type.exported type.value)
+    (provide type.export ...
+             (rename-out (type.exported result)))))

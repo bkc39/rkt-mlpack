@@ -19,6 +19,7 @@
          (only-in racket/flonum fl/)
          (only-in racket/list last)
          rackunit
+         (only-in "private/expansion.rkt" expansion-message)
          (only-in "private/laws.rkt" check-refusals)
          (only-in "private/model-bytes.rkt" invalid))
 
@@ -217,8 +218,6 @@
    [(refused-saving "a float64 host-vector" int64s) (check-saving float64-vector-codec int64s)]
    [(refused-saving "an exact integer of at least 0" 2.0) (check-saving count-codec 2.0)]))
 
-(define-namespace-anchor here)
-
 (define wrong-kind
   '(module wrong racket/base
      (require (only-in mlpack/cluster kmeans-result)
@@ -230,29 +229,13 @@
                         [n-iter count])))
 
 (test-case "a kind declares its structure type's fields, in order"
-  (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]
-                 [error-print-source-location #f])
-    (check-exn (lambda (e)
-                 (and (exn:fail:syntax? e)
-                      (equal? (exn-message e)
-                              (string-append "define-model-kind: kmeans-result has the fields "
-                                             "(centroids labels inertia n-iter), not "
-                                             "(centroids labels n-iter)"))))
-               (lambda ()
-                 (namespace-require 'racket/base)
-                 (expand wrong-kind)))))
+  (check-equal? (expansion-message wrong-kind)
+                (string-append "define-model-kind: kmeans-result has the fields "
+                               "(centroids labels inertia n-iter), not (centroids labels n-iter)")))
 
 (test-case "a sequence cannot be made of a type that takes no bytes"
   (check-exn exn:fail:contract? (lambda () (vector-of-codec none-codec)))
   (check-exn exn:fail:contract? (lambda () (list-of-codec none-codec))))
-
-(define (expansion-message form)
-  (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]
-                 [error-print-source-location #f])
-    (with-handlers ([exn:fail:syntax? exn-message])
-      (namespace-require 'racket/base)
-      (expand form)
-      'expanded)))
 
 (define renamed-kind
   '(module renamed racket/base
