@@ -5,7 +5,8 @@
                   format-#%app
                   format-binding-pairs/indirect
                   format-define-like
-                  format-uniform-body/helper)
+                  format-uniform-body/helper
+                  standard-formatter-map)
          (only-in fmt/core define-pretty doc pretty pretty-node)
          (only-in pretty-expressive <+s> alt as-concat flatten v-concat)
          (only-in racket/list filter-not)
@@ -97,6 +98,7 @@
     [("hash" "hasheq" "hasheqv" "hashalw") format-hash-pairs]
     [("define-raft" "define-kc" "define/who" "define-estimator" "define-predictor" "define-cd-result")
      (format-define-like)]
+    [("let-result") (standard-formatter-map "let-values")]
     [("define-hyperparameters") (format-uniform-body/helper 1 #:body-formatter format-entry)]
     [("define-cstruct") (format-uniform-body/helper 1 #:body-formatter format-binding-pairs/indirect)]
     [("define-pretty" "generator") (format-uniform-body/helper 1)]

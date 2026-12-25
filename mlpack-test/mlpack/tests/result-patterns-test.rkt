@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/list append-map filter-map range)
+(require (only-in mlpack/core exn:fail:mlpack?)
+         (only-in racket/list append-map filter-map range remove-duplicates)
          (only-in racket/match == match-define match-lambda)
          rackunit
          (only-in "private/model-probes.rkt" ->data probe-fit probe-name probes))
@@ -114,7 +115,9 @@
   (define-values (variables syntaxes) (module->exports 'mlpack))
   (define values-exported (exports-at-phase-0 variables))
   (check-equal? (matching-names #rx"-result[?]$" values-exported) (sorted (map predicate names)))
-  (check-equal? (matching-names #rx"-result$" (exports-at-phase-0 syntaxes)) (sorted names))
+  (check-equal? (matching-names #rx"-result$" (exports-at-phase-0 syntaxes))
+                (sorted (cons 'let-result names)))
+  (check-false (memq 'prop:accessors values-exported))
   (for ([type (in-list types)])
     (match-define (list* name _ keys) type)
     (check-equal? (matching-names (regexp (format "^~a-" name)) values-exported)
@@ -278,3 +281,86 @@
   (for* ([name (in-list opaque-names)]
          [form (in-list (structure-uses name))])
     (check-match (refusal form) (list (? string?) (== name)))))
+
+;; Fields that no type makes public: labels is public in some types and private in others.
+(define private-fields '(averages n-neighbors radius rtol tree vector? votes weights))
+(define public-names (remove-duplicates (append-map cddr types)))
+
+(define (outcome proc . arguments)
+  (with-handlers ([exn:fail:mlpack? exn-message])
+    (->data (apply proc arguments))))
+
+(define (binding clauses . body)
+  (list 'lambda '(fit) (list* 'let-result clauses body)))
+
+(test-case "let-result gives any type's accessor by its name, and refuses a name the type lacks"
+  (define by-name
+    (for/list ([key (in-list (append public-names private-fields))])
+      (cons key (evaluate (binding `([(,key) fit]) key)))))
+  (for ([type (in-list types)])
+    (match-define (list* name _ keys) type)
+    (define m (fitted name))
+    (for ([entry (in-list by-name)])
+      (match-define (cons key get) entry)
+      (check-equal? (outcome get m)
+                    (if (memq key keys)
+                        (->data ((evaluate (accessor name key)) m))
+                        (format "let-result: ~a has no accessor ~a, only ~s" name key keys))))))
+
+(test-case "let-result binds all of a type's accessors at once, each under its own name or another"
+  (for ([type (in-list types)])
+    (match-define (list* name _ keys) type)
+    (define m (fitted name))
+    (define given (map ->data (by-accessor name keys m)))
+    (define new-names (map (lambda (key) (accessor 'new key)) keys))
+    (define renamed (reverse (map list new-names keys)))
+    (define (bound bindings wanted)
+      (map ->data ((evaluate (binding `([,bindings fit]) (cons 'list wanted))) m)))
+    (check-equal? (bound keys keys) given (symbol->string name))
+    (check-equal? (bound renamed new-names) given (symbol->string name))))
+
+(define not-results
+  '(((labels [n n-iter]) 5 "let-result: (labels n-iter): expected a result, got 5")
+    (() "fit" "let-result: (): expected a result, got \"fit\"")))
+
+(test-case "let-result refuses a value that is no result, and says which clause gave it"
+  (for ([row (in-list not-results)])
+    (match-define (list bindings value message) row)
+    (define bound (evaluate (binding `([([first labels]) fit] [,bindings ,value]) 'first)))
+    (check-equal? (outcome bound (fitted 'kmeans-result)) message)))
+
+(test-case "let-result takes a value of a user's subtype as one of its parent type"
+  (define make
+    (evaluate '(let ()
+                 (struct noted kmeans-result ())
+                 noted)))
+  (check-equal? ((evaluate (binding '([(labels) fit]) 'labels)) (make 'c 'l 0.5 3)) 'l))
+
+(define bad-clauses "let-result: expected clauses ([(name ...) result] ...)")
+(define bad-clause "let-result: expected a clause [(name ...) result]")
+(define bad-name "let-result: expected a name or [name accessor]")
+(define duplicate "let-result: duplicate name")
+
+(define refused-clauses
+  `((([labels fit]) ,bad-clause [labels fit])
+    (([(labels)]) ,bad-clause [(labels)])
+    (([(labels) fit 3]) ,bad-clause [(labels) fit 3])
+    ((labels fit) ,bad-clause labels)
+    (fit ,bad-clauses fit)
+    (([(labels) fit] . more) ,bad-clauses ([(labels) fit] . more))
+    (([(labels #:n-iter) fit]) ,bad-name #:n-iter)
+    (([([n]) fit]) ,bad-name [n])
+    (([([n 5]) fit]) ,bad-name [n 5])
+    (([([n n-iter more]) fit]) ,bad-name [n n-iter more])
+    (([(labels inertia labels) fit]) ,duplicate labels)
+    (([(labels) fit] [([labels n-iter]) fit]) ,duplicate labels)))
+
+(test-case "a malformed let-result is refused, and the part that is wrong is blamed"
+  (for ([row (in-list refused-clauses)])
+    (match-define (cons clauses expected) row)
+    (check-equal? (refusal (list 'let-result clauses 1)) expected))
+  (define without-body (list 'let-result '([(labels) fit])))
+  (check-equal? (refusal without-body) (list "let-result: expected a body" without-body))
+  (define nothing '(define-values () (values)))
+  (check-equal? (refusal (list 'let-result '() nothing))
+                (list "begin (possibly implicit): the last form is not an expression" nothing)))
