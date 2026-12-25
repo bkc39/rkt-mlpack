@@ -475,7 +475,8 @@
     (check < (allocated (lambda () (set! loaded (from-bytes b)))) (* 16 (bytes-length b)))
     (check < (allocated (lambda () (model->bytes loaded))) (* 16 (bytes-length b)))))
 
-(test-case "a file name of 252 bytes saves and loads"
-  (define path (build-path (fresh-directory) (make-string 252 #\a)))
-  (save-model scaler path)
-  (check-equal? (model->bytes (load-model path)) (scaler-bytes)))
+(test-case "a file name of 252 or 255 bytes saves and loads"
+  (for ([n (in-list '(252 255))])
+    (define path (build-path (fresh-directory) (make-string n #\a)))
+    (save-model scaler path)
+    (check-equal? (model->bytes (load-model path)) (scaler-bytes))))
