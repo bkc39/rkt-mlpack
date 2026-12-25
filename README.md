@@ -42,7 +42,7 @@ To use another platform, compile `libmlpackrkt` from `shim/` with CMake.
 ## Use
 
 ```racket
-(require mlpack)
+(require mlpack racket/match)
 
 (define X
   (list*->host-matrix '((0 0) (0 2) (2 0) (2 2) (10 10) (10 12) (12 10) (12 12))))
@@ -50,6 +50,7 @@ To use another platform, compile `libmlpackrkt` from `shim/` with CMake.
 (define fit (kmeans-fit X #:n-clusters 2))
 (kmeans-result-labels fit)                             ; one cluster's number per row
 (kmeans-predict (kmeans-result-centroids fit) X)       ; the same for any rows
+(match-define (kmeans-result #:centroids #:inertia) fit)   ; or take the fit apart by keyword
 
 (dbscan-result-labels (dbscan-fit X #:eps 3 #:min-samples 3))   ; -1 for noise
 
