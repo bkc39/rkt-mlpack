@@ -20,10 +20,10 @@ name=${PKG_BUILD_NAME:-mlpack-pkg-build}-$$
 sources=$(mktemp -d)
 cleanup() {
   rm -rf "${sources:?}"
-  docker volume rm "$name" >/dev/null
+  docker volume rm --force "$name" >/dev/null
 }
-docker volume create "$name" >/dev/null
 trap cleanup EXIT
+docker volume create "$name" >/dev/null
 chmod 755 "$sources"
 git -C "$root" archive HEAD "${packages[@]}" | tar -x -C "$sources"
 

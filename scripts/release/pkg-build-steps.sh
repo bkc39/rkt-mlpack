@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The parts of pkg-build-test.sh that run in the container: "install" and the
-# packages, then "test" and one package.
+# The steps of pkg-build-test.sh that run in the container.
 set -euo pipefail
 
 export PLTUSERHOME=/home/root//user PLT_PKG_BUILD_SERVICE=1 CI=true
@@ -10,10 +9,9 @@ raco() {
   (cd /home/root/racket && bin/racket -MCR /home/root//zo: -l- raco "$@")
 }
 
-step=$1
-shift
-case $step in
+case ${1:-} in
   install)
+    shift
     sh /racket.sh --in-place --dest /home/root/racket >/dev/null
     # The installer's compiled files are machine-independent, and the server
     # makes the others from them first.
@@ -22,9 +20,10 @@ case $step in
       --catalog https://pkg-build.racket-lang.org/server/built/catalog/ --copy "$@"
     ;;
   test)
-    raco test --jobs 2 --drdr --package "$1"
+    raco test --jobs 2 --drdr --package "$2"
     ;;
   *)
+    echo "usage: pkg-build-steps.sh install ARCHIVE PACKAGE... | test PACKAGE" >&2
     exit 2
     ;;
 esac

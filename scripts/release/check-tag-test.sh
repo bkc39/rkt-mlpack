@@ -7,13 +7,14 @@ packages=(mlpack mlpack-{lib,doc,test,x86_64-linux,aarch64-macosx})
 tree=$(mktemp -d)
 trap 'rm -rf "${tree:?}"' EXIT
 
-# Every package at version 1.2.
 reset() {
+  local package
   mkdir -p "$tree/scripts/release"
   cp "$root/scripts/release/check-tag.sh" "$tree/scripts/release/"
   for package in "${packages[@]}"; do
     mkdir -p "$tree/$package"
-    sed -E 's/^\(define ((native-)?version) .*/(define \1 "1.2")/' \
+    sed -E -e 's/^\(define ((native-)?version) .*/(define \1 "1.2")/' \
+      -e 's/(\("mlpack[^"]*" #:version )"[^"]*"/\1"1.2"/g' \
       "$root/$package/info.rkt" >"$tree/$package/info.rkt"
   done
 }
@@ -50,4 +51,23 @@ expect 1 v1.2 "the native-version in mlpack-lib/info.rkt is 1.1"
 reset
 sed -i.bak '/^(define native-version /d' "$tree/mlpack-lib/info.rkt"
 expect 1 v1.2 "the native-version in mlpack-lib/info.rkt is missing"
+
+for name in mlpack-lib mlpack-doc; do
+  reset
+  sed -i.bak "s/(\"$name\" #:version \"1.2\")/(\"$name\" #:version \"1.1\")/" "$tree/mlpack/info.rkt"
+  expect 1 v1.2 "mlpack/info.rkt asks for $name 1.1"
+  reset
+  sed -i.bak "s/(\"$name\" #:version \"1.2\")/\"$name\"/" "$tree/mlpack/info.rkt"
+  expect 1 v1.2 "mlpack/info.rkt asks for no version of $name"
+done
+for package in mlpack-{doc,test}; do
+  reset
+  sed -i.bak 's/"mlpack-lib"/("mlpack-lib"\n  #:version "1.1")/' "$tree/$package/info.rkt"
+  expect 1 v1.2 "$package/info.rkt asks for mlpack-lib 1.1"
+done
+for name in mlpack-{x86_64-linux,aarch64-macosx}; do
+  reset
+  sed -i.bak "/\"$name\"/s/,native-version/\"1.1\"/" "$tree/mlpack-lib/info.rkt"
+  expect 1 v1.2 "mlpack-lib/info.rkt asks for $name 1.1"
+done
 echo "check-tag-test: every case passes"
