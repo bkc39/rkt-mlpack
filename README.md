@@ -1,15 +1,44 @@
 # rkt-mlpack
 
 Racket bindings to the classical machine learning algorithms of
-[mlpack](https://www.mlpack.org) 4.8.0, on the CPU: clustering, decomposition,
-nearest neighbours, density estimation, mixtures and hidden Markov models,
-naive Bayes, trees and ensembles, linear models, metric learning and
-recommenders.
+[mlpack](https://www.mlpack.org) 4.8.0, on the CPU:
 
-**Status:** early. It has k-means, DBSCAN, mean shift and single linkage; PCA,
-truncated SVD, NMF, kernel PCA and RADICAL; scalers; nearest neighbours, with a
-classifier and a regressor; kernel density; and decision trees, random forests and extra trees for classes
-and targets, and AdaBoost for two classes:
+- **Clustering:** k-means, DBSCAN, mean shift and single linkage.
+- **Decomposition:** PCA, truncated SVD, NMF, kernel PCA, Nystroem features and
+  RADICAL.
+- **Neighbours and density:** nearest neighbours, with a classifier and a
+  regressor, and kernel density.
+- **Trees:** decision trees, random forests and extra trees for classes and
+  targets, and AdaBoost for two classes.
+- **Beside them:** scalers, matrices from tables, and saving and loading models.
+
+Naive Bayes, mixtures, hidden Markov models, linear models, metric learning and
+recommenders are planned.
+
+## Install
+
+```bash
+raco pkg install mlpack        # the library and its manual
+raco pkg install mlpack-lib    # the library alone
+```
+
+It needs Racket 9.3 or later, on one of:
+
+- **Linux x86-64** with glibc 2.17 or later and a processor with SSE4.2
+  (x86-64-v2).
+- **macOS arm64**, 14 or later. Each call there uses one processor.
+
+The library comes compiled, in a package per platform. On any other platform
+`mlpack-lib` installs, and `(require mlpack)` raises
+
+```
+mlpack: libmlpackrkt is not installed
+  mlpack has none for aarch64-linux; to use your own, set MLPACK_NATIVE_LIB_PATH to a directory whose lib/ holds it
+```
+
+Compile one from `shim/`, with CMake.
+
+## Use
 
 ```racket
 (require mlpack)
@@ -27,8 +56,7 @@ and targets, and AdaBoost for two classes:
 (kneighbors-classifier-predict model (list*->host-matrix '((1 1) (9 9))))   ; '(a b)
 ```
 
-[`plans/layout.md`](plans/layout.md) has the design and
-[`plans/scaffold.md`](plans/scaffold.md) the current work.
+The manual is at [docs.racket-lang.org/mlpack](https://docs.racket-lang.org/mlpack/).
 
 ## Development
 
@@ -42,14 +70,17 @@ nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs
 ```
 
-Linux x86-64 and macOS arm64 are supported. Each has a package with the native
-library, which `scripts/release/` builds for computers without Nix. mlpack and ensmallen are not in
+[`plans/layout.md`](plans/layout.md) has the design. `scripts/release/` builds
+the native packages for computers without Nix. mlpack and ensmallen are not in
 nixpkgs, so `nix/` packages them.
 `nix/toolchain.cpp` checks on each platform that mlpack compiles, that OpenMP
 and BLAS work, and that a seed gives a repeatable random forest.
 
 ## License
 
-Apache-2.0. mlpack and ensmallen are under the 3-clause BSD license.
+Apache-2.0. The native packages also hold code under other licenses, which their
+`NOTICE` files list: mlpack and cereal (BSD), Armadillo (Apache-2.0), and on
+Linux OpenBLAS and LAPACK (BSD) and GCC's runtime libraries (GPL-3.0 or later
+with the GCC Runtime Library Exception).
 
 This repository was created with the use of AI tools.

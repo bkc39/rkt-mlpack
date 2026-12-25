@@ -26,7 +26,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `nix/shim.nix`, `nix/racket.nix` | the two builds that run the tests |
 | `nix/docs.nix`, `nix/docs-check.rkt` | the build that checks the manual and the README |
 | `nix/racket-tools.nix`, `nix/treefmt.nix` | raco fmt, raco review and the formatters |
-| `scripts/release/` | builds, checks, packs and install-tests the native packages |
+| `scripts/release/` | builds, checks, packs and tests the packages for a release |
 | `plans/` | the design |
 
 ## Gates
@@ -71,12 +71,46 @@ scripts/release/build-linux.sh built            # needs Docker; build-macos.sh o
 scripts/release/check-library.sh built
 scripts/release/package.sh mlpack-x86_64-linux built archives
 scripts/release/install-test.sh archives/mlpack-x86_64-linux.zip
+scripts/release/server-racket.sh racket.sh      # the build server's Racket
+scripts/release/pkg-build-test.sh archives/mlpack-x86_64-linux.zip racket.sh   # needs Docker
 ```
 
-`.github/workflows/release.yml` runs these on both platforms for a change to the
-library, and drafts a GitHub release for a `v*` tag. A release needs the owner's
-word. The first change to the library after a release raises `native-version` in
-`mlpack-lib/info.rkt` and `version` in both platforms' packages.
+The last installs and tests the last commit's packages as the package catalog's
+build server does: with its Racket, no network, and a failure for any output on
+stderr. Each platform's `NOTICE` names what the library contains and every file
+of `licenses/`: `package.sh` fails when they differ. Keep the package's `license`
+true to it too.
+
+`.github/workflows/release.yml` runs these for each pull request that changes
+more than `plans/`, by hand, and for a `v*` tag.
+
+## Releases
+
+A release needs the owner's word. In order:
+
+1. Set `version` in all six packages, `native-version` in `mlpack-lib/info.rkt`
+   and the versions in `mlpack/info.rkt`'s `deps` to the release's.
+   `check-tag.sh` fails the tag's run if a `version` or `native-version` differs.
+2. Run the workflow by hand on `master`. When it is green, tag the commit `vX`
+   and push the tag: it runs again and drafts a GitHub release with both
+   archives.
+3. Write its notes and publish it. The catalog cannot read a draft's archives.
+4. Give https://pkgs.racket-lang.org the packages' sources, dependencies first:
+
+   | Package | Source |
+   |---|---|
+   | `mlpack-x86_64-linux` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-x86_64-linux.zip` |
+   | `mlpack-aarch64-macosx` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-aarch64-macosx.zip` |
+   | `mlpack-lib` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-lib#vX` |
+   | `mlpack-doc` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-doc#vX` |
+   | `mlpack-test` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-test#vX` |
+   | `mlpack` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack#vX` |
+
+5. The first change to the library after a release raises `native-version` and
+   `version` in both platforms' packages.
+
+A release that changes no native package needs the workflow taught about it
+first: today a tag must match every version, and drafts both archives.
 
 ## Adding an entry
 
