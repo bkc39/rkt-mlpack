@@ -122,9 +122,9 @@ The length and element type of @racket[v], and its element at @racket[i].
 
 Binds each @racket[name] in the @racket[body]s, as @racket[let-values] does. The accessor is
 written without its type: @racket[labels] is @racket[kmeans-result-labels] for a k-means
-result and @racket[dbscan-result-labels] for a DBSCAN one. A @racket[name] alone is the
-accessor's name too. A @racket[result] that lacks one of a clause's accessors raises
-@racket[exn:fail:mlpack], before any of them is called.
+result and @racket[dbscan-result-labels] for a DBSCAN one. A @racket[name] alone also names
+the accessor. A @racket[result] that is not a result of this library, or that lacks one of its
+clause's accessors, raises @racket[exn:fail:mlpack] before any accessor of that clause is called.
 
 @examples[#:eval ev #:label #f
 (define corners (list*->host-matrix '((0 0) (0 1) (9 9))))

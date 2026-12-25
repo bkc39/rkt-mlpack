@@ -113,7 +113,7 @@ Use a pattern where the type is known: a misspelled keyword does not compile, wh
 @examples[#:eval ev #:label #f
 (define (cluster-count result)
   (let-result ([(labels) result])
-    (length (remove-duplicates (host-vector->list labels)))))
+    (length (remove -1 (remove-duplicates (host-vector->list labels))))))
 (map cluster-count (list fit (mean-shift-fit X) (dbscan-fit X)))
 ]
 
