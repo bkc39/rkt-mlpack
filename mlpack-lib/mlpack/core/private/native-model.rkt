@@ -32,10 +32,9 @@
     (set-phantom-bytes! size (bytes-after)))
   model)
 
-;; `prepare` runs after the fit and returns two procedures: one that makes the
-;; result once the model's last use is over, and that use, (lambda (call pointer)
-;; status). The worker that runs it holds the model, and no break or kill of the
-;; caller reaches it, until it has emptied the cell and freed.
+;; `prepare` returns a thunk that makes the result, and the model's last use,
+;; (call pointer) -> status. The worker that runs it holds the model, and no break
+;; or kill of the caller reaches it, until it has emptied the cell and freed.
 (define (call-with-native-model who free fit prepare)
   (define model (fit-native-model who free 0 fit))
   (define-values (make-result use) (prepare))
