@@ -140,10 +140,13 @@ version, and it drafts both archives.
    chapter. It also gets a kind, `define-model-kind` in a `(module+ model …)`
    beside the declaration, an entry in `model/private/kinds.rkt`, a probe in
    `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
-   written by `mlpack-test/mlpack/tests/models/write.rkt`. If its
-   fields can be wrong, one procedure says how, and both declarations take it as
-   `#:problem`. Never rewrite a committed model file: a change of format adds
-   `models/v2/`.
+   written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
+   committed model file: a change of format adds `models/v2/`.
+8. If a private result's fields can be wrong, one procedure says how, and
+   `define-model-kind` takes it as `#:problem`. `define-result` takes it too when
+   it is cheap beside a fit, and the fit then runs it first with `check-fields`,
+   so that a refusal names the fit. The two k-neighbours results check on loading
+   only, since theirs looks at every row.
 
 ## Tests
 
