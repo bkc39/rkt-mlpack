@@ -1,7 +1,10 @@
 #lang racket/base
 
-(require (only-in racket/syntax format-id)
-         (only-in review/ext pop-scope push-scope recur track-binding)
+(require (only-in racket/match match)
+         (only-in racket/string string-replace)
+         (only-in racket/struct struct->list)
+         (only-in racket/syntax format-id)
+         (only-in review/ext pop-scope push-scope recur track-binding track-warning)
          syntax/parse/define
          syntax/parse/pre)
 
@@ -21,6 +24,31 @@
      (mark-uses #'a)
      (mark-uses #'d)]
     [_ (void)]))
+
+(define (parts stx)
+  (match (syntax-e stx)
+    [(? vector? v) (vector->list v)]
+    [(box part) (list part)]
+    [(? hash? h) (hash-values h)]
+    [(? prefab-struct-key record) (struct->list record)]
+    [_ '()]))
+
+;; Data is no call, but a name in it can be one that a test evaluates.
+(define (mark-data stx depth)
+  (define (mark part)
+    (mark-data part depth))
+  (syntax-parse stx
+    #:datum-literals (quasiquote unquote unquote-splicing)
+    [((~or* unquote unquote-splicing) e)
+     #:when (= depth 1)
+     (recur #'e)]
+    [((~or* unquote unquote-splicing) e) (mark-data #'e (sub1 depth))]
+    [(quasiquote e) (mark-data #'e (add1 depth))]
+    [(a . d)
+     (mark #'a)
+     (mark #'d)]
+    [_:id (mark-uses stx)]
+    [_ (for-each mark (parts stx))]))
 
 (define-splicing-syntax-class formal
                               #:attributes ([kept 1] table)
@@ -49,6 +77,22 @@
 (define-syntax-class bound-name
   (pattern (~or* name:id [name:id _])))
 
+(define-syntax-class unbounded-message
+  #:description #f
+  (pattern message:str
+    #:when (regexp-match? #rx"~[.]?[evEV]|~[.][asAS]" (string-replace (syntax-e #'message) "~~" ""))))
+
+(define-splicing-syntax-class
+ unbounded-call
+ #:description #f
+ #:datum-literals (apply eprintf error format fprintf log-error printf raise-user-error)
+ (pattern (~seq (~optional apply) (~or* eprintf format log-error printf) :unbounded-message _ ...))
+ (pattern (~seq (~optional apply) (~or* error fprintf raise-user-error) _ :unbounded-message _ ...)))
+
+(define (test-source? stx)
+  (define source (syntax-source stx))
+  (and (path? source) (regexp-match? #rx"mlpack-test/" source)))
+
 (define-syntax-class reviewed-form
   #:datum-literals (define-cstruct define-forest
                      define-model-kind
@@ -61,6 +105,8 @@
                      define-tree-accessors
                      define/who
                      let-result
+                     quasiquote
+                     quote
                      test-case
                      test-twin)
   (pattern (define-syntax-parse-rule (name:id . _)
@@ -88,6 +134,16 @@
     #:attr review (lambda ()
                     (track-binding #'name)
                     (for-each recur (attribute default))))
+  (pattern (quote datum)
+    #:attr review (lambda () (mark-uses #'datum)))
+  (pattern (quasiquote datum)
+    #:attr review (lambda () (mark-data #'datum 1)))
+  (pattern (:unbounded-call)
+    #:when (not (test-source? this-syntax))
+    #:attr review (lambda ()
+                    (track-warning this-syntax
+                                   "this can print the whole of a large value: use bounded-format")
+                    (for-each recur (syntax->list this-syntax))))
   (pattern ((~and head define/who) (name:id f:formal ...) body ...+)
     #:attr review (lambda ()
                     (recur #'head)
