@@ -21,6 +21,8 @@
          check-resident-growth
          check-threads-agree
          floats
+         huge
+         huge-shown
          noise
          settled-memory-use
          wait-for)
@@ -36,6 +38,10 @@
 
 (define (floats . xs)
   (list->host-vector xs))
+
+;; Printed whole, this would take 60,000 digits.
+(define huge (- (expt 2 200000)))
+(define huge-shown "#<exact number of more than 1024 bits>")
 
 (define (allocated thunk)
   (define before (current-memory-use 'cumulative))

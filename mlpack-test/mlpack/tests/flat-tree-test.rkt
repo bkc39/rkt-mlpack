@@ -5,7 +5,7 @@
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
-         (only-in "private/laws.rkt" check-all-refusals floats))
+         (only-in "private/laws.rkt" check-all-refusals check-cheap-refusals floats huge huge-shown))
 
 (define (by-hand #:n-features [n-features 1]
                  #:width [width 1]
@@ -57,6 +57,11 @@
                                 ["the arrays have different lengths" #:threshold (floats 0.5 -2.0)]
                                 ["the arrays have different lengths" #:value '((3.0) (1.0))]
                                 ["the arrays have different lengths" #:width 2])))
+
+(test-case "a tree made by hand with a huge count is refused with a short message"
+  (check-cheap-refusals [(string-append "flat-tree: " huge-shown " features")
+                         (by-hand #:n-features huge)]
+                        [(string-append "flat-tree: " huge-shown " outputs") (by-hand #:width huge)]))
 
 (test-case "a tree made by hand with an array of the wrong element type is refused where it is made"
   (check-all-refusals (refusals ["the arrays have the wrong element types" #:left '(1.0 -1.0 -1.0)]

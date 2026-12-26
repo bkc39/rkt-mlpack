@@ -2,6 +2,7 @@
 
 (require (only-in racket/match match-define)
          (only-in "array.rkt" blank-matrix host-matrix-cols host-matrix-memory host-matrix-rows)
+         (only-in "bounded-format.rkt" bounded-format)
          (only-in "native-model.rkt" fit-native-model native-model-pointer)
          (only-in "native.rkt" call-native)
          (only-in "saved.rkt"
@@ -58,9 +59,9 @@
   (match-define (rows-tree _ rows cols) tree)
   (cond
     [(not (= n-samples-fit rows))
-     (format "n-samples-fit: expected the tree's ~a rows, got ~a" rows n-samples-fit)]
+     (bounded-format "n-samples-fit: expected the tree's ~a rows, got ~e" rows n-samples-fit)]
     [(not (= n-features-in cols))
-     (format "n-features-in: expected the tree's ~a columns, got ~a" cols n-features-in)]
+     (bounded-format "n-features-in: expected the tree's ~a columns, got ~e" cols n-features-in)]
     [else #f]))
 
 (define (rows-tree-codec expected least free rows-entry rebuild)

@@ -8,6 +8,7 @@
                   host-matrix-rows
                   host-vector->list
                   host-vector-memory)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields raise-mlpack)
@@ -43,9 +44,9 @@
   (cond
     [(tree-shape-problem tree n-samples-fit n-features-in)]
     [(not (< 0.0 bandwidth +inf.0))
-     (format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)]
+     (bounded-format "bandwidth: expected a finite real of more than 0, got ~e" bandwidth)]
     [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]
-    [(not (<= 0.0 rtol 1.0)) (format "rtol: expected a real from 0 to 1, got ~a" rtol)]
+    [(not (<= 0.0 rtol 1.0)) (bounded-format "rtol: expected a real from 0 to 1, got ~e" rtol)]
     [else #f]))
 
 (define-hyperparameters kernel-density-params

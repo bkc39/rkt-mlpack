@@ -13,6 +13,8 @@
                   check-refusals
                   check-resident-growth
                   check-threads-agree
+                  huge
+                  huge-shown
                   noise)
          (only-in "private/model-bytes.rkt"
                   int64-max
@@ -315,6 +317,12 @@
     (by-hand #:n-neighbors 0)]
    ["nearest-neighbors-result: radius: expected a finite real of at least 0, got -1.0"
     (by-hand #:radius -1.0)]))
+
+(test-case "a huge radius in a nearest neighbours result made by hand is refused with a short message"
+  (check-cheap-refusals
+   [(string-append "nearest-neighbors-result: radius: expected a finite real of at least 0, got "
+                   huge-shown)
+    (by-hand #:radius huge)]))
 
 (test-case "a loaded n-neighbors of 2^63 - 1 loads, and a search without k refuses with under 1 MB allocated"
   (define m (bytes->model (sealed (forged 'nearest `((n-neighbors ,int64-max))))))

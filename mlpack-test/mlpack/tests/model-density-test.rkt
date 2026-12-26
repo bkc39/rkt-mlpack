@@ -13,6 +13,8 @@
                   check-refusals
                   check-resident-growth
                   check-threads-agree
+                  huge
+                  huge-shown
                   noise)
          (only-in "private/model-bytes.rkt"
                   int64-max
@@ -146,6 +148,15 @@
                    (by-hand #:kernel 'cosine)]
                   ["kernel-density-result: rtol: expected a real from 0 to 1, got 1.5"
                    (by-hand #:rtol 1.5)]))
+
+(test-case "a huge number in a kernel density made by hand is refused with a short message"
+  (define (refusal message)
+    (string-append "kernel-density-result: " message ", got " huge-shown))
+  (check-cheap-refusals
+   [(refusal "n-samples-fit: expected the tree's 3 rows") (by-hand #:n-samples-fit huge)]
+   [(refusal "n-features-in: expected the tree's 1 columns") (by-hand #:n-features-in huge)]
+   [(refusal "bandwidth: expected a finite real of more than 0") (by-hand #:bandwidth huge)]
+   [(refusal "rtol: expected a real from 0 to 1") (by-hand #:rtol huge)]))
 
 (test-case "an rtol of 1 or -0.0 and a subnormal bandwidth, which a fit keeps, load and save back"
   (for ([overrides (in-list '(((rtol 1.0)) ((rtol -0.0)) ((bandwidth 5e-324))))])

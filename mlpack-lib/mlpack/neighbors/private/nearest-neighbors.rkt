@@ -6,6 +6,7 @@
                   host-vector-memory
                   host-vector-ref
                   vector-slice)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields)
@@ -37,7 +38,7 @@
     [(fitted-shape-problem tree n-samples-fit n-features-in)]
     [(zero? n-neighbors) "n-neighbors: expected an exact integer of at least 1, got 0"]
     [(not (and (< -inf.0 radius +inf.0) (>= radius 0.0)))
-     (format "radius: expected a finite real of at least 0, got ~a" radius)]
+     (bounded-format "radius: expected a finite real of at least 0, got ~e" radius)]
     [else #f]))
 
 (define-hyperparameters nearest-neighbors-params

@@ -9,6 +9,7 @@
                   host-vector-dtype
                   host-vector-length
                   host-vector-memory)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in racket/list last)
          (only-in racket/match match match-define))
 
@@ -83,10 +84,13 @@
                  [node (in-range root end)]
                  #:unless (= (unchecked-int64-ref lefts node) -1)
                  #:unless (< -1 (unchecked-int64-ref features node) n-features))
-      (format "tree ~a splits on feature ~a of ~a" t (unchecked-int64-ref features node) n-features)))
+      (bounded-format "tree ~a splits on feature ~a of ~e"
+                      t
+                      (unchecked-int64-ref features node)
+                      n-features)))
   (cond
-    [(not (exact-positive-integer? n-features)) (format "~a features" n-features)]
-    [(not (exact-positive-integer? width)) (format "~a outputs" width)]
+    [(not (exact-positive-integer? n-features)) (bounded-format "~e features" n-features)]
+    [(not (exact-positive-integer? width)) (bounded-format "~e outputs" width)]
     [(mistyped?) "the arrays have the wrong element types"]
     [(not (offsets? bounds n)) "the tree offsets are not valid"]
     [(unshaped?) "the arrays have different lengths"]
