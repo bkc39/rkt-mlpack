@@ -2,24 +2,41 @@
 
 (require (only-in racket/fixnum fxvector-copy fxvector-length fxvector?)
          (only-in racket/flonum flvector-copy flvector-length flvector?)
-         (only-in racket/match match)
+         (only-in racket/match match match-define)
+         (only-in racket/set in-set set-copy-clear set-mutable? set-weak? set?)
+         (only-in racket/struct make-constructor-style-printer)
          (only-in racket/symbol symbol->immutable-string))
 
 (provide bounded-format
          written)
 
+(define (print-part part port mode)
+  (match mode
+    [#t (write part port)]
+    [#f (display part port)]
+    [_ (print part port mode)]))
+
 (struct text (content)
   #:property prop:custom-write
-  (lambda (t port _mode) (write-string (text-content t) port)))
+  (lambda (v port _mode) (write-string (text-content v) port)))
 
-;; A cut hash: a copy that is a hash could print the part that was cut first.
-(struct hash-text text () #:property prop:custom-print-quotable 'always)
+(define cycle (text "#<cycle>"))
+(define dot (text "."))
+(define opaque (text "..."))
 
-(define (hash->text v entries)
-  (define out (open-output-string))
-  (write-string (hash-tag v) out)
-  (print entries out 1)
-  (hash-text (get-output-string out)))
+;; A port drops what a nested print could not fit without a "...", which comes
+;; only after four characters more.
+(struct shortened (printer long?)
+  #:property prop:custom-write
+  (lambda (v port mode)
+    ((shortened-printer v) port mode)
+    (when (shortened-long? v)
+      (write-string "...." port))))
+
+;; Rebuilt as a hash, a cut copy could print its cut part first.
+(struct cut-hash shortened () #:property prop:custom-print-quotable 'always)
+
+(struct cut-set shortened () #:property prop:custom-print-quotable 'never)
 
 (define (hash-tag v)
   (cond
@@ -28,13 +45,27 @@
     [(hash-equal-always? v) "#hashalw"]
     [else "#hash"]))
 
+(define missing (string->uninterned-symbol "missing"))
+
+;; #f when v is no set, or changes during the walk: its own printer allows that.
+(define (some-elements v most)
+  (and (or (set? v) (set-mutable? v) (set-weak? v))
+       (with-handlers ([exn:fail? (lambda (_) #f)])
+         (for/list ([element (in-set v)]
+                    [_ (in-range most)])
+           element))))
+
+;; The constructor of a structure type that prints as the tagged one does.
+(define (look-alike tag count)
+  (define name (string->symbol (substring (symbol->immutable-string tag) 7)))
+  (define-values (_type make _? _ref _set!) (make-struct-type name #f count 0 #f '() #f))
+  make)
+
 (define (symbol-length v)
   (string-length (symbol->immutable-string v)))
 
 (define (symbol-prefix v start end)
   (string->symbol (substring (symbol->immutable-string v) start end)))
-
-(define cycle (text "#<cycle>"))
 
 (define (bits n)
   (if (exact? n)
@@ -43,9 +74,7 @@
       0))
 
 ;; Racket searches a whole value for cycles before it prints the first character,
-;; so a port that stops early bounds nothing: the value itself must be cut. Each
-;; part counted prints at least one character, so a copy that ran out of `most`
-;; parts is longer than the message shows. A value that fits is returned as it is.
+;; so a port that stops early bounds nothing: the value itself must be cut.
 (define (excerpt v most)
   (define left most)
   (define cut? #f)
@@ -68,16 +97,17 @@
       [(zero? left) (cut! '())]
       [else
        (spend! 1)
-       (or (hash-ref copies part #f)
-           (let ()
-             (hash-set! copies part cycle)
-             (define copied (copy-parts part))
-             (hash-set! copies part copied)
-             copied))]))
+       (or (hash-ref copies part #f) (copy-once part))]))
+
+  (define (copy-once part)
+    (hash-set! copies part cycle)
+    (define copied (copy-parts part))
+    (hash-set! copies part copied)
+    copied)
 
   (define (copy-all parts)
-    (for/vector ([part (in-vector parts)]
-                 #:final (zero? left))
+    (for/list ([part parts]
+               #:final (zero? left))
       (copy part)))
 
   (define (copy-parts whole)
@@ -85,10 +115,8 @@
       [(cons first rest) (cons (copy first) (copy rest))]
       [(mcons first rest) (mcons (copy first) (copy rest))]
       [(box content) (box (copy content))]
-      [(? vector?) (copy-all whole)]
-      [(? string?) (clipped string-length substring whole)]
+      [(? vector?) (list->vector (copy-all (in-vector whole)))]
       [(? symbol?) (clipped symbol-length symbol-prefix whole)]
-      [(? bytes?) (clipped bytes-length subbytes whole)]
       [(? flvector?) (clipped flvector-length flvector-copy whole)]
       [(? fxvector?) (clipped fxvector-length fxvector-copy whole)]
       [(? number?)
@@ -97,50 +125,79 @@
            whole)]
       [(? hash?)
        #:when (hash-strong? whole)
-       (hash->text whole
-                   (for/list ([(key value) (in-hash whole)]
-                              #:final (zero? left))
-                     (cons (copy key) (copy value))))]
+       (copy-hash whole)]
       [(? struct-type?) whole]
-      [(? custom-write?) (text (written-by whole))]
-      [(? struct?) (copy-all (struct->vector whole))]
+      [(? custom-write?) (or (copy-set whole) (record whole))]
+      [(? struct?) (copy-structure whole)]
       [_ whole]))
 
-  (define (written-by whole)
-    (define out (open-output-bytes))
-    (let/ec stop
-      (define (stop-when-full)
-        (when (or (zero? left) (> (file-position out) most))
-          (set! cut? #t)
-          (stop (void))))
-      (define port
-        (make-output-port 'refusal
-                          always-evt
-                          (lambda (buffer start end _non-blocking? _breakable?)
-                            (write-bytes buffer out start end)
-                            (spend! (bytes-utf-8-length buffer #\? start end))
-                            (stop-when-full)
-                            (- end start))
-                          void))
-      (define ((part-writer write-part) part _port . mode)
-        (apply write-part (copy part) out mode)
-        (stop-when-full))
-      (port-print-handler port (part-writer print))
-      (port-write-handler port (part-writer write))
-      (port-display-handler port (part-writer display))
-      ((custom-write-accessor whole) whole port (if (print-as-expression) 0 #t)))
-    (get-output-string out))
+  (define (copy-hash whole)
+    (define entries
+      (for*/list ([key (in-hash-keys whole missing)]
+                  [value (in-value (hash-ref whole key missing))]
+                  #:unless (eq? value missing)
+                  #:final (zero? left))
+        (list (copy key) dot (copy value))))
+    (define (print-hash port mode)
+      (write-string (hash-tag whole) port)
+      (print-part entries port mode))
+    (cut-hash print-hash (zero? left)))
 
-  (define start (copy v))
-  (if cut? start v))
+  (define (copy-set whole)
+    (define elements (some-elements whole (add1 left)))
+    (match (and elements (format "~a" (set-copy-clear whole)))
+      [(regexp #rx"^#<(.*):>$" (list _ name))
+       (define copied (copy-all elements))
+       (define print-set (make-constructor-style-printer (lambda (_) name) (lambda (_) copied)))
+       (cut-set (lambda (port mode) (print-set whole port mode)) (zero? left))]
+      [_ #f]))
+
+  (define (copy-structure whole)
+    (match-define (cons tag fields) (vector->list (struct->vector whole opaque)))
+    (define copied (map copy fields))
+    (match (prefab-struct-key whole)
+      [#f (apply (look-alike tag (length fields)) copied)]
+      [key (apply make-prefab-struct key copied)]))
+
+  ;; Not cut short: a printer of the caller's can hold a lock.
+  (define (record whole)
+    (define steps '())
+    (define (keep! step)
+      (set! steps (cons step steps)))
+    (define (keep-bytes buffer start end _non-blocking? _breakable?)
+      (define kept (subbytes buffer start (min end (+ start left))))
+      (unless (equal? kept #"")
+        (keep! (lambda (out) (write-bytes kept out))))
+      (when (> (- end start) left)
+        (cut! #f))
+      (spend! (- end start))
+      (- end start))
+    (define ((keep-part write-part) part _port . mode)
+      (cond
+        [(zero? left) (cut! #f)]
+        [else
+         (define copied (copy part))
+         (keep! (lambda (out) (apply write-part copied out mode)))]))
+    (define port (make-output-port 'refusal always-evt keep-bytes void))
+    (port-print-handler port (keep-part print))
+    (port-write-handler port (keep-part write))
+    (port-display-handler port (keep-part display))
+    ((custom-write-accessor whole) whole port (if (print-as-expression) 0 #t))
+    (define (replay out _mode)
+      (for ([step (in-list (reverse steps))])
+        (step out)))
+    (shortened replay (zero? left)))
+
+  (define copied (copy v))
+  (if cut? copied v))
 
 ;; Under any other setting a long value can print short.
 (define (printed-in-full?)
   (and (print-box) (print-hash-table) (print-struct) (not (print-vector-length))))
 
-;; `format`, with a cost for each ~e that does not grow with its value.
 (define (bounded-format message . args)
   (define print-value (error-value->string-handler))
+  ;; A quote mark is one character, of four parts.
   (define (print-excerpt v width)
     (print-value (if (printed-in-full?)
                      (excerpt v (* 4 width))
@@ -149,7 +206,6 @@
   (parameterize ([error-value->string-handler print-excerpt])
     (apply format message args)))
 
-;; What ~s shows of v, cut like ~e.
 (define (written v)
   (parameterize ([print-as-expression #f])
     (bounded-format "~e" v)))
