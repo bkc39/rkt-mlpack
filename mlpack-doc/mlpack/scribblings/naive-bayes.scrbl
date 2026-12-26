@@ -114,6 +114,7 @@ tend to be too close to 0 and 1. They cost what @racket[gaussian-nb-predict] doe
 (gaussian-nb-predict-proba even (list*->host-matrix '((4) (5))))
 ]
 
+The probabilities of a row far from every class are rounded, and may not add up to 1.
 A row so far from every class that none has a probability is refused.}
 
 @(close-eval ev)

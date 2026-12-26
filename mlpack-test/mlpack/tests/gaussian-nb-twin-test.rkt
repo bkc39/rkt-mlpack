@@ -3,13 +3,13 @@
 (require (only-in json json-null)
          mlpack/core
          mlpack/naive-bayes
-         (only-in racket/list range remove-duplicates)
+         (only-in racket/list last range remove-duplicates)
          (only-in racket/match match-define)
          (only-in racket/promise delay force)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
-         (only-in "private/twin.rkt" ask-twin check-defaults check-relative test-twin))
+         (only-in "private/twin.rkt" ask-one ask-twin check-defaults check-relative test-twin))
 
 (define-runtime-path gaussian_nb.py "python/gaussian_nb.py")
 
@@ -79,6 +79,13 @@
                                                                                              queries))
                                               (hash-ref theirs 'probabilities)
                                               1e-9))))
+
+(test-twin "the probabilities of distant rows are scikit-learn's, whatever they add up to"
+  (define rows '((1.0) (1e3) (1e6) (-1e6) (1e9)))
+  (define fitted (gaussian-nb-fit (list*->host-matrix '((0) (2) (0) (2))) '(0 0 1 1)))
+  (define got (host-matrix->list* (gaussian-nb-predict-proba fitted (list*->host-matrix rows))))
+  (check-within got (ask-one gaussian_nb.py (hasheq 'ask "distant" 'rows rows)) 1e-12)
+  (check-equal? (last got) '(1.0 1.0)))
 
 (test-twin "every predicted label is scikit-learn's"
   (check-against-scikit-learn (lambda (fitted queries theirs)

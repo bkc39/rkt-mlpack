@@ -23,9 +23,14 @@ def classify(request):
     }
 
 
+def distant(request):
+    fitted = GaussianNB().fit([[0], [2], [0], [2]], [0, 0, 1, 1])
+    return fitted.predict_proba(request["rows"]).tolist()
+
+
 def params(_request):
     return GaussianNB().get_params()
 
 
 if __name__ == "__main__":
-    answer(rows_and_labels, classify, params)
+    answer(rows_and_labels, classify, distant, params)

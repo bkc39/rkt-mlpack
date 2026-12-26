@@ -142,7 +142,7 @@
       (map (lambda (share) (/ share (apply + shares))) shares)))
   (check-close (probabilities weighed queries) want 1e-9))
 
-(test-case "a row's probabilities add up to 1 and are largest for the predicted class"
+(test-case "probabilities near the fitted rows add up to 1 and are largest for the predicted class"
   (define-values (rows y) (three-classes))
   (define fitted (fit-rows rows y))
   (for ([row (in-list (probabilities fitted queries))]
