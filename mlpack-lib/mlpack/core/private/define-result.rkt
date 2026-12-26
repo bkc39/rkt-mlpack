@@ -126,9 +126,10 @@
                                          (field:id ...+)
                                          (~optional (~seq #:problem problem:expr))
                                          (~var type (exposed #'result #'(field ...))))
+  #:with (value ...) (generate-temporaries #'(field ...))
   (begin
     (struct result (field ...)
-      (~? (~@ #:guard (problem-guard (lambda (field ...) (problem field ...)))))
+      (~? (~@ #:guard (problem-guard (lambda (value ...) (problem value ...)))))
       #:property prop:accessors
       (cons 'result (lambda () (list (cons 'type.name type.name.accessor) ...))))
     (define-syntax type.exported type.value)

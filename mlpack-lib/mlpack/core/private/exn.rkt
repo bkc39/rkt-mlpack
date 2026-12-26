@@ -1,9 +1,10 @@
 #lang racket/base
 
-(require (only-in racket/list drop-right last)
+(require (only-in racket/match match-define)
          (only-in "bounded-format.rkt" bounded-format))
 
-(provide problem-guard
+(provide check-fields
+         problem-guard
          raise-mlpack
          (struct-out exn:fail:mlpack))
 
@@ -14,10 +15,13 @@
           (string-append (symbol->string who) ": " (apply bounded-format message args))
           (current-continuation-marks))))
 
-;; A struct guard from a procedure that returns what is wrong with the fields, or #f.
-(define ((problem-guard problem) . arguments)
-  (define fields (drop-right arguments 1))
+(define (check-fields who problem . fields)
   (define message (apply problem fields))
   (when message
-    (raise-mlpack (last arguments) "~a" message))
+    (raise-mlpack who "~a" message)))
+
+;; A struct guard from a procedure that returns what is wrong with the fields, or #f.
+(define ((problem-guard problem) . arguments)
+  (match-define (list fields ... name) arguments) ;; noqa
+  (apply check-fields name problem fields)
   (apply values fields))
