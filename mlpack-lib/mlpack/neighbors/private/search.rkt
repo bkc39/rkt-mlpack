@@ -2,6 +2,7 @@
 
 (require (only-in ffi/unsafe _fun _int _int64 _pointer _void)
          (only-in mlpack/core/private/array blank-matrix host-matrix-memory host-matrix-rows)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model native-model-pointer)
@@ -84,7 +85,9 @@
   (search-tree metric (read-rows-tree who mlpackrkt-neighbors-free rebuild in)))
 
 (define (fitted-shape-problem tree n-samples-fit n-features-in)
-  (tree-shape-problem (search-tree-tree tree) n-samples-fit n-features-in))
+  (if (search-tree? tree)
+      (tree-shape-problem (search-tree-tree tree) n-samples-fit n-features-in)
+      (bounded-format "tree: expected a search tree, got ~e" tree)))
 
 (define search-tree-codec
   (codec "a search tree" 24 check-search-tree write-search-tree read-search-tree))

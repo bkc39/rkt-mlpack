@@ -26,7 +26,8 @@
                   check-result
                   check-width
                   choice-code
-                  choice-problem)
+                  choice-problem
+                  flonum-problem)
          (only-in racket/match match match-define)
          (only-in "volumes.rkt" log-kernel-integral))
 
@@ -43,9 +44,11 @@
 (define (kernel-density-problem tree n-samples-fit n-features-in bandwidth kernel rtol)
   (cond
     [(tree-shape-problem tree n-samples-fit n-features-in)]
+    [(flonum-problem 'bandwidth bandwidth)]
     [(not (< 0.0 bandwidth +inf.0))
      (bounded-format "bandwidth: expected a finite real of more than 0, got ~e" bandwidth)]
     [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]
+    [(flonum-problem 'rtol rtol)]
     [(not (<= 0.0 rtol 1.0)) (bounded-format "rtol: expected a real from 0 to 1, got ~e" rtol)]
     [else #f]))
 

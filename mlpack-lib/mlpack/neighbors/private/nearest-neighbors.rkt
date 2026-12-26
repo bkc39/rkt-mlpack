@@ -12,7 +12,13 @@
          (only-in mlpack/core/private/exn check-fields)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native define-native)
-         (only-in mlpack/core/private/scalars check-count check-matrix check-nonnegative check-result)
+         (only-in mlpack/core/private/scalars
+                  check-count
+                  check-matrix
+                  check-nonnegative
+                  check-result
+                  count-problem
+                  flonum-problem)
          (only-in "search.rkt"
                   fit-search-tree
                   fitted-shape-problem
@@ -36,7 +42,8 @@
 (define (nearest-neighbors-problem tree n-samples-fit n-features-in n-neighbors radius)
   (cond
     [(fitted-shape-problem tree n-samples-fit n-features-in)]
-    [(zero? n-neighbors) "n-neighbors: expected an exact integer of at least 1, got 0"]
+    [(count-problem 'n-neighbors n-neighbors)]
+    [(flonum-problem 'radius radius)]
     [(not (and (< -inf.0 radius +inf.0) (>= radius 0.0)))
      (bounded-format "radius: expected a finite real of at least 0, got ~e" radius)]
     [else #f]))

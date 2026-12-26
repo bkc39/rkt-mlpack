@@ -299,12 +299,13 @@
             kinds)
            forged-problems)))
 
-(define (by-hand #:n-samples-fit [n-samples-fit 3]
+(define (by-hand #:tree [tree #f]
+                 #:n-samples-fit [n-samples-fit 3]
                  #:n-features-in [n-features-in 1]
                  #:n-neighbors [n-neighbors 1]
                  #:radius [radius 1.0])
-  (match-define (assembled tree _ _ _ _) (nearest-neighbors-fit three-rows))
-  (assembled tree n-samples-fit n-features-in n-neighbors radius))
+  (match-define (assembled fitted _ _ _ _) (nearest-neighbors-fit three-rows))
+  (assembled (or tree fitted) n-samples-fit n-features-in n-neighbors radius))
 
 (test-case "a nearest neighbours result made by hand whose fields are wrong is refused where it is made"
   (check-equal? (nearest-neighbors-result-n-samples-fit (by-hand)) 3)
@@ -318,11 +319,31 @@
    ["nearest-neighbors-result: radius: expected a finite real of at least 0, got -1.0"
     (by-hand #:radius -1.0)]))
 
-(test-case "a huge radius in a nearest neighbours result made by hand is refused with a short message"
+(test-case "a nearest neighbours result made by hand with a field of the wrong type is refused in the field's name"
+  (define (refusal message)
+    (string-append "nearest-neighbors-result: " message))
+  (define count-expected "n-neighbors: expected an exact integer of at least 1, got ")
+  (check-refusals
+   [(refusal "tree: expected a search tree, got 'a") (by-hand #:tree 'a)]
+   [(refusal "n-samples-fit: expected the tree's 3 rows, got 'a") (by-hand #:n-samples-fit 'a)]
+   [(refusal "n-samples-fit: expected the tree's 3 rows, got 3.0") (by-hand #:n-samples-fit 3.0)]
+   [(refusal "n-features-in: expected the tree's 1 columns, got 1.0") (by-hand #:n-features-in 1.0)]
+   [(refusal (string-append count-expected "-1")) (by-hand #:n-neighbors -1)]
+   [(refusal (string-append count-expected "'a")) (by-hand #:n-neighbors 'a)]
+   [(refusal (string-append count-expected "1.0")) (by-hand #:n-neighbors 1.0)]
+   [(refusal (format "~a~a" count-expected (add1 int64-max)))
+    (by-hand #:n-neighbors (add1 int64-max))]
+   [(refusal "radius: expected a flonum, got 'a") (by-hand #:radius 'a)]
+   [(refusal "radius: expected a flonum, got 1") (by-hand #:radius 1)]))
+
+(test-case "a huge number in a nearest neighbours result made by hand is refused with a short message"
   (check-cheap-refusals
-   [(string-append "nearest-neighbors-result: radius: expected a finite real of at least 0, got "
-                   huge-shown)
-    (by-hand #:radius huge)]))
+   [(string-append "nearest-neighbors-result: radius: expected a flonum, got " huge-shown)
+    (by-hand #:radius huge)]
+   [(string-append
+     "nearest-neighbors-result: n-neighbors: expected an exact integer of at least 1, got "
+     huge-shown)
+    (by-hand #:n-neighbors huge)]))
 
 (test-case "a loaded n-neighbors of 2^63 - 1 loads, and a search without k refuses with under 1 MB allocated"
   (define m (bytes->model (sealed (forged 'nearest `((n-neighbors ,int64-max))))))

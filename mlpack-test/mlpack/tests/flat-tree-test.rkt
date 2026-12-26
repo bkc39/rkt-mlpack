@@ -172,3 +172,15 @@
                   (if (eq? name 'feature) bad-offsets "the arrays have different lengths"))
                 (remq 'starts array-names)
                 shortened))
+
+(test-case "a tree made by hand with a field that is no array is refused in the field's name"
+  (define columns (remq 'value array-names))
+  (each-refused (lambda (name) (format "~a: expected a host-vector, got '(0 1)" name))
+                columns
+                (lambda (_) '(0 1)))
+  (each-refused (lambda (name) (format "~a: expected a host-vector, got ~a" name X))
+                columns
+                (lambda (_) X))
+  (each-refused (lambda (_) "value: expected a host-matrix, got #<host-vector float64[1] [1.0]>")
+                '(value)
+                (lambda (_) (floats 1.0))))
