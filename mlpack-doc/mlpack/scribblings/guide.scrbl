@@ -107,29 +107,15 @@ DBSCAN's label for noise is -1:
 (remove-duplicates (host-vector->list (cluster-labels (dbscan-fit X))))
 ]
 
-@racket[let-result] binds accessors without naming the type, so it takes any result that has them.
-Use a pattern where the type is known: a misspelled keyword does not compile, while a name that
-@racket[let-result] cannot find is an error only when the code runs.
-
-@examples[#:eval ev #:label #f
-(define (cluster-count result)
-  (let-result ([(labels) result])
-    (length (remove -1 (remove-duplicates (host-vector->list labels))))))
-(map cluster-count (list fit (mean-shift-fit X) (dbscan-fit X)))
-]
-
-A module that exports a whole result type again under @racket[contract-out] keeps
-the constructor and the pattern by position, and loses the pattern by keyword. A
-keyword there is a pattern for the next field, which no result matches:
+A result type exported again with @racket[contract-out] keeps its pattern by position
+and loses its pattern by keyword:
 
 @examples[#:eval ev #:label #f
 (module contracted racket/base
   (require mlpack racket/contract/base)
   (provide (contract-out
-            (struct kmeans-result ([centroids host-matrix?]
-                                   [labels host-vector?]
-                                   [inertia real?]
-                                   [n-iter exact-positive-integer?])))))
+            (struct kmeans-result ([centroids any/c] [labels any/c]
+                                   [inertia any/c] [n-iter any/c])))))
 (let ()
   (local-require 'contracted)
   (match fit
@@ -139,6 +125,17 @@ keyword there is a pattern for the next field, which no result matches:
    (local-require 'contracted)
    (match fit
      [(kmeans-result #:inertia) inertia])))
+]
+
+@racket[let-result] binds accessors without naming the type, so it takes any result that has them.
+Use a pattern where the type is known: a misspelled keyword does not compile, while a name that
+@racket[let-result] cannot find is an error only when the code runs.
+
+@examples[#:eval ev #:label #f
+(define (cluster-count result)
+  (let-result ([(labels) result])
+    (length (remove -1 (remove-duplicates (host-vector->list labels))))))
+(map cluster-count (list fit (mean-shift-fit X) (dbscan-fit X)))
 ]
 
 @section[#:tag "scaling"]{Scaling features}
