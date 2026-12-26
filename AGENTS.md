@@ -69,7 +69,6 @@ each time Racket starts. To try what a user gets:
 ```bash
 package=mlpack-$(uname -m)-linux                # mlpack-aarch64-macosx on macOS
 scripts/release/build-linux.sh built            # for this architecture; needs Docker; build-macos.sh on macOS
-scripts/release/check-library.sh built
 scripts/release/package.sh "$package" built archives
 scripts/release/install-test.sh "archives/$package.zip"
 scripts/release/server-racket.sh racket.sh      # the build server's Racket
@@ -87,10 +86,6 @@ more than `plans/`, by hand, and for a `v*` tag. Its `pkg-build` job needs the
 build server's catalog and logs, download.racket-lang.org, and Docker's
 `racket/pkg-build:deps-x86_64`, whose contents can change: when one of them is
 down or has changed, a red `pkg-build` is not the change's fault.
-
-Nothing compares results with scikit-learn on aarch64 Linux: `nix flake check`
-runs the twins on x86-64 Linux and arm64 macOS only, and the release workflow
-skips them.
 
 ## Releases
 
@@ -155,6 +150,9 @@ version, and it drafts all three archives.
   `<algorithm>-twin-test.rkt`, whose Python side is `python/<algorithm>.py`.
 - Twins run when `MLPACK_TWIN_PYTHON` names a Python with scikit-learn, as the
   Nix check and shell set it, and are skipped otherwise.
+- Nothing compares results with scikit-learn on aarch64 Linux: `nix flake check`
+  runs the twins on x86-64 Linux and arm64 macOS only, and the release workflow
+  skips them.
 
 ## Rules
 
