@@ -1,6 +1,8 @@
 #lang racket/base
 
 (require mlpack
+         (only-in (submod mlpack/density/private/kernel-density model)
+                  [kernel-density-result assembled])
          (only-in racket/list make-list)
          (only-in racket/match match-define match-lambda)
          rackunit
@@ -123,6 +125,27 @@
                               (cons (invalid "kernel-density-result" message)
                                     (lambda () (bytes->model (sealed (forged overrides)))))])
                            forged-problems)))
+
+(define (by-hand #:n-samples-fit [n-samples-fit 3]
+                 #:n-features-in [n-features-in 1]
+                 #:bandwidth [bandwidth 1.0]
+                 #:kernel [kernel 'gaussian]
+                 #:rtol [rtol 0.0])
+  (match-define (assembled tree _ _ _ _ _) (kernel-density-fit three-rows))
+  (assembled tree n-samples-fit n-features-in bandwidth kernel rtol))
+
+(test-case "a kernel density made by hand whose fields are wrong is refused where it is made"
+  (check-equal? (kernel-density-result-n-samples-fit (by-hand)) 3)
+  (check-refusals ["kernel-density-result: n-samples-fit: expected the tree's 3 rows, got 4"
+                   (by-hand #:n-samples-fit 4)]
+                  ["kernel-density-result: n-features-in: expected the tree's 1 columns, got 2"
+                   (by-hand #:n-features-in 2)]
+                  ["kernel-density-result: bandwidth: expected a finite real of more than 0, got 0.0"
+                   (by-hand #:bandwidth 0.0)]
+                  [(string-append "kernel-density-result: " kernel-message ", got 'cosine")
+                   (by-hand #:kernel 'cosine)]
+                  ["kernel-density-result: rtol: expected a real from 0 to 1, got 1.5"
+                   (by-hand #:rtol 1.5)]))
 
 (test-case "an rtol of 1 or -0.0 and a subnormal bandwidth, which a fit keeps, load and save back"
   (for ([overrides (in-list '(((rtol 1.0)) ((rtol -0.0)) ((bandwidth 5e-324))))])

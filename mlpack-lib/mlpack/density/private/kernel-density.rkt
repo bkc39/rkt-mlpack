@@ -10,17 +10,22 @@
                   host-vector-memory)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
-         (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/exn check-fields raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model native-model-pointer)
-         (only-in mlpack/core/private/rows-tree fit-rows-tree rows-tree-codec rows-tree-model)
+         (only-in mlpack/core/private/rows-tree
+                  fit-rows-tree
+                  rows-tree-codec
+                  rows-tree-model
+                  tree-shape-problem)
          (only-in mlpack/core/private/scalars
                   check-fraction
                   check-matrix
                   check-result
                   check-width
-                  choice-code)
+                  choice-code
+                  choice-problem)
          (only-in racket/match match match-define)
          (only-in "volumes.rkt" log-kernel-integral))
 
@@ -31,7 +36,17 @@
 
 (define-result kernel-density-result
                (tree n-samples-fit n-features-in bandwidth kernel rtol)
+               #:problem kernel-density-problem
                #:public (n-samples-fit n-features-in bandwidth))
+
+(define (kernel-density-problem tree n-samples-fit n-features-in bandwidth kernel rtol)
+  (cond
+    [(tree-shape-problem tree n-samples-fit n-features-in)]
+    [(not (< 0.0 bandwidth +inf.0))
+     (format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)]
+    [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]
+    [(not (<= 0.0 rtol 1.0)) (format "rtol: expected a real from 0 to 1, got ~a" rtol)]
+    [else #f]))
 
 (define-hyperparameters kernel-density-params
   [bandwidth 1.0]
@@ -83,12 +98,10 @@
   (define resolved (bandwidth-for who bandwidth rows cols))
   (choice-code who 'kernel kernel-codes kernel)
   (check-fraction who 'rtol rtol)
-  (kernel-density-result (fit-rows-tree who mlpackrkt-density-free mlpackrkt-density-fit X)
-                         rows
-                         cols
-                         resolved
-                         kernel
-                         (real->double-flonum rtol)))
+  (define tree (fit-rows-tree who mlpackrkt-density-free mlpackrkt-density-fit X))
+  (define tolerance (real->double-flonum rtol))
+  (check-fields who kernel-density-problem tree rows cols resolved kernel tolerance)
+  (kernel-density-result tree rows cols resolved kernel tolerance))
 
 (define (log-densities who result X)
   (check-result who 'kernel-density-result kernel-density-result? result)
@@ -116,17 +129,8 @@
   (apply + (host-vector->list (log-densities who result X))))
 
 (module+ model
-  (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in mlpack/core/private/rows-tree tree-shape-problem)
-           (only-in mlpack/core/private/scalars choice-problem))
-  (define (kernel-density-problem tree n-samples-fit n-features-in bandwidth kernel rtol)
-    (cond
-      [(tree-shape-problem tree n-samples-fit n-features-in)]
-      [(not (< 0.0 bandwidth +inf.0))
-       (format "bandwidth: expected a finite real of more than 0, got ~a" bandwidth)]
-      [(not (hash-has-key? kernel-codes kernel)) (choice-problem 'kernel kernel-codes kernel)]
-      [(not (<= 0.0 rtol 1.0)) (format "rtol: expected a real from 0 to 1, got ~a" rtol)]
-      [else #f]))
+  (require (only-in mlpack/core/private/define-saved define-model-kind))
+  (provide kernel-density-result)
   (define-model-kind kernel-density-kind
                      kernel-density-result
                      #:problem kernel-density-problem

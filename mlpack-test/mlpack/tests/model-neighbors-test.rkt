@@ -1,6 +1,8 @@
 #lang racket/base
 
 (require mlpack
+         (only-in (submod mlpack/neighbors/private/nearest-neighbors model)
+                  [nearest-neighbors-result assembled])
          (only-in racket/flonum for/flvector)
          (only-in racket/list append* append-map make-list range take)
          (only-in racket/match match match-define match-lambda)
@@ -294,6 +296,25 @@
                     tree-problems)])
             kinds)
            forged-problems)))
+
+(define (by-hand #:n-samples-fit [n-samples-fit 3]
+                 #:n-features-in [n-features-in 1]
+                 #:n-neighbors [n-neighbors 1]
+                 #:radius [radius 1.0])
+  (match-define (assembled tree _ _ _ _) (nearest-neighbors-fit three-rows))
+  (assembled tree n-samples-fit n-features-in n-neighbors radius))
+
+(test-case "a nearest neighbours result made by hand whose fields are wrong is refused where it is made"
+  (check-equal? (nearest-neighbors-result-n-samples-fit (by-hand)) 3)
+  (check-refusals
+   ["nearest-neighbors-result: n-samples-fit: expected the tree's 3 rows, got 4"
+    (by-hand #:n-samples-fit 4)]
+   ["nearest-neighbors-result: n-features-in: expected the tree's 1 columns, got 2"
+    (by-hand #:n-features-in 2)]
+   ["nearest-neighbors-result: n-neighbors: expected an exact integer of at least 1, got 0"
+    (by-hand #:n-neighbors 0)]
+   ["nearest-neighbors-result: radius: expected a finite real of at least 0, got -1.0"
+    (by-hand #:radius -1.0)]))
 
 (test-case "a loaded n-neighbors of 2^63 - 1 loads, and a search without k refuses with under 1 MB allocated"
   (define m (bytes->model (sealed (forged 'nearest `((n-neighbors ,int64-max))))))
