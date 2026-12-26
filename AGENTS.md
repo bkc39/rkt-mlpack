@@ -91,22 +91,23 @@ down or has changed, a red `pkg-build` is not the change's fault.
 
 A release needs the owner's word. It is one of two kinds:
 
-- Everything: a change to what the native packages are made from (the shim, the
-  pinned dependencies, the build scripts and the packages' own files, listed as
-  `native_sources` in `check-tag.sh`) raises `native-version` and the `version`
-  of all seven packages.
-- The Racket packages: any other change raises those four, and the native ones
-  stay at the release that built them.
+- Everything: a change to what the native packages are made from
+  (`native_sources` in `scripts/release/native-sources.sh`) raises
+  `native-version` and the `version` of all seven packages. The list errs on the
+  safe side: `flake.nix`, all of `nix/`, the lock file, even for a formatter
+  alone, and `shim/tests/` are in it.
+- The Racket packages: any other change raises the `version` of `mlpack`,
+  `mlpack-lib`, `mlpack-doc` and `mlpack-test`, and the native ones stay at the
+  release that built them.
 
 In order:
 
 1. Set those versions, and the ones in `mlpack/info.rkt`'s `deps`, to the
    release's. `native-version` is in `mlpack-lib/info.rkt`. `check-tag.sh` fails
-   the tag's run for any other mix, and for a change to those sources since the
-   release that `native-version` names.
+   the tag's run for anything else.
 2. Run the workflow by hand on `master`. When it is green, tag the commit `vX`
    and push the tag: it runs again and drafts a GitHub release with all three
-   archives, or with a link to the release that has them.
+   archives, or with a link to the published release that has them.
 3. Write its notes and publish it. The catalog cannot read a draft's archives.
 4. Give https://pkgs.racket-lang.org the packages' sources, dependencies first.
    The three native entries move only in a release of everything:
