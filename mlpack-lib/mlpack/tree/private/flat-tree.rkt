@@ -17,13 +17,12 @@
                   host-vector-length
                   host-vector-memory
                   host-vector-ref
-                  list->host-vector
                   vector->column)
          (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-saved define-model-record)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn problem-guard raise-mlpack)
-         (only-in mlpack/core/private/labels labels-classes labels-codes labels-problem)
+         (only-in mlpack/core/private/labels labels-classes labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model call-with-native-model)
          (only-in mlpack/core/private/saved unbacked-count-max)
@@ -64,7 +63,6 @@
          flat-tree?
          grow-tree
          labelled-tree-problem
-         labels->codes
          mlpackrkt-tree-classifier-fit
          mlpackrkt-tree-regressor-fit
          mlpackrkt-trees-free
@@ -193,9 +191,6 @@
   (unless (< 0.0 total +inf.0)
     (raise-mlpack who "sample-weight: expected a finite sum of more than 0"))
   weight)
-
-(define (labels->codes labels)
-  (list->host-vector (vector->list (labels-codes labels)) #:dtype 'int64))
 
 (define splitter-codes (hasheq 'best 0 'random 1))
 

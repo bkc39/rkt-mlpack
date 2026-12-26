@@ -43,17 +43,15 @@
 
 (struct answered (request fitted queries theirs))
 
-;; Asked once, on demand, for all the tests.
 (define answers
   (delay
     (define all-data (load-data))
     (define asked (requests all-data))
     (for/list ([request (in-list asked)]
                [theirs (in-list (ask-twin gaussian_nb.py asked))])
-      (answered request
-                (fit-ours all-data request)
-                (list*->host-matrix (hash-ref (hash-ref all-data (hash-ref request 'data)) 'queries))
-                theirs))))
+      (match-define (hash* ['data data]) request)
+      (match-define (hash* ['queries queries]) (hash-ref all-data data))
+      (answered request (fit-ours all-data request) (list*->host-matrix queries) theirs))))
 
 (define (check-against-scikit-learn check)
   (for ([answer (in-list (force answers))])

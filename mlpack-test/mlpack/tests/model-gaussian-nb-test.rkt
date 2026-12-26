@@ -10,7 +10,12 @@
                   [gaussian-nb-result assembled])
          (only-in racket/match match-define)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals check-cheap-refusals check-refusals noise)
+         (only-in "private/laws.rkt"
+                  check-all-refusals
+                  check-cheap-refusals
+                  check-refusals
+                  cycle
+                  noise)
          (only-in "private/model-bytes.rkt" invalid mlpack-u16s sealed setting two-classes)
          (only-in "private/model-laws.rkt" check-reloaded reloaded)
          (only-in "private/model-probes.rkt" ->data))
@@ -32,16 +37,11 @@
           (map (lambda (predict) (->data (predict m queries)))
                (list gaussian-nb-predict gaussian-nb-predict-proba))))
 
-(define (labels-of . classes)
-  (for/list ([_ (in-range 60)]
-             [class (in-cycle classes)])
-    class))
-
 (test-case "a saved and loaded fit is the fitted one to the bit, and saves to the same bytes"
-  (for* ([y (in-list (list (labels-of 'a 'b 'c)
-                           (labels-of "a" "b" "c")
-                           (labels-of 0 1 2)
-                           (list->host-vector (labels-of 0 1 2))))]
+  (for* ([y (in-list (list (cycle 60 'a 'b 'c)
+                           (cycle 60 "a" "b" "c")
+                           (cycle 60 0 1 2)
+                           (list->host-vector (cycle 60 0 1 2))))]
          [priors (in-list (list #f (list->host-vector '(0.2 0.7 0.1))))])
     (define fitted (gaussian-nb-fit (noise 60 3 #:seed 4) y #:priors priors #:var-smoothing 1e-3))
     (check-reloaded observed fitted)

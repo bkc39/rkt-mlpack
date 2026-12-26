@@ -20,7 +20,7 @@
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes labels-codes)
+         (only-in mlpack/core/private/labels decode-labels encode-labels labels->codes labels-classes)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars
                   check-length
@@ -30,7 +30,6 @@
                   check-width
                   shown)
          (only-in racket/flonum fl+ fl< flvector-length for/flvector in-flvector)
-         (only-in racket/list index-where)
          (only-in racket/match match-define))
 
 (provide gaussian-nb-fit
@@ -89,12 +88,15 @@
   (list->host-vector (for/list ([n (in-list counts)])
                        (/ n total))))
 
+(define priors-sum-tolerance (+ 1e-5 1e-8))
+
 (define (priors-problem priors classes)
   (define each (host-vector->list priors))
   (define (problem-where wrong? expected)
-    (define place (index-where each wrong?))
-    (and place
-         (format "priors: expected ~a, got ~a at element ~a" expected (list-ref each place) place)))
+    (for/first ([p (in-list each)]
+                [place (in-naturals)]
+                #:when (wrong? p))
+      (format "priors: expected ~a, got ~a at element ~a" expected p place)))
   (cond
     [(not (= (length each) classes))
      (format "priors: expected ~a elements, got ~a" classes (length each))]
@@ -102,7 +104,8 @@
     [(problem-where negative? "values of at least 0")]
     [else
      (define sum (apply + each))
-     (and (> (abs (- sum 1.0)) (+ 1e-5 1e-8)) (format "priors: expected a sum of 1, got ~a" sum))]))
+     (and (> (abs (- sum 1.0)) priors-sum-tolerance)
+          (format "priors: expected a sum of 1, got ~a" sum))]))
 
 (define (check-priors who priors classes)
   (check-length who 'priors priors classes)
@@ -113,13 +116,14 @@
   converted)
 
 (define (check-varied who classes raw-var epsilon)
-  (for* ([(class row) (in-parallel (in-list classes) (in-naturals))]
-         [column (in-range (host-matrix-cols raw-var))])
-    (when (fl< (fl+ (host-matrix-ref raw-var row column) epsilon) least-variance)
-      (raise-mlpack who
-                    "X: column ~a has no variance in class ~a, and var-smoothing adds none"
-                    column
-                    (shown class)))))
+  (for ([class (in-list classes)]
+        [code (in-naturals)])
+    (for ([column (in-range (host-matrix-cols raw-var))])
+      (when (fl< (fl+ (host-matrix-ref raw-var code column) epsilon) least-variance)
+        (raise-mlpack who
+                      "X: column ~a has no variance in class ~a, and var-smoothing adds none"
+                      column
+                      (shown class))))))
 
 (define/who (gaussian-nb-fit who X y #:hyperparameters gaussian-nb-params)
   (check-matrix who 'X X)
@@ -132,7 +136,7 @@
   (define smoothing (real->double-flonum var-smoothing))
   (define given (and priors (check-priors who priors n-classes)))
   (define options (make-options rows cols n-classes smoothing))
-  (define codes (list->host-vector (vector->list (labels-codes labels)) #:dtype 'int64))
+  (define codes (labels->codes labels))
   (define class-count (blank-vector n-classes 'float64))
   (define theta (blank-matrix n-classes cols))
   (define raw-var (blank-matrix n-classes cols))
@@ -220,7 +224,8 @@
     (in-flvector (host-matrix->flvector m)))
   (define (gaussian-nb-problem labels class-count theta raw-var epsilon var-smoothing priors)
     (define classes (length (labels-classes labels)))
-    (define counted (host-vector-length class-count))
+    (define counts (host-vector->list class-count))
+    (define counted (length counts))
     (define rows (host-matrix-rows theta))
     (define cols (host-matrix-cols theta))
     (define var-rows (host-matrix-rows raw-var))
@@ -228,9 +233,9 @@
     (cond
       [(not (= counted classes))
        (format "class-count: expected ~a elements, one for each class, got ~a" classes counted)]
-      [(not (and (for/and ([n (in-list (host-vector->list class-count))])
+      [(not (and (for/and ([n (in-list counts)])
                    (fl< 0.0 n +inf.0))
-                 (finite? (apply + (host-vector->list class-count)))))
+                 (finite? (apply + counts))))
        "class-count: expected finite counts of more than 0"]
       [(not (= rows classes))
        (format "theta: expected ~a rows, one for each class, got ~a" classes rows)]
@@ -250,7 +255,8 @@
       [(not (finite-from-0? epsilon)) "epsilon: expected a finite real of at least 0"]
       [(not (finite-from-0? var-smoothing)) "var-smoothing: expected a finite real of at least 0"]
       [(not (for/and ([v (elements raw-var)])
-              (fl<= least-variance (fl+ v epsilon) 1.7976931348623157e308)))
+              (define sum (fl+ v epsilon))
+              (and (fl<= least-variance sum) (fl< sum +inf.0))))
        "raw-var: a variance with epsilon is 0 or not finite"]
       [priors (priors-problem priors classes)]
       [else #f]))

@@ -20,6 +20,7 @@
          check-refusals
          check-resident-growth
          check-threads-agree
+         cycle
          floats
          huge
          huge-shown
@@ -42,6 +43,11 @@
 ;; Printed whole, this would take 60,000 digits.
 (define huge (- (expt 2 200000)))
 (define huge-shown "#<exact number of more than 1024 bits>")
+
+(define (cycle rows . classes)
+  (for/list ([_ (in-range rows)]
+             [class (in-cycle classes)])
+    class))
 
 (define (allocated thunk)
   (define before (current-memory-use 'cumulative))
@@ -94,16 +100,16 @@
     (settled-memory-use)
     (check < (- (resident-memory) base) bound)))
 
-(define (check-threads-agree fit)
+(define (check-threads-agree fit #:check [check check-close] #:threads [counts '(1 2 3 4)])
   (define (fit-on threads)
     (parameterize ([current-thread-count threads])
       (fit)))
   (define side-by-side
-    (for/list ([threads (in-list '(1 2 3 4))])
+    (for/list ([threads (in-list counts)])
       (thread #:keep 'results (lambda () (fit-on threads)))))
   (define alone (fit-on 1))
   (for ([result (in-list (map thread-wait side-by-side))])
-    (check-close result alone)))
+    (check result alone)))
 
 (define (refused message thunk)
   (check-exn (lambda (e) (and (exn:fail:mlpack? e) (equal? (exn-message e) message))) thunk message))

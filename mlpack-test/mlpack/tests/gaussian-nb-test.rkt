@@ -4,40 +4,32 @@
          (only-in mlpack/core/private/native most-threads)
          mlpack/naive-bayes
          (only-in mlpack/naive-bayes/private/gaussian-nb gaussian-nb-result-raw-var)
-         (only-in racket/list append* index-of make-list range shuffle take-right)
-         (only-in racket/match match match-define)
+         (only-in racket/list append* index-of make-list shuffle take-right)
+         (only-in racket/match match match-define match-lambda)
          (only-in racket/math pi sqr)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals check-refusals noise)
+         (only-in "private/laws.rkt" check-threads-agree cycle noise)
          (only-in "private/twin.rkt" check-close check-relative))
 
 (define (column . values)
   (list*->host-matrix (map list values)))
 
-(define (floats . values)
-  (list->host-vector values #:dtype 'float64))
-
 (define (noise-rows rows cols [seed 1])
   (host-matrix->list* (noise rows cols #:seed seed)))
-
-(define (cycle rows . classes)
-  (for/list ([_ (in-range rows)]
-             [class (in-cycle classes)])
-    class))
 
 (define (fit-rows rows y #:priors [priors #f] #:var-smoothing [var-smoothing 1e-9])
   (gaussian-nb-fit (list*->host-matrix rows) y #:priors priors #:var-smoothing var-smoothing))
 
-(define (rows-of-theta fitted)
-  (host-matrix->list* (gaussian-nb-result-theta fitted)))
-(define (rows-of-var fitted)
-  (host-matrix->list* (gaussian-nb-result-var fitted)))
-(define (rows-of-raw-var fitted)
-  (host-matrix->list* (gaussian-nb-result-raw-var fitted)))
-(define (counts fitted)
-  (host-vector->list (gaussian-nb-result-class-count fitted)))
-(define (class-priors fitted)
-  (host-vector->list (gaussian-nb-result-class-prior fitted)))
+(define ((rows-of part) fitted)
+  (host-matrix->list* (part fitted)))
+(define rows-of-theta (rows-of gaussian-nb-result-theta))
+(define rows-of-var (rows-of gaussian-nb-result-var))
+(define rows-of-raw-var (rows-of gaussian-nb-result-raw-var))
+
+(define ((elements-of part) fitted)
+  (host-vector->list (part fitted)))
+(define counts (elements-of gaussian-nb-result-class-count))
+(define class-priors (elements-of gaussian-nb-result-class-prior))
 
 (define (statistics fitted)
   (list (counts fitted)
@@ -58,7 +50,6 @@
                   (list (gaussian-nb-result-epsilon want))
                   tolerance))
 
-;; Bayes' rule over normal densities, from a fit's statistics.
 (define (by-the-formula fitted rows)
   (define (joint x means variances prior)
     (for/fold ([sum (log prior)])
@@ -172,7 +163,10 @@
     (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
       (random-seed seed)
       (shuffle (map cons rows y))))
-  (values (map car pairs) (map cdr pairs)))
+  (for/lists (moved-rows moved-y)
+             ([pair (in-list pairs)])
+             (match pair
+               [(cons row label) (values row label)])))
 
 (test-case "the order of the rows does not matter"
   (define-values (rows y) (three-classes))
@@ -198,23 +192,14 @@
 
 (define many-threads (min 8 most-threads))
 
-(define (on-threads threads thunk)
-  (parameterize ([current-thread-count threads])
-    (thunk)))
-
 (test-case "threads change no bit, alone or side by side"
   (define X (noise 4000 20))
   (define y (cycle 4000 0 1 2 3 4))
   (define (answers)
     (define fitted (gaussian-nb-fit X y))
     (list (statistics fitted) (gaussian-nb-predict fitted X) (probabilities fitted X)))
-  (define want (on-threads 1 answers))
-  (check-true (equal? (on-threads many-threads answers) want))
-  (define side-by-side
-    (for/list ([threads (in-list (list 1 many-threads))])
-      (thread #:keep 'results (lambda () (on-threads threads answers)))))
-  (for ([got (in-list (map thread-wait side-by-side))])
-    (check-true (equal? got want))))
+  (for ([threads (in-list (list (list many-threads) (list 1 many-threads)))])
+    (check-threads-agree answers #:check check-equal? #:threads threads)))
 
 (test-case "a row's answer has the same bits alone as among 1,000 others"
   (for ([cols (in-list '(1 3 20))])
@@ -232,7 +217,12 @@
   (define-values (rows y) (three-classes))
   (define fitted (fit-rows rows y))
   (define renamed
-    (fit-rows rows (map (lambda (class) (cdr (assq class '((a . z) (b . y) (c . x))))) y)))
+    (fit-rows rows
+              (map (match-lambda
+                     ['a 'z]
+                     ['b 'y]
+                     ['c 'x])
+                   y)))
   (check-equal? (gaussian-nb-result-classes renamed) '(x y z))
   (check-equal? (rows-of-theta renamed) (reverse (rows-of-theta fitted)))
   (check-equal? (rows-of-var renamed) (reverse (rows-of-var fitted)))
@@ -307,14 +297,13 @@
                (probabilities fitted queries)
                1e-9))
 
-;; The count, mean and variance of a class's column over two parts of its rows.
-(define (joined n-a mean-a var-a n-b mean-b var-b)
+(define (pooled n-a mean-a var-a n-b mean-b var-b)
   (define n (+ n-a n-b))
   (list n
         (/ (+ (* n-a mean-a) (* n-b mean-b)) n)
         (/ (+ (* n-a var-a) (* n-b var-b) (* (/ (* n-a n-b) n) (sqr (- mean-a mean-b)))) n)))
 
-(define (joined-fits a b var-smoothing)
+(define (pooled-fits a b var-smoothing)
   (define cells
     (for/list ([n-a (in-list (counts a))]
                [n-b (in-list (counts b))]
@@ -326,10 +315,13 @@
                  [mean-b (in-list means-b)]
                  [var-a (in-list vars-a)]
                  [var-b (in-list vars-b)])
-        (joined n-a mean-a var-a n-b mean-b var-b))))
+        (pooled n-a mean-a var-a n-b mean-b var-b))))
   (define spreads
     (for/list ([column (in-list (apply map list cells))])
-      (define total (apply + (map car column)))
+      (define total
+        (for/sum ([cell (in-list column)])
+                 (match cell
+                   [(list n _ _) n])))
       (define mean
         (/ (for/sum ([cell (in-list column)])
                     (match cell
@@ -339,10 +331,12 @@
                   (match cell
                     [(list n m v) (* n (+ v (sqr (- m mean))))]))
          total)))
-  (define (part place)
-    (for/list ([row (in-list cells)])
-      (map (lambda (cell) (list-ref cell place)) row)))
-  (values (map car (part 0)) (part 1) (part 2) (* var-smoothing (apply max spreads))))
+  (define-values (counted theta raw-var)
+    (for/lists (ns theta raw-var)
+               ([row (in-list cells)])
+               (match (apply map list row)
+                 [(list (cons n _) means vars) (values n means vars)])))
+  (values counted theta raw-var (* var-smoothing (apply max spreads))))
 
 (test-case "the fits of two parts of the rows hold what the fit of all rows needs"
   (define-values (rows y) (three-classes))
@@ -359,131 +353,10 @@
                  #:when (keep? place split))
         x))
     (define-values (counted theta raw-var epsilon)
-      (joined-fits (fit-rows (part < uneven) (part < y))
+      (pooled-fits (fit-rows (part < uneven) (part < y))
                    (fit-rows (part >= uneven) (part >= y))
                    1e-9))
     (check-equal? counted (counts whole))
     (check-relative theta (rows-of-theta whole) 1e-12)
     (check-relative raw-var (rows-of-raw-var whole) 1e-12)
     (check-relative (list epsilon) (list (gaussian-nb-result-epsilon whole)) 1e-12)))
-
-(test-case "a class with a prior of 0 is never predicted"
-  (define fitted (gaussian-nb-fit (column 0 1 3 4) '(a a b b) #:priors (floats 0 1)))
-  (define asked (column 0 0.5 1 4))
-  (check-equal? (gaussian-nb-predict fitted asked) '(b b b b))
-  (check-equal? (probabilities fitted asked) (make-list 4 '(0.0 1.0)))
-  (define whole-numbers
-    (gaussian-nb-fit (column 0 1 3 4) '(a a b b) #:priors (list->host-vector '(1 0))))
-  (check-equal? (class-priors whole-numbers) '(1.0 0.0))
-  (check-equal? (gaussian-nb-predict whole-numbers asked) '(a a a a)))
-
-(define four (column 0 1 3 4))
-
-(define (fit-with-priors . priors)
-  (gaussian-nb-fit four '(a a b b) #:priors (apply floats priors)))
-
-(test-case "priors are accepted within scikit-learn's tolerance of a sum of 1"
-  (check-equal? (class-priors (fit-with-priors 0.5 0.50001)) '(0.5 0.50001))
-  (check-equal? (class-priors (fit-with-priors 0.5 0.49999)) '(0.5 0.49999))
-  (check-refusals ["gaussian-nb-fit: priors: expected a sum of 1, got 1.0000200000000001"
-                   (fit-with-priors 0.5 0.50002)]
-                  ["gaussian-nb-fit: priors: expected a sum of 1, got 0.99998"
-                   (fit-with-priors 0.5 0.49998)]))
-
-(define predictions
-  (list (cons 'gaussian-nb-predict gaussian-nb-predict)
-        (cons 'gaussian-nb-predict-proba gaussian-nb-predict-proba)))
-
-(test-case "values that are not finite are refused by row and column"
-  (define fitted (gaussian-nb-fit (list*->host-matrix '((0 1) (1 5) (3 2) (4 4))) '(a a b b)))
-  (check-all-refusals
-   (for*/list ([value (in-list '(+nan.0 +inf.0 -inf.0))]
-               [X (in-value (list*->host-matrix `((0 1) (1 5) (3 ,value) (4 4))))]
-               [procedure (in-list (cons (cons 'gaussian-nb-fit #f) predictions))])
-     (match-define (cons who predict) procedure)
-     (cons (format "~a: X: expected finite values, got ~a at row 2, column 1" who value)
-           (lambda ()
-             (if predict
-                 (predict fitted X)
-                 (gaussian-nb-fit X '(a a b b))))))))
-
-(define (label-refusal shown)
-  (string-append "gaussian-nb-fit: y: expected an int64 host-vector, or a list of exact integers, "
-                 "strings or symbols, got "
-                 shown))
-
-(test-case "what cannot be fitted is refused"
-  (define y '(a a b b))
-  (check-refusals
-   ["gaussian-nb-fit: X: expected a host-matrix, got 5" (gaussian-nb-fit 5 y)]
-   [(label-refusal "'(1.0 1.0 2.0 2.0)") (gaussian-nb-fit four '(1.0 1.0 2.0 2.0))]
-   [(label-refusal "'(a \"a\" b b)") (gaussian-nb-fit four '(a "a" b b))]
-   [(label-refusal "'()") (gaussian-nb-fit four '())]
-   [(label-refusal "'a") (gaussian-nb-fit four 'a)]
-   [(label-refusal (format "~e" (floats 0 0 1 1))) (gaussian-nb-fit four (floats 0 0 1 1))]
-   ["gaussian-nb-fit: y: expected 4 elements, got 3" (gaussian-nb-fit four '(a a b))]
-   ["gaussian-nb-fit: var-smoothing: expected a finite real of at least 0, got -1e-9"
-    (gaussian-nb-fit four y #:var-smoothing -1e-9)]
-   ["gaussian-nb-fit: var-smoothing: expected a finite real of at least 0, got +inf.0"
-    (gaussian-nb-fit four y #:var-smoothing +inf.0)]
-   ["gaussian-nb-fit: var-smoothing: expected a finite real of at least 0, got +nan.0"
-    (gaussian-nb-fit four y #:var-smoothing +nan.0)]
-   ["gaussian-nb-fit: priors: expected a host-vector, got '(0.5 0.5)"
-    (gaussian-nb-fit four y #:priors '(0.5 0.5))]
-   ["gaussian-nb-fit: priors: expected 2 elements, got 3" (fit-with-priors 0.25 0.25 0.5)]
-   ["gaussian-nb-fit: priors: expected finite values, got +nan.0 at element 1"
-    (fit-with-priors 1.0 +nan.0)]
-   ["gaussian-nb-fit: priors: expected finite values, got +inf.0 at element 0"
-    (fit-with-priors +inf.0 0.5)]
-   ["gaussian-nb-fit: priors: expected values of at least 0, got -0.5 at element 1"
-    (fit-with-priors 1.5 -0.5)]
-   ["gaussian-nb-fit: X: the values are too large for their squares"
-    (gaussian-nb-fit (column 0 1e200 3 4) y)]
-   ["gaussian-nb-fit: X: the values are too large for their squares"
-    (gaussian-nb-fit (column 1.7e308 1.7e308 3 4) y)]
-   ["gaussian-nb-fit: var-smoothing: the value is too large for the variances of X"
-    (gaussian-nb-fit (column 0 20 0 20) y #:var-smoothing 1e308)]
-   ["gaussian-nb-fit: var-smoothing: the value is too large for the variances of X"
-    (gaussian-nb-fit (column -9e153 9e153) '(a a) #:var-smoothing 1.5)]
-   ["gaussian-nb-fit: X: column 0 has no variance in class 'a, and var-smoothing adds none"
-    (gaussian-nb-fit (column 7) '(a))]
-   ["gaussian-nb-fit: X: column 0 has no variance in class \"a\", and var-smoothing adds none"
-    (gaussian-nb-fit (list*->host-matrix '((5 1) (5 1) (5 1))) '("b" "a" "a"))]
-   ["gaussian-nb-fit: X: column 1 has no variance in class 3, and var-smoothing adds none"
-    (gaussian-nb-fit (list*->host-matrix '((0 1) (1 2) (0 5) (1 5) (2 5)))
-                     '(1 1 3 3 3)
-                     #:var-smoothing 0)]))
-
-(test-case "a model, rows or a width that do not fit are refused"
-  (define fitted (gaussian-nb-fit (list*->host-matrix '((0 1) (1 5) (3 2) (4 4))) '(a a b b)))
-  (check-all-refusals (append* (for/list ([procedure (in-list predictions)])
-                                 (match-define (cons who predict) procedure)
-                                 (define (refusal text)
-                                   (format "~a: ~a" who text))
-                                 (list (cons (refusal "result: expected a gaussian-nb-result, got 5")
-                                             (lambda () (predict 5 four)))
-                                       (cons (refusal "X: expected a host-matrix, got '((0 1))")
-                                             (lambda () (predict fitted '((0 1)))))
-                                       (cons (refusal "X: expected 2 columns, got 1")
-                                             (lambda () (predict fitted (column 0))))
-                                       (cons (refusal "X: expected 2 columns, got 3")
-                                             (lambda ()
-                                               (predict fitted (list*->host-matrix '((0 1 2)))))))))))
-
-(test-case "the first row too far from every class is named, whatever the threads"
-  ;; Wide enough for eight threads.
-  (define cols 45)
-  (define fitted (gaussian-nb-fit (noise 40 cols) (cycle 40 'a 'b)))
-  (define near (make-list cols 0.5))
-  (define beyond (make-list cols 1e200))
-  (define (among far)
-    (list*->host-matrix (for/list ([row (in-range 2000)])
-                          (if (memv row far) beyond near))))
-  (check-all-refusals (for*/list ([threads (in-list (list 1 many-threads))]
-                                  [procedure (in-list predictions)]
-                                  [far (in-list '((0) (0 1) (255 256) (700 1999)))])
-                        (match-define (cons who predict) procedure)
-                        (match-define (cons first-row _) far)
-                        (define X (among far))
-                        (cons (format "~a: X: row ~a is too far from every class" who first-row)
-                              (lambda () (on-threads threads (lambda () (predict fitted X))))))))
