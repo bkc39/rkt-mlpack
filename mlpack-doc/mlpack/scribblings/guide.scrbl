@@ -5,6 +5,7 @@
                      mlpack
                      plot
                      racket/base
+                     racket/contract/base
                      racket/list
                      racket/match
                      racket/math))
@@ -104,6 +105,37 @@ DBSCAN's label for noise is -1:
     [(or (kmeans-result #:labels) (dbscan-result #:labels)) labels]))
 (remove-duplicates (host-vector->list (cluster-labels fit)))
 (remove-duplicates (host-vector->list (cluster-labels (dbscan-fit X))))
+]
+
+A result type with a constructor can be exported again with @racket[contract-out]. It keeps
+its pattern by position and loses its pattern by keyword:
+
+@examples[#:eval ev #:label #f
+(module contracted racket/base
+  (require mlpack racket/contract/base)
+  (provide (contract-out
+            (struct kmeans-result ([centroids any/c] [labels any/c]
+                                   [inertia any/c] [n-iter any/c])))))
+(let ()
+  (local-require 'contracted)
+  (match fit
+    [(kmeans-result _ _ inertia _) inertia]))
+(eval:error
+ (let ()
+   (local-require 'contracted)
+   (match fit
+     [(kmeans-result #:inertia) inertia])))
+]
+
+A pattern by keyword with as many items as the type has fields is taken as one by position:
+it compiles, and matches no result.
+
+@examples[#:eval ev #:label #f
+(let ()
+  (local-require 'contracted)
+  (match fit
+    [(kmeans-result #:inertia i #:labels l) i]
+    [_ 'no-match]))
 ]
 
 @racket[let-result] binds accessors without naming the type, so it takes any result that has them.

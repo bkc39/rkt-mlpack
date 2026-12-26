@@ -210,16 +210,49 @@
     (check-equal? (object-name (evaluate name)) name)
     (check-regexp-match (format "^~a: arity mismatch" name) (message-of (list name)))))
 
-(define (message-under-contract name fields)
-  (define contracted (string->symbol (format "contracted-~a" name)))
-  (evaluate `(module ,contracted racket/base
+(define (with-contracted name fields contract)
+  (define module-name (string->symbol (symbol->string (gensym name))))
+  (evaluate `(module ,module-name racket/base
                (require mlpack
                         racket/contract/base)
                (provide (contract-out
-                         (struct ,name ,(map (lambda (field) (list field 'number?)) fields))))))
-  (message-of `(let ()
-                 (local-require ',contracted)
-                 (,name ,@(map (lambda (_) ''wrong) fields)))))
+                         (struct ,name ,(map (lambda (field) (list field contract)) fields))))))
+  (lambda (form)
+    `(let ()
+       (local-require ',module-name)
+       ,form)))
+
+(define (message-under-contract name fields)
+  (define program (with-contracted name fields 'number?))
+  (message-of (program (cons name (map (lambda (_) ''wrong) fields)))))
+
+(test-case "a result type exported again with contract-out has no keyword pattern"
+  (for ([type (in-list whole-types)])
+    (match-define (list* name _ fields) type)
+    (define program (with-contracted name fields 'any/c))
+    (define (matcher-program . clauses)
+      (program (cons 'match-lambda clauses)))
+    (define m (fitted name))
+    (define made (apply (evaluate (program name)) fields))
+    (define by-position (evaluate (matcher-program (list (cons name fields) (cons 'list fields)))))
+    (check-equal? (by-position made) fields)
+    (check-equal? (map ->data (by-position m)) (map ->data (by-accessor name fields m)))
+    (define keywords (map key->keyword fields))
+    (define by-keyword (evaluate (matcher-program `[,(cons name keywords) 'matched] `[_ 'other])))
+    (check-equal? (by-keyword made) 'other)
+    (check-regexp-match #rx"^match: .* number of fields for structure"
+                        (message-of (matcher-program (list (cons name (append keywords fields))
+                                                           ''matched))))))
+
+(test-case "after contract-out, a keyword pattern of as many items as fields matches no result"
+  (define program (with-contracted 'kmeans-result '(centroids labels inertia n-iter) 'any/c))
+  (define (inertia-by pattern)
+    (evaluate (program `(match-lambda
+                          [,pattern i]
+                          [_ 'no-match]))))
+  (define m (fitted 'kmeans-result))
+  (check-equal? ((inertia-by '(kmeans-result #:inertia i #:labels l)) m) 'no-match)
+  (check-equal? ((inertia-by '(kmeans-result _ _ i _)) m) ((evaluate 'kmeans-result-inertia) m)))
 
 (test-case "a contract put on a whole type's fields names the type, and the place of its declaration"
   (for ([type (in-list whole-types)])
