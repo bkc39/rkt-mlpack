@@ -189,7 +189,7 @@
     (shortened replay (zero? left)))
 
   (define copied (copy v))
-  (if cut? copied v))
+  (values copied cut?))
 
 ;; Under any other setting a long value can print short.
 (define (printed-in-full?)
@@ -199,10 +199,13 @@
   (define print-value (error-value->string-handler))
   ;; A quote mark is one character, of four parts.
   (define (print-excerpt v width)
-    (print-value (if (printed-in-full?)
-                     (excerpt v (* 4 width))
-                     v)
-                 width))
+    (cond
+      [(printed-in-full?)
+       (define-values (copied cut?) (excerpt v (* 4 width)))
+       ;; Printing a hash fails when another thread changes it.
+       (with-handlers ([exn:fail? (lambda (_) (print-value copied width))])
+         (print-value (if cut? copied v) width))]
+      [else (print-value v width)]))
   (parameterize ([error-value->string-handler print-excerpt])
     (apply format message args)))
 

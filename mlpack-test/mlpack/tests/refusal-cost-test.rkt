@@ -136,7 +136,7 @@
     (check-regexp-match #rx"^'[(]#hasheqv[(][)] [(]0 1 2 "
                         (bounded-format "~e" (list (emptied-by-its-reader size) (range 2000))))))
 
-(define elements (range 300))
+(define elements (range 200))
 
 (define (check-refused-while-changing v add! remove!)
   (define X (small-matrix))
@@ -146,8 +146,9 @@
                 (for-each remove! elements)
                 (for-each add! elements)
                 (loop)))))
-  (for ([_ (in-range 2000)])
-    (check-exn exn:fail:mlpack? (lambda () (kmeans-fit X #:n-clusters (list v (range 2000))))))
+  (for* ([size (in-list '(200 2000))]
+         [_ (in-range 2000)])
+    (check-exn exn:fail:mlpack? (lambda () (kmeans-fit X #:n-clusters (list v (range size))))))
   (kill-thread changer))
 
 (test-case "a hash or a set that another thread changes is refused like any other value"
