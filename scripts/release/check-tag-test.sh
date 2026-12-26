@@ -175,6 +175,12 @@ for name in "${natives[@]}"; do
   released 1.1 1.2
   pin "$name" ' #:version "1.2"'
   expect 1 v1.2 "mlpack-lib/info.rkt asks for $name 1.2, $stays"
+  released 1.1 1.2
+  pin "$name" ' #:version ,version'
+  expect 1 v1.2 "mlpack-lib/info.rkt asks for $name ,version, $stays"
+  released 1.1 1.2
+  pin "$name" ''
+  expect 1 v1.2 "mlpack-lib/info.rkt asks for no version of $name"
 done
 for package in "${racket_packages[@]}"; do
   released 1.1 1.2

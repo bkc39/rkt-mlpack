@@ -47,18 +47,24 @@ check() {
   [ -n "$found" ] && [ "v$found" = "$3" ] ||
     differs "the $2 in $1/info.rkt is ${found:-missing}${4-}"
 }
-# asked PACKAGE: each package of this repository with the version it asks for.
+# asked PACKAGE: each package of this repository that it asks for, with the
+# version as it is written, if there is one.
 asked() {
   tr '\n' ' ' <"$1/info.rkt" |
-    sed -n -E 's/\("(mlpack[^"]*)"[^()]*#:version +"([^"]*)"/\n\1 \2\n/gp' |
-    grep -E '^mlpack[^ ]* [^ ]*$' || true
+    grep -oE '\("mlpack[^"]*"( +#:[a-z]+ +[^ ()]+)+ *\)|"mlpack[^"]*"' |
+    sed -E 's/^\(?"([^"]*)"(.*#:version +"?([^ ")]*))?.*/\1 \3/'
 }
 for package in mlpack mlpack-{lib,doc,test}; do
   check "$package" version "$tag"
   while read -r name version; do
-    wanted=$tag reason=""
-    [[ " ${natives[*]} " != *" $name "* ]] || wanted=$native_release reason=$native_reason
-    [ "v$version" = "$wanted" ] || differs "$package/info.rkt asks for $name $version$reason"
+    if [[ " ${natives[*]} " != *" $name "* ]]; then
+      [ -z "$version" ] || [ "v$version" = "$tag" ] ||
+        differs "$package/info.rkt asks for $name $version"
+    elif [ -z "$version" ]; then
+      differs "$package/info.rkt asks for no version of $name"
+    elif [ "$version" != ,native-version ] && [ "v$version" != "$native_release" ]; then
+      differs "$package/info.rkt asks for $name $version$native_reason"
+    fi
   done < <(asked "$package")
 done
 for package in "${natives[@]}"; do
@@ -66,7 +72,7 @@ for package in "${natives[@]}"; do
 done
 check mlpack-lib native-version "$native_release"
 for name in mlpack-{lib,doc}; do
-  grep -q "^$name " <(asked mlpack) || differs "mlpack/info.rkt asks for no version of $name"
+  grep -q "^$name ." <(asked mlpack) || differs "mlpack/info.rkt asks for no version of $name"
 done
 
 if [ "$native_release" = "$tag" ]; then
