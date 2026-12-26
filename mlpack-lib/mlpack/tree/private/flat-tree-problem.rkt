@@ -15,7 +15,8 @@
 
 (provide column-dtypes
          flat-tree-problem
-         in-trees)
+         in-trees
+         pre-order?)
 
 (define column-dtypes '(int64 int64 int64 int64 int64 float64 float64 float64))
 
@@ -29,11 +30,12 @@
   (in-parallel (in-naturals) (in-list bounds) (in-list ends)))
 
 ;; unchecked: only after the dtypes and lengths are checked, and for nodes below end
-(define (unchecked-int64-ref column node)
-  (ptr-ref column _int64 node))
+(define ((unchecked-reader column) node)
+  (ptr-ref (host-vector-memory column) _int64 node))
 
 ;; Visits each node of the tree in [root, end) once, from the root, and only if
-;; they lie in pre-order, so that no walk of the tree loops or leaves it.
+;; they lie in pre-order, so that no walk of the tree loops or leaves it. It reads
+;; only nodes in [root, end) with the readers feature, left and right.
 (define (pre-order? feature left right root end)
   (define size (- end root))
   (let walk ([stack '(0)]
@@ -42,11 +44,11 @@
       ['() (= next size)]
       [(cons node more)
        (define i (+ root node))
-       (define l (unchecked-int64-ref left i))
-       (define r (unchecked-int64-ref right i))
+       (define l (left i))
+       (define r (right i))
        (cond
          [(not (= node next)) #f]
-         [(= l -1) (and (= r -1) (= (unchecked-int64-ref feature i) -2) (walk more (add1 next)))]
+         [(= l -1) (and (= r -1) (= (feature i) -2) (walk more (add1 next)))]
          [(and (= l (add1 node)) (< l r size)) (walk (list* l r more) (add1 next))]
          [else #f])])))
 
@@ -63,9 +65,9 @@
                            value)
   (define n (host-vector-length feature))
   (define bounds (host-vector->list starts))
-  (define features (host-vector-memory feature))
-  (define lefts (host-vector-memory left))
-  (define rights (host-vector-memory right))
+  (define feature-of (unchecked-reader feature))
+  (define left-of (unchecked-reader left))
+  (define right-of (unchecked-reader right))
   (define (mistyped?)
     (define columns (list starts feature left right samples threshold weights impurity))
     (not (and (equal? (map host-vector-dtype columns) column-dtypes)
@@ -77,17 +79,14 @@
               (= (host-matrix-cols value) width))))
   (define (not-pre-order)
     (for/first ([(t root end) (in-trees bounds)]
-                #:unless (pre-order? features lefts rights root end))
+                #:unless (pre-order? feature-of left-of right-of root end))
       t))
   (define (bad-split)
     (for*/first ([(t root end) (in-trees bounds)]
                  [node (in-range root end)]
-                 #:unless (= (unchecked-int64-ref lefts node) -1)
-                 #:unless (< -1 (unchecked-int64-ref features node) n-features))
-      (bounded-format "tree ~a splits on feature ~a of ~e"
-                      t
-                      (unchecked-int64-ref features node)
-                      n-features)))
+                 #:unless (= (left-of node) -1)
+                 #:unless (< -1 (feature-of node) n-features))
+      (bounded-format "tree ~a splits on feature ~a of ~e" t (feature-of node) n-features)))
   (cond
     [(not (exact-positive-integer? n-features)) (bounded-format "~e features" n-features)]
     [(not (exact-positive-integer? width)) (bounded-format "~e outputs" width)]
