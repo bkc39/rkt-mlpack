@@ -9,7 +9,7 @@
          (only-in racket/flonum make-flvector)
          (only-in racket/list range)
          (only-in racket/match match-define)
-         (only-in racket/set list->mutable-set list->set set set-add! set-remove!)
+         (only-in racket/set list->mutable-set list->set list->weak-set set set-add! set-remove!)
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
@@ -47,6 +47,7 @@
                       ("a mutable hash" ,(make-hasheqv entries))
                       ("a set" ,(list->set parts))
                       ("a mutable set" ,(list->mutable-set parts))
+                      ("a weak set" ,(list->weak-set parts))
                       ("a structure" ,(point 1 parts))
                       ("structures" ,(map (lambda (i) (point i i)) parts))
                       ("a prefab structure" ,(make-prefab-struct 'point 1 parts))
@@ -189,6 +190,17 @@
   (define lock (make-semaphore 1))
   (bounded-format "~e" (locking lock))
   (check-true (semaphore-try-wait? lock)))
+
+(struct long-mark ()
+  #:property prop:custom-write
+  (lambda (_v port _mode)
+    (set! printed (add1 printed))
+    (write-string (make-string many #\a) port)))
+
+(test-case "a value's own printer runs once when its text is cut"
+  (set! printed 0)
+  (bounded-format "~e" (long-mark))
+  (check-equal? printed 1))
 
 (test-case "a value's own printer can write from a thread of its own"
   (define errors (open-output-string))

@@ -19,7 +19,8 @@
                   printing-parts
                   printing-under
                   streamed
-                  struct:streamed))
+                  struct:streamed
+                  writing))
 
 (define (shared-list)
   (define part (list 1 2))
@@ -183,8 +184,13 @@
     (,(for/hasheqv ([i (in-range 2000)])
         (values i 'part))
      "'#hasheqv((")
+    (,(for/hasheq ([i (in-range 2000)])
+        (values i i))
+     "'#hasheq((")
+    (,(for/hashalw ([i (in-range 2000)]) (values i i)) "'#hashalw((")
     (,(set (range 2000)) "(set '(0 1 2 3 ")
     (,(printing-parts (range 2000)) "0123")
+    (,(writing (list "" (range 2000))) "\"\"(0 1 2 ")
     (,(printing-under print-boolean-long-form #t (list (make-list 2000 #t))) "'(#true #true ")
     (,(list (printing-by-event #"part") (range 2000)) "'(part (0 1 2 ")
     (,(list (hash 'a (point 1 (range 2000)))) "'(#hash((a . #(struct:point 1 (0 1 2 ")))
@@ -215,6 +221,7 @@
   (define shown "#<exact number of more than 1024 bits>")
   (check-equal? (bounded-format "~e" (expt 10 1000)) shown)
   (check-equal? (bounded-format "~e" (/ 1 (expt 10 1000))) shown)
+  (check-equal? (bounded-format "~e" (make-rectangular 1 (expt 10 1000))) shown)
   (check-equal? (bounded-format "~e" (list 1 (expt 10 1000) 2)) (format "'(1 ~a 2)" shown)))
 
 (test-case "a large weak hash has no entries in a message"
