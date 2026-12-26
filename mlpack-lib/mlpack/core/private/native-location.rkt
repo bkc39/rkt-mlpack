@@ -33,11 +33,12 @@
   (raise-mlpack 'mlpack "libmlpackrkt is not installed\n  ~a" advice))
 
 (define (checkout-advice package dir)
-  (format (match package
-            ['mlpack-aarch64-linux
-             "in a checkout, `scripts/release/build-linux.sh built` builds it: copy built/lib* to ~a"]
-            [_ "in a checkout, `nix run .#copy-native-libs` puts it in ~a"])
-          dir))
+  (format
+   "in a checkout, ~a ~a"
+   (match package
+     ['mlpack-aarch64-linux "`scripts/release/build-linux.sh built` builds it: copy built/lib* to"]
+     [_ "`nix run .#copy-native-libs` puts it in"])
+   dir))
 
 (define (packaged-libs-dir package index)
   (define dir
