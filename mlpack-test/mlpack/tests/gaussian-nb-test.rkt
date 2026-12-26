@@ -360,3 +360,18 @@
     (check-relative theta (rows-of-theta whole) 1e-12)
     (check-relative raw-var (rows-of-raw-var whole) 1e-12)
     (check-relative (list epsilon) (list (gaussian-nb-result-epsilon whole)) 1e-12)))
+
+(define (exact-variance xs)
+  (define exact (map inexact->exact xs))
+  (define mean (/ (apply + exact) (length exact)))
+  (/ (for/sum ([x (in-list exact)]) (sqr (- x mean))) (length exact)))
+
+(test-case "epsilon is the exact one for data far from 0"
+  (for ([step (in-list '(1e-3 1e-6))])
+    (define rows
+      (for/list ([row (in-list (noise-rows 600 3))])
+        (map (lambda (x) (+ 1.7e9 (* step x))) row)))
+    (define largest (apply max (map exact-variance (apply map list rows))))
+    (check-relative (list (gaussian-nb-result-epsilon (fit-rows rows (cycle 600 'a 'b 'c))))
+                    (list (* 1e-9 (real->double-flonum largest)))
+                    1e-12)))

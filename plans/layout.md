@@ -198,6 +198,11 @@ Each is a rule for the shim, with a test.
   at 1,000 and 30 s against 0.46 at 5,000, where it held 0.4 GB, or 1.6 on 8
   threads.
 
+- **Naive Bayes far from 0:** `epsilon` is within 1e-12 of its exact value, and
+  scikit-learn's is not. Over 20 draws of 600 × 3 normal values around 1.7e9 the
+  two differed by up to 6e-6 of it at a deviation of 1e-3, and 1e-2 at 1e-6. On a
+  draw at 1e-3 the labels were the same and the probabilities within 1.1e-12.
+
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
 
