@@ -4,7 +4,7 @@
 
 (define collection 'multi)
 (define version "0.1")
-(define native-version "0.1")
+(define native-version "0.2")
 (define deps
   `(("base" #:version "9.3")
     ("datasets-core" #:version "0.1")

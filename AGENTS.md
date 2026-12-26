@@ -118,10 +118,11 @@ version, and it drafts all three archives.
 
 ## Adding an entry
 
-1. Declare it in `shim/include/mlpackrkt.h`. It takes a `mlpackrkt_call*` first,
-   returns `int`, and has at most eight integer or pointer arguments: put the
-   rest in an options struct. Changing an existing entry raises
-   `MLPACKRKT_ABI_VERSION`, and `abi-version` in `native.rkt`.
+1. Declare it in `shim/include/mlpackrkt.h`, or in a header of its family that
+   that one includes. It takes a `mlpackrkt_call*` first, returns `int`, and has
+   at most eight integer or pointer arguments: put the rest in an options
+   struct. Changing an existing entry raises `MLPACKRKT_ABI_VERSION`, and
+   `abi-version` in `native.rkt`.
 2. Wrap the body in `guarded`. Throw before any OpenMP region, since an
    exception inside one ends the process, or use `for_blocks`.
 3. Bind it with `define-native` and `#:blocking? #t`, and run it through
@@ -143,6 +144,12 @@ version, and it drafts all three archives.
    `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
    written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
    committed model file: a change of format adds `models/v2/`.
+8. If a private result's fields can be wrong, one procedure says how, and
+   `define-model-kind` takes it as `#:problem`. `define-result` takes it too when
+   it is cheap beside a fit, and the fit then runs it first with `check-fields`,
+   so that a refusal names the fit. A `flat-tree` refuses in its own name inside a
+   fit too, which only a fault in the native copy could reach. The two
+   k-neighbours results check on loading only, since theirs looks at every row.
 
 ## Tests
 
@@ -159,3 +166,15 @@ version, and it drafts all three archives.
 The racket-dev plugin's `style-rules` skill is the full list. C++ and Racket
 files hold at most 500 lines. Usage documentation lives in Scribble, not in
 comments. Work on a branch and open a pull request.
+
+Raise with `raise-mlpack`, and make any other text that shows a caller's value
+with `bounded-format`, never `format`: a `~e` then costs no more for a longer
+list, vector, box, hash, set, string, symbol, number, structure or host array.
+Syntax objects, compiled code, ephemeron hashes, paths, a value's own printer
+and non-default `print-` parameters still cost what they do in Racket, and a
+structure costs more for each field and for a longer type name.
+
+What is too large is cut before it is printed, and a custom
+`error-value->string-handler` sees the cut value: a list of 512 for one of 2000.
+In a cut list, a structure with a printer of its own reads as it does by itself:
+`(bag 1 2)`, not `#<bag: 1 2>`.

@@ -24,6 +24,7 @@
                                                "decision-tree-regressor-result"
                                                "extra-trees-classifier-result"
                                                "extra-trees-regressor-result"
+                                               "gaussian-nb-result"
                                                "kernel-density-result"
                                                "kernel-pca-result"
                                                "kmeans-result"

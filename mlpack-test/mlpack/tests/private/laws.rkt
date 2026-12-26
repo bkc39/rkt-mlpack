@@ -1,6 +1,10 @@
 #lang racket/base
 
-(require (only-in mlpack/core current-thread-count exn:fail:mlpack? flvector->host-matrix)
+(require (only-in mlpack/core
+                  current-thread-count
+                  exn:fail:mlpack?
+                  flvector->host-matrix
+                  list->host-vector)
          (only-in racket/file file->lines)
          (only-in racket/flonum for/flvector)
          (only-in racket/list take)
@@ -16,8 +20,13 @@
          check-refusals
          check-resident-growth
          check-threads-agree
+         cycle
+         floats
+         huge
+         huge-shown
          noise
-         settled-memory-use)
+         settled-memory-use
+         wait-for)
 
 (define (noise rows cols #:seed [seed 1])
   (define generator (make-pseudo-random-generator))
@@ -27,6 +36,18 @@
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows
      cols)))
+
+(define (floats . xs)
+  (list->host-vector xs))
+
+;; Printed whole, this would take 60,000 digits.
+(define huge (- (expt 2 200000)))
+(define huge-shown "#<exact number of more than 1024 bits>")
+
+(define (cycle rows . classes)
+  (for/list ([_ (in-range rows)]
+             [class (in-cycle classes)])
+    class))
 
 (define (allocated thunk)
   (define before (current-memory-use 'cumulative))
@@ -55,6 +76,18 @@
         now
         (loop now (add1 tries)))))
 
+(define (wait-for done? #:collect? [collect? #t])
+  (define deadline (+ (current-inexact-monotonic-milliseconds) 30000))
+  (let wait ()
+    (cond
+      [(done?) #t]
+      [(> (current-inexact-monotonic-milliseconds) deadline) #f]
+      [else
+       (when collect?
+         (collect-garbage))
+       (sleep 0.001)
+       (wait)])))
+
 ;; The collector's count cannot see what mlpack holds.
 (define (check-resident-growth step #:bound bound #:warm-up warm-up #:count count)
   (when (resident-memory)
@@ -67,16 +100,16 @@
     (settled-memory-use)
     (check < (- (resident-memory) base) bound)))
 
-(define (check-threads-agree fit)
+(define (check-threads-agree fit #:check [check check-close] #:threads [counts '(1 2 3 4)])
   (define (fit-on threads)
     (parameterize ([current-thread-count threads])
       (fit)))
   (define side-by-side
-    (for/list ([threads (in-list '(1 2 3 4))])
+    (for/list ([threads (in-list counts)])
       (thread #:keep 'results (lambda () (fit-on threads)))))
   (define alone (fit-on 1))
   (for ([result (in-list (map thread-wait side-by-side))])
-    (check-close result alone)))
+    (check result alone)))
 
 (define (refused message thunk)
   (check-exn (lambda (e) (and (exn:fail:mlpack? e) (equal? (exn-message e) message))) thunk message))
