@@ -23,6 +23,16 @@
      (mark-uses #'d)]
     [_ (void)]))
 
+;; Data is no call, but a name in it can be one that a test evaluates.
+(define (mark-data stx)
+  (syntax-parse stx
+    #:datum-literals (unquote unquote-splicing)
+    [((~or* unquote unquote-splicing) e) (recur #'e)]
+    [(a . d)
+     (mark-data #'a)
+     (mark-data #'d)]
+    [_ (mark-uses stx)]))
+
 (define-splicing-syntax-class formal
                               #:attributes ([kept 1] table)
                               (pattern (~seq #:hyperparameters table:id)
@@ -58,9 +68,9 @@
 (define-splicing-syntax-class
  unbounded-call
  #:description #f
- #:datum-literals (apply eprintf error format fprintf printf)
- (pattern (~seq (~optional apply) (~or* eprintf format printf) :unbounded-message _ ...))
- (pattern (~seq (~optional apply) (~or* error fprintf) _ :unbounded-message _ ...)))
+ #:datum-literals (apply eprintf error format fprintf log-error printf raise-user-error)
+ (pattern (~seq (~optional apply) (~or* eprintf format log-error printf) :unbounded-message _ ...))
+ (pattern (~seq (~optional apply) (~or* error fprintf raise-user-error) _ :unbounded-message _ ...)))
 
 (define (test-source? stx)
   (define source (syntax-source stx))
@@ -78,6 +88,8 @@
                      define-tree-accessors
                      define/who
                      let-result
+                     quasiquote
+                     quote
                      test-case
                      test-twin)
   (pattern (define-syntax-parse-rule (name:id . _)
@@ -105,6 +117,10 @@
     #:attr review (lambda ()
                     (track-binding #'name)
                     (for-each recur (attribute default))))
+  (pattern (quote datum)
+    #:attr review (lambda () (mark-uses #'datum)))
+  (pattern (quasiquote datum)
+    #:attr review (lambda () (mark-data #'datum)))
   (pattern (:unbounded-call)
     #:when (not (test-source? this-syntax))
     #:attr review (lambda ()
