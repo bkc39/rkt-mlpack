@@ -91,6 +91,9 @@ The most probable class of each row of @racket[X]. If classes tie, the first in
 @racket[gaussian-nb-result-classes] wins. The result is a host-vector if the fit was
 given one, and otherwise a list.
 
+A prediction takes time, and memory on each thread, in the square of the columns: 0.6
+seconds and 0.4 GB for one row of 5,000.
+
 @examples[#:eval ev #:label #f
 (gaussian-nb-predict weather (list*->host-matrix '((4) (5))))
 ]}
@@ -100,7 +103,7 @@ given one, and otherwise a list.
 
 The probability of each class, with a row per row of @racket[X] and a column per class.
 Columns that depend on each other are counted as separate evidence, so the probabilities
-tend to be too close to 0 and 1.
+tend to be too close to 0 and 1. They cost what @racket[gaussian-nb-predict] does.
 
 @examples[#:eval ev #:label #f
 (gaussian-nb-predict-proba weather (list*->host-matrix '((4) (5))))
