@@ -206,6 +206,22 @@
       (check-refused values))
     (check-refused (lambda (h) (printing-under parameter (not (parameter)) (list h))))))
 
+(test-case "a second print is given no hash that another thread can change"
+  (define h (make-hash '((1 . 2))))
+  (for ([box? (in-list '(#t #f))])
+    (define seen '())
+    (define (fail-once v _width)
+      (set! seen (cons v seen))
+      (if (null? (cdr seen))
+          (error "changed")
+          "text"))
+    (parameterize ([print-box box?]
+                   [error-value->string-handler fail-once])
+      (check-equal? (bounded-format "~e" (list h)) "text"))
+    (match-define (list (list second) (list first)) seen)
+    (check-eq? first h)
+    (check-false (hash? second))))
+
 (test-case "breaks are enabled in every call of a handler that fails"
   (define enabled '())
   (define (fail _v _width)

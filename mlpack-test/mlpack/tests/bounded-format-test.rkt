@@ -146,9 +146,13 @@
   (define shared (list (printing-under print-box #f (list part)) raising))
   (define after-a-long-text (cons (make-string 300 #\q) shared))
   (check-equal? (bounded-format "~e" after-a-long-text) (format "~e" after-a-long-text))
-  (for* ([show (in-list (list format bounded-format))]
-         [v (in-list (list raising shared))])
-    (check-exn #rx"^print-unreadable is #f$" (lambda () (show "~e" v)))))
+  (define (check-raises v)
+    (for ([show (in-list (list format bounded-format))])
+      (check-exn #rx"^print-unreadable is #f$" (lambda () (show "~e" v)))))
+  (check-raises shared)
+  (for ([box? (in-list '(#t #f))])
+    (parameterize ([print-box box?])
+      (check-raises (list "text" raising)))))
 
 (test-case "a refusal of a value that ~e prints whole has the text of ~e"
   (define X (list*->host-matrix '((0 0) (0 1))))
