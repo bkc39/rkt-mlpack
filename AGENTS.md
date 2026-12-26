@@ -67,19 +67,20 @@ new platform goes in `native-package.rkt` and in `mlpack-lib/info.rkt`.
 each time Racket starts. To try what a user gets:
 
 ```bash
+package=mlpack-$(uname -m)-linux                # mlpack-aarch64-macosx on macOS
 scripts/release/build-linux.sh built            # for this architecture; needs Docker; build-macos.sh on macOS
 scripts/release/check-library.sh built
-scripts/release/package.sh mlpack-x86_64-linux built archives
-scripts/release/install-test.sh archives/mlpack-x86_64-linux.zip
+scripts/release/package.sh "$package" built archives
+scripts/release/install-test.sh "archives/$package.zip"
 scripts/release/server-racket.sh racket.sh      # the build server's Racket
-scripts/release/pkg-build-test.sh archives/mlpack-x86_64-linux.zip racket.sh   # needs Docker
+scripts/release/pkg-build-test.sh archives/mlpack-x86_64-linux.zip racket.sh   # x86-64 only; needs Docker
 ```
 
 `pkg-build-test.sh` installs and tests the last commit's packages as the package
 catalog's build server does: with its Racket, no network, and a failure for any
 output on stderr. Each platform's `NOTICE` names what the library contains and
-every file of `licenses/`: `package.sh` fails when they differ. Keep `license` in
-its `info.rkt` in step.
+every file of `licenses/`: `package.sh` fails when they differ, or when the
+library is for another platform. Keep `license` in its `info.rkt` in step.
 
 `.github/workflows/release.yml` runs these for each pull request that changes
 more than `plans/`, by hand, and for a `v*` tag. Its `pkg-build` job needs the

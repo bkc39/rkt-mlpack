@@ -115,7 +115,10 @@
           racketTools = pkgs.callPackage ./nix/racket-tools.nix { };
           treefmt = treefmt-nix.lib.evalModule pkgs (import ./nix/treefmt.nix { inherit racketTools; });
 
-          review = pkgs.runCommand "rkt-mlpack-review" { nativeBuildInputs = [ racketTools ]; } ''
+          reviewInputs = {
+            nativeBuildInputs = [ racketTools ] ++ lib.optional (!isDarwin) pkgs.binutils;
+          };
+          review = pkgs.runCommand "rkt-mlpack-review" reviewInputs ''
             export HOME=$TMPDIR
             cp -r ${self} src && chmod -R u+w src && cd src
             find lint mlpack-* -name '*.rkt' -not -path 'lint/tests/*' -print0 | xargs -0 raco-review
@@ -123,6 +126,7 @@
               { raco-review "$file" || true; } | sed "s|^$PWD/||" | diff "$file.out" -
             done
             bash scripts/release/check-tag-test.sh
+            ${lib.optionalString (!isDarwin) "bash scripts/release/package-test.sh"}
             touch $out
           '';
 

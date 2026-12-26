@@ -11,6 +11,7 @@ package=$1
 built=$2
 archives=$3
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+bash "$root/scripts/release/check-library.sh" "$built" "$package"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
 # Check that a library built by build-linux.sh or build-macos.sh needs nothing
-# that a user's computer may lack, and exports only its own functions.
+# that a user's computer may lack, exports only its own functions and, given a
+# package, is for its platform.
 set -euo pipefail
 
-[ $# -eq 1 ] || {
-  echo "usage: check-library.sh DIRECTORY" >&2
+[ $# -eq 1 ] || [ $# -eq 2 ] || {
+  echo "usage: check-library.sh DIRECTORY [PACKAGE]" >&2
   exit 2
 }
 cd "$1"
+package=${2:-}
 fail() {
   echo "check-library: $1" >&2
   exit 1
 }
+check_platform() {
+  [ -z "$package" ] || [ "$package" = "mlpack-$1" ] || fail "$library is for $1, not for $package"
+}
 
 if [ "$(uname)" = Darwin ]; then
   library=libmlpackrkt.dylib
+  check_platform "$(lipo -archs "$library" | sed -E 's/^arm64 *$/aarch64/')-macosx"
   needed=$(otool -L "$library" | awk 'NR > 1 { print $1 }')
   allowed='^(@rpath/libmlpackrkt\.dylib|/usr/lib/.*|/System/Library/.*)$'
   exports=$(nm -gU "$library" | awk '{ print $3 }')
@@ -24,6 +30,8 @@ if [ "$(uname)" = Darwin ]; then
   echo "check-library: $library needs macOS $macos"
 else
   library=libmlpackrkt.so
+  machine=$(LC_ALL=C readelf -h "$library" | sed -nE 's/^ *Machine:.*(X86-64|AArch64)$/\1/p')
+  check_platform "$(tr 'A-Z-' 'a-z_' <<<"$machine")-linux"
   needed=$(readelf -d -- *.so* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
   allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-(x86-64\.so\.2|aarch64\.so\.1))$'
   exports=$(nm -D --defined-only "$library" | awk '{ print $3 }')
