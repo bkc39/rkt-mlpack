@@ -14,7 +14,14 @@
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
          (only-in "private/laws.rkt" allocated)
-         (only-in "private/self-printing.rkt" bag point printing-parts streamed))
+         (only-in "private/self-printing.rkt"
+                  bag
+                  displaying
+                  point
+                  printing-parts
+                  printing-under
+                  streamed
+                  writing))
 
 (define most-bytes 2000000)
 
@@ -45,6 +52,10 @@
                       ("a prefab structure" ,(make-prefab-struct 'point 1 parts))
                       ("a structure that prints its parts" ,(printing-parts (range 40000)))
                       ("a structure that prints one part" ,(printing-parts (list parts)))
+                      ("a structure that writes one part" ,(writing (list parts)))
+                      ("a structure that displays one part" ,(displaying (list parts)))
+                      ("a structure that prints its parts under a parameter"
+                       ,(printing-under print-vector-length #t (range 40000)))
                       ("a structure that writes a long text" ,(streamed 700 (make-bytes 2000 65)))
                       ("a string" ,(make-string many #\nul))
                       ("a byte string" ,(make-bytes many))

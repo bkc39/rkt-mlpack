@@ -2,9 +2,13 @@
 
 (require (only-in racket/struct make-constructor-style-printer))
 
-(provide (struct-out half-hidden)
+(provide (struct-out displaying)
+         (struct-out half-hidden)
+         printing-by-event
          printing-parts
+         printing-under
          (struct-out streamed)
+         (struct-out writing)
          (struct-out bag)
          (struct-out point))
 
@@ -24,6 +28,29 @@
   (lambda (v port mode)
     (for ([part (in-list (printing-parts-parts v))])
       (print part port (if (eqv? mode 1) 1 0)))))
+
+(struct writing (parts)
+  #:property prop:custom-write
+  (lambda (v port _mode)
+    (for ([part (in-list (writing-parts v))])
+      (write part port))))
+
+(struct displaying (parts)
+  #:property prop:custom-write
+  (lambda (v port _mode)
+    (for ([part (in-list (displaying-parts v))])
+      (display part port))))
+
+(struct printing-under (parameter value parts)
+  #:property prop:custom-write
+  (lambda (v port _mode)
+    (parameterize ([(printing-under-parameter v) (printing-under-value v)])
+      (for ([part (in-list (printing-under-parts v))])
+        (print part port)))))
+
+(struct printing-by-event (text)
+  #:property prop:custom-write
+  (lambda (v port _mode) (sync (write-bytes-avail-evt (printing-by-event-text v) port))))
 
 (struct bag (parts)
   #:property prop:custom-write

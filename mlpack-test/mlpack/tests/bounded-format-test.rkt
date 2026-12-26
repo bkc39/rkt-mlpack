@@ -12,9 +12,12 @@
          (only-in "private/laws.rkt" check-refusals)
          (only-in "private/self-printing.rkt"
                   bag
+                  displaying
                   half-hidden
                   point
+                  printing-by-event
                   printing-parts
+                  printing-under
                   streamed
                   struct:streamed))
 
@@ -89,6 +92,8 @@
       ,(set 1 '(2))
       (1 ,(bag '(a (b))))
       (1 ,(printing-parts (list 1 '(2) (point 1 2))))
+      ,(printing-by-event #"part")
+      ,(displaying `(,@(make-list 1100 "") ,@(make-list 1100 #"") ,@(make-list 1100 '||) part))
       ,(list*->host-matrix '((1 2) (3 4)))
       ,(shared-list)
       ,(cyclic-vector)
@@ -122,12 +127,15 @@
    (print-as-expression print-graph print-box print-hash-table print-struct print-vector-length)
    (for ([v (in-list small-values)])
      (check-equal? (bounded-format "~e" v) (format "~e" v))))
-  (parameterize ([print-box #f]
-                 [print-hash-table #f]
-                 [print-struct #f]
-                 [print-vector-length #t])
-    (for ([v (in-list long-values-that-can-print-short)])
-      (check-equal? (bounded-format "~e" v) (format "~e" v)))))
+  (with-each-parameter (print-box print-hash-table print-struct print-vector-length)
+                       (for ([v (in-list long-values-that-can-print-short)])
+                         (check-equal? (bounded-format "~e" v) (format "~e" v)))))
+
+(test-case "a value whose printer sets such a parameter is shown as ~e shows it"
+  (for* ([parameter (in-list (list print-box print-hash-table print-struct print-vector-length))]
+         [part (in-list long-values-that-can-print-short)])
+    (define v (printing-under parameter (not (parameter)) (list part)))
+    (check-equal? (bounded-format "~e" v) (format "~e" v))))
 
 (test-case "a refusal of a value that ~e prints whole has the text of ~e"
   (define X (list*->host-matrix '((0 0) (0 1))))
@@ -177,6 +185,8 @@
      "'#hasheqv((")
     (,(set (range 2000)) "(set '(0 1 2 3 ")
     (,(printing-parts (range 2000)) "0123")
+    (,(printing-under print-boolean-long-form #t (list (make-list 2000 #t))) "'(#true #true ")
+    (,(list (printing-by-event #"part") (range 2000)) "'(part (0 1 2 ")
     (,(list (hash 'a (point 1 (range 2000)))) "'(#hash((a . #(struct:point 1 (0 1 2 ")))
 
 (test-case "any other value too large to print whole is shown by its start"

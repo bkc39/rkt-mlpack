@@ -174,11 +174,22 @@
       (- end start))
     (define ((keep-part write-part) part _port . mode)
       (cond
+        [(and (eq? write-part display) (member part '("" #"" ||))) (void)]
         [(zero? left) (cut! #f)]
         [else
-         (define copied (copy part))
-         (keep! (lambda (out) (apply write-part copied out mode)))]))
-    (define port (make-output-port 'refusal always-evt keep-bytes void))
+         (define shown
+           (cond
+             [(printed-in-full?) (copy part)]
+             [else
+              (spend! 1)
+              part]))
+         (define settings (current-parameterization))
+         (define (print-shown out)
+           (call-with-parameterization settings (lambda () (apply write-part shown out mode))))
+         (keep! print-shown)]))
+    (define (keep-bytes-evt buffer start end)
+      (wrap-evt always-evt (lambda (_) (keep-bytes buffer start end #t #f))))
+    (define port (make-output-port 'refusal always-evt keep-bytes void #f keep-bytes-evt))
     (port-print-handler port (keep-part print))
     (port-write-handler port (keep-part write))
     (port-display-handler port (keep-part display))
