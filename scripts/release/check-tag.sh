@@ -11,16 +11,7 @@ set -euo pipefail
 }
 tag=$1
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-natives=(mlpack-{{x86_64,aarch64}-linux,aarch64-macosx})
-# What the native archives are made from, without flake.nix and package.sh.
-native_sources=(
-  shim
-  flake.lock
-  nix/{ensmallen,mlpack,release-sources,shim}.nix
-  scripts/release/{build-linux,build-macos,compile-linux}.sh
-  LICENSE
-  "${natives[@]}"
-)
+. scripts/release/native-sources.sh
 
 failed=0
 differs() {
@@ -42,11 +33,11 @@ newer() {
 }
 
 native_version=$(defined mlpack-lib native-version)
-native_tag=$tag
-because=""
+native_release=$tag
+native_reason=""
 if newer "${tag#v}" "$native_version"; then
-  native_tag=v$native_version
-  because=", where the native-version in mlpack-lib/info.rkt is $native_version"
+  native_release=v$native_version
+  native_reason=", where the native-version in mlpack-lib/info.rkt is $native_version"
 fi
 
 # check PACKAGE NAME TAG [REASON]: that PACKAGE defines NAME as TAG's version.
@@ -66,30 +57,28 @@ for package in mlpack mlpack-{lib,doc,test}; do
   check "$package" version "$tag"
   while read -r name version; do
     wanted=$tag reason=""
-    [[ " ${natives[*]} " != *" $name "* ]] || wanted=$native_tag reason=$because
+    [[ " ${natives[*]} " != *" $name "* ]] || wanted=$native_release reason=$native_reason
     [ "v$version" = "$wanted" ] || differs "$package/info.rkt asks for $name $version$reason"
   done < <(asked "$package")
 done
 for package in "${natives[@]}"; do
-  check "$package" version "$native_tag" "$because"
+  check "$package" version "$native_release" "$native_reason"
 done
-check mlpack-lib native-version "$native_tag"
+check mlpack-lib native-version "$native_release"
 for name in mlpack-{lib,doc}; do
   grep -q "^$name " <(asked mlpack) || differs "mlpack/info.rkt asks for no version of $name"
 done
 
-if [ "$native_tag" = "$tag" ]; then
-  kind="every version is ${tag#v}"
-elif git rev-parse --quiet --verify "refs/tags/$native_tag^{commit}" >/dev/null 2>&1; then
-  kind="the Racket packages are ${tag#v}, and the native ones stay at $native_version"
-  changed=$(git diff --name-only --no-renames "refs/tags/$native_tag" -- \
-    "${native_sources[@]}" | awk '
-      NR <= 5 { paths = paths (NR > 1 ? ", " : "") $0 }
-      END { if (NR) print paths (NR > 5 ? " and " NR - 5 " more" : "") }')
-  [ -z "$changed" ] || differs "the native packages' sources changed after $native_tag: $changed"
+if [ "$native_release" = "$tag" ]; then
+  summary="every version is ${tag#v}"
+elif git rev-parse --quiet --verify "refs/tags/$native_release^{commit}" >/dev/null 2>&1; then
+  summary="the Racket packages are ${tag#v}, and the native ones stay at $native_version"
+  changed=$(git diff --name-only --no-renames "refs/tags/$native_release" -- "${native_sources[@]}")
+  [ -z "$changed" ] ||
+    differs "the native packages' sources changed after $native_release: ${changed//$'\n'/ }"
 else
-  differs "$native_tag, the release of its native packages, is not a tag in this checkout"
+  differs "$native_release, the release of its native packages, is not a tag in this checkout"
 fi
 [ "$failed" = 0 ]
-[ -z "${GITHUB_OUTPUT:-}" ] || echo "native-release=$native_tag" >>"$GITHUB_OUTPUT"
-echo "check-tag: $kind"
+[ -z "${GITHUB_OUTPUT:-}" ] || echo "native-release=$native_release" >>"$GITHUB_OUTPUT"
+echo "check-tag: $summary"
