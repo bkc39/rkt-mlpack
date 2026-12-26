@@ -5,13 +5,16 @@
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels encode-labels labels-classes shares->labels)
+         (only-in mlpack/core/private/labels
+                  encode-labels
+                  labels->codes
+                  labels-classes
+                  shares->labels)
          (only-in mlpack/core/private/scalars check-matrix choice-code)
          (only-in "flat-tree.rkt"
                   define-tree-accessors
                   grow-tree
                   labelled-tree-problem
-                  labels->codes
                   mlpackrkt-tree-classifier-fit
                   tree-values))
 

@@ -30,7 +30,7 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/cluster` | k-means, DBSCAN, mean shift, single linkage | none |
 | `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
 | `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
-| `mlpack/naive-bayes` | Gaussian, with incremental updates | none |
+| `mlpack/naive-bayes` | Gaussian; later incremental updates | none |
 | `mlpack/mixture` | Gaussian mixtures (full, diagonal), hidden Markov models | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
@@ -80,10 +80,10 @@ splits belong to the wrapper, in Racket.
   trees and forests, which are copied out of mlpack into scikit-learn's arrays of
   nodes (`flat-tree.rkt`), as are AdaBoost's; a native handle with a finalizer for
   search trees (`native-model.rkt`). A `flat-tree`, and the results of trees,
-  forests, AdaBoost, nearest neighbours and kernel density, check their fields
-  where they are made, by a fit, a load or a caller, so a prediction does not
-  (#86). The two k-neighbours results check theirs on loading only: a look at
-  every row's terms took 2 to 12% of a fit of 100 rows or more.
+  forests, AdaBoost, naive Bayes, nearest neighbours and kernel density, check
+  their fields where they are made, by a fit, a load or a caller, so a prediction
+  does not (#86). The two k-neighbours results check theirs on loading only: a
+  look at every row's terms took 2 to 12% of a fit of 100 rows or more.
   Phantom bytes tell the collector its size: without them, all 1,500 of a run of
   4 MB models were alive at once, and with them 2.
 - **Save and load:** `mlpack/model` has `save-model`, `load-model`,
@@ -154,6 +154,10 @@ Each is a rule for the shim, with a test.
 | `RandomForest` draws its trees on threads in any order, from mlpack's one generator, so the forest depends on the threads | Grow the trees ourselves, each seeded by its number, and join them in order |
 | mlpack has no forest of regression trees | Grow `DecisionTreeRegressor`s in the same loop |
 | A tree copies the node's weights for every column it tries | Accept it: extra trees take 2–3 times scikit-learn's time (#67) |
+| Naive Bayes divides a class's variance by one less than its rows, and adds an absolute 1e-10 | Scale by (n - 1) / n, and add scikit-learn's share of the largest variance |
+| A second batch of its incremental training gives wrong variances and priors that add up to more than 1 | Never train incrementally |
+| It gives NaN for a class with a variance of 0, and for a row far from every class | Refuse both |
+| It multiplies by a dense matrix where a diagonal is meant, so a prediction takes time in the square of the columns | Accept it; report upstream |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
 
@@ -187,6 +191,17 @@ Each is a rule for the shim, with a test.
 - **Near-constant columns:** scikit-learn compares a node's values in float32 and
   takes a column whose values there differ by at most 1e-7 as constant; ours splits
   it, so trees can differ deep down.
+
+- **Naive Bayes on wide data:** a prediction takes time and memory in the square of
+  the columns. For 1,000 rows and 10 classes on one thread it took 22 ms of
+  processor time against scikit-learn's 7 at 100 columns, 1.4 s against 0.1 to 0.5
+  at 1,000 and 30 s against 0.46 at 5,000, where it held 0.4 GB, or 1.6 on 8
+  threads.
+
+- **Naive Bayes far from 0:** `epsilon` is within 1e-12 of its exact value, and
+  scikit-learn's is not. Over 20 draws of 600 × 3 normal values around 1.7e9 the
+  two differed by up to 6e-6 of it at a deviation of 1e-3, and 1e-2 at 1e-6. On a
+  draw at 1e-3 the labels were the same and the probabilities within 1.1e-12.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).

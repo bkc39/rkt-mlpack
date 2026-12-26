@@ -15,6 +15,7 @@
          ask-twin
          check-close
          check-defaults
+         check-relative
          check-twin
          largest
          rows-of
@@ -69,6 +70,14 @@
       [(list? g) (check-close g w tolerance)]
       [(and (flonum? w) (infinite? w)) (check-equal? g w)]
       [else (check-within g w (* tolerance (max 1.0 (abs w))))])))
+
+(define (check-relative got want tolerance)
+  (check-equal? (length got) (length want))
+  (for ([g (in-list got)]
+        [w (in-list want)])
+    (if (list? g)
+        (check-relative g w tolerance)
+        (check-within g w (* tolerance (abs w))))))
 
 (define (largest k xs)
   (define ranked

@@ -9,7 +9,12 @@
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codec shares->labels)
+         (only-in mlpack/core/private/labels
+                  encode-labels
+                  labels->codes
+                  labels-classes
+                  labels-codec
+                  shares->labels)
          (only-in mlpack/core/private/saved none-codec)
          (only-in mlpack/core/private/scalars check-length check-matrix choice-code)
          (only-in syntax/parse/define define-syntax-parse-rule)
@@ -18,7 +23,6 @@
                   flat-tree-codec
                   grow-tree
                   labelled-tree-problem
-                  labels->codes
                   mlpackrkt-tree-classifier-fit
                   mlpackrkt-tree-regressor-fit
                   tree-problem
