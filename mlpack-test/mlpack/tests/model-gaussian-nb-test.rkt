@@ -106,12 +106,12 @@
     ("var-smoothing: expected a finite real of at least 0" (var-smoothing -0.5))
     ("var-smoothing: expected a finite real of at least 0" (var-smoothing +nan.0))
     ("var-smoothing: expected a finite real of at least 0" (var-smoothing +inf.0))
-    ("raw-var: a variance with epsilon is 0 or not finite" (raw-var (f64-matrix 2 1 1.0 0.0))
-                                                           (epsilon 0.0))
-    ("raw-var: a variance with epsilon is 0 or not finite" (raw-var (f64-matrix 2 1 1.0 1e-310))
-                                                           (epsilon 0.0))
-    ("raw-var: a variance with epsilon is 0 or not finite" (raw-var (f64-matrix 2 1 1.0 1.7e308))
-                                                           (epsilon 1.7e308))
+    ("raw-var: too little variance, even with epsilon" (raw-var (f64-matrix 2 1 1.0 0.0))
+                                                       (epsilon 0.0))
+    ("raw-var: too little variance, even with epsilon" (raw-var (f64-matrix 2 1 1.0 1e-310))
+                                                       (epsilon 0.0))
+    ("raw-var: a variance with epsilon is not finite" (raw-var (f64-matrix 2 1 1.0 1.7e308))
+                                                      (epsilon 1.7e308))
     ("priors: expected 2 elements, got 1" (priors ,(priors-items 1.0)))
     ("priors: expected 2 elements, got 3" (priors ,(priors-items 0.5 0.25 0.25)))
     ("priors: expected finite values, got +nan.0 at element 1" (priors ,(priors-items 1.0 +nan.0)))
@@ -144,7 +144,7 @@
                    (model->bytes (by-hand #:class-count '(2.0)))]
                   [(string-append unsavable "theta: expected finite values")
                    (model->bytes (by-hand #:theta '((1.0) (+nan.0))))]
-                  [(string-append unsavable "raw-var: a variance with epsilon is 0 or not finite")
+                  [(string-append unsavable "raw-var: too little variance, even with epsilon")
                    (model->bytes (by-hand #:raw-var '((1.0) (0.0))))]
                   [(string-append unsavable "priors: expected a sum of 1, got 1.5")
                    (model->bytes (by-hand #:priors '(0.5 1.0)))]))

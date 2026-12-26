@@ -254,10 +254,12 @@
        "raw-var: expected finite values of at least 0"]
       [(not (finite-from-0? epsilon)) "epsilon: expected a finite real of at least 0"]
       [(not (finite-from-0? var-smoothing)) "var-smoothing: expected a finite real of at least 0"]
+      [(for/or ([v (elements raw-var)])
+         (fl< (fl+ v epsilon) least-variance))
+       "raw-var: too little variance, even with epsilon"]
       [(not (for/and ([v (elements raw-var)])
-              (define sum (fl+ v epsilon))
-              (and (fl<= least-variance sum) (fl< sum +inf.0))))
-       "raw-var: a variance with epsilon is 0 or not finite"]
+              (finite? (fl+ v epsilon))))
+       "raw-var: a variance with epsilon is not finite"]
       [priors (priors-problem priors classes)]
       [else #f]))
   (define-model-kind gaussian-nb-kind
