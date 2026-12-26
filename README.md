@@ -27,6 +27,7 @@ It needs Racket 9.3 or later, on one of:
 
 - **Linux x86-64** with glibc 2.17 or later and a processor with SSE4.2
   (x86-64-v2).
+- **Linux aarch64** with glibc 2.17 or later.
 - **macOS arm64**, 14 or later. mlpack's own loops use one thread there, and
   Accelerate, macOS's BLAS, may use more.
 
@@ -35,7 +36,7 @@ The library comes compiled, in a package per platform. On any other platform
 
 ```
 mlpack: libmlpackrkt is not installed
-  mlpack has none for aarch64-linux; to use your own, set MLPACK_NATIVE_LIB_PATH to a directory whose lib/ holds it
+  mlpack has none for riscv64-linux; to use your own, set MLPACK_NATIVE_LIB_PATH to a directory whose lib/ holds it
 ```
 
 To use another platform, compile `libmlpackrkt` from `shim/` with CMake.
@@ -72,6 +73,9 @@ raco test mlpack-test
 nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs
 ```
+
+Nix development covers x86-64 Linux and arm64 macOS: on aarch64 Linux, build the
+library with `scripts/release/build-linux.sh`.
 
 [`plans/layout.md`](plans/layout.md) has the design. `scripts/release/` builds
 the native packages for computers without Nix. mlpack and ensmallen are not in

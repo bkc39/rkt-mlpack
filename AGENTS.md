@@ -15,7 +15,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 | `shim/` | the C++ library `libmlpackrkt`, its header and GoogleTests |
 | `mlpack-lib/` | the Racket library |
 | `mlpack-test/` | the Racket tests |
-| `mlpack-x86_64-linux/`, `mlpack-aarch64-macosx/` | a package per platform for the native library, which is not in git |
+| `mlpack-x86_64-linux/`, `mlpack-aarch64-linux/`, `mlpack-aarch64-macosx/` | a package per platform for the native library, which is not in git |
 | `mlpack/` | the meta package that users install |
 | `mlpack-doc/` | the manual: a guide, and a reference with a file per family |
 | `lint/` | `raco review` rules for the repository's macros: add a macro that binds names. `lint/tests/` holds declarations and, in `.out`, the warnings they must give |
@@ -57,7 +57,7 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
 - Reach OpenMP's functions through `shim/common/threads.hpp`. The macOS library
   has no OpenMP: a second copy of LLVM's runtime in a process, such as another
   package's, aborts it.
-- Keep to C++17 as GCC 10 has it, which builds the Linux package.
+- Keep to C++17 as GCC 10 has it, which builds the Linux packages.
 
 ## Native packages
 
@@ -67,19 +67,19 @@ new platform goes in `native-package.rkt` and in `mlpack-lib/info.rkt`.
 each time Racket starts. To try what a user gets:
 
 ```bash
-scripts/release/build-linux.sh built            # needs Docker; build-macos.sh on macOS
-scripts/release/check-library.sh built
-scripts/release/package.sh mlpack-x86_64-linux built archives
-scripts/release/install-test.sh archives/mlpack-x86_64-linux.zip
+package=mlpack-$(uname -m)-linux                # mlpack-aarch64-macosx on macOS
+scripts/release/build-linux.sh built            # for this architecture; needs Docker; build-macos.sh on macOS
+scripts/release/package.sh "$package" built archives
+scripts/release/install-test.sh "archives/$package.zip"
 scripts/release/server-racket.sh racket.sh      # the build server's Racket
-scripts/release/pkg-build-test.sh archives/mlpack-x86_64-linux.zip racket.sh   # needs Docker
+scripts/release/pkg-build-test.sh archives/mlpack-x86_64-linux.zip racket.sh   # x86-64 only; needs Docker
 ```
 
 `pkg-build-test.sh` installs and tests the last commit's packages as the package
 catalog's build server does: with its Racket, no network, and a failure for any
 output on stderr. Each platform's `NOTICE` names what the library contains and
-every file of `licenses/`: `package.sh` fails when they differ. Keep `license` in
-its `info.rkt` in step.
+every file of `licenses/`: `package.sh` fails when they differ, or when the
+library is for another platform. Keep `license` in its `info.rkt` in step.
 
 `.github/workflows/release.yml` runs these for each pull request that changes
 more than `plans/`, by hand, and for a `v*` tag. Its `pkg-build` job needs the
@@ -91,18 +91,19 @@ down or has changed, a red `pkg-build` is not the change's fault.
 
 A release needs the owner's word. In order:
 
-1. Set `version` in all six packages, `native-version` in `mlpack-lib/info.rkt`
+1. Set `version` in all seven packages, `native-version` in `mlpack-lib/info.rkt`
    and the versions in `mlpack/info.rkt`'s `deps` to the release's.
    `check-tag.sh` fails the tag's run if one of them differs.
 2. Run the workflow by hand on `master`. When it is green, tag the commit `vX`
-   and push the tag: it runs again and drafts a GitHub release with both
-   archives.
+   and push the tag: it runs again and drafts a GitHub release with all
+   three archives.
 3. Write its notes and publish it. The catalog cannot read a draft's archives.
 4. Give https://pkgs.racket-lang.org the packages' sources, dependencies first:
 
    | Package | Source |
    |---|---|
    | `mlpack-x86_64-linux` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-x86_64-linux.zip` |
+   | `mlpack-aarch64-linux` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-aarch64-linux.zip` |
    | `mlpack-aarch64-macosx` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-aarch64-macosx.zip` |
    | `mlpack-lib` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-lib#vX` |
    | `mlpack-doc` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-doc#vX` |
@@ -110,10 +111,10 @@ A release needs the owner's word. In order:
    | `mlpack` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack#vX` |
 
 The first change to the library after a release raises `native-version` and
-`version` in both platforms' packages.
+`version` in every platform's package.
 
 The workflow cannot yet release only the Racket packages: a tag must match every
-version, and it drafts both archives.
+version, and it drafts all three archives.
 
 ## Adding an entry
 
@@ -156,6 +157,9 @@ version, and it drafts both archives.
   `<algorithm>-twin-test.rkt`, whose Python side is `python/<algorithm>.py`.
 - Twins run when `MLPACK_TWIN_PYTHON` names a Python with scikit-learn, as the
   Nix check and shell set it, and are skipped otherwise.
+- Nothing compares results with scikit-learn on aarch64 Linux: `nix flake check`
+  runs the twins on x86-64 Linux and arm64 macOS only, and the release workflow
+  skips them.
 
 ## Rules
 

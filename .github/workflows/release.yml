@@ -32,6 +32,9 @@ jobs:
           - os: ubuntu-latest
             package: mlpack-x86_64-linux
             script: build-linux.sh
+          - os: ubuntu-24.04-arm
+            package: mlpack-aarch64-linux
+            script: build-linux.sh
           - os: macos-latest
             package: mlpack-aarch64-macosx
             script: build-macos.sh
@@ -58,6 +61,9 @@ jobs:
           - os: ubuntu-latest
             package: mlpack-x86_64-linux
             architecture: x64
+          - os: ubuntu-24.04-arm
+            package: mlpack-aarch64-linux
+            architecture: arm64
           - os: macos-latest
             package: mlpack-aarch64-macosx
             architecture: arm64
