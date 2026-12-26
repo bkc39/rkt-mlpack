@@ -89,16 +89,25 @@ down or has changed, a red `pkg-build` is not the change's fault.
 
 ## Releases
 
-A release needs the owner's word. In order:
+A release needs the owner's word. It is one of two kinds:
 
-1. Set `version` in all seven packages, `native-version` in `mlpack-lib/info.rkt`
-   and the versions in `mlpack/info.rkt`'s `deps` to the release's.
-   `check-tag.sh` fails the tag's run if one of them differs.
+- Everything: a change under `shim/`, to `nix/shim.nix` or to a native package
+  raises `native-version` and the `version` of all seven packages.
+- The Racket packages: a change to Racket code alone raises those four, and the
+  native ones stay at the release that built them.
+
+In order:
+
+1. Set those versions, and the ones in `mlpack/info.rkt`'s `deps`, to the
+   release's. `native-version` is in `mlpack-lib/info.rkt`. `check-tag.sh` fails
+   the tag's run for any other mix, and for a native change since the release
+   that `native-version` names.
 2. Run the workflow by hand on `master`. When it is green, tag the commit `vX`
-   and push the tag: it runs again and drafts a GitHub release with all
-   three archives.
+   and push the tag: it runs again and drafts a GitHub release with all three
+   archives, or with a link to the release that has them.
 3. Write its notes and publish it. The catalog cannot read a draft's archives.
-4. Give https://pkgs.racket-lang.org the packages' sources, dependencies first:
+4. Give https://pkgs.racket-lang.org the packages' sources, dependencies first.
+   The three native entries move only in a release of everything:
 
    | Package | Source |
    |---|---|
@@ -109,12 +118,6 @@ A release needs the owner's word. In order:
    | `mlpack-doc` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-doc#vX` |
    | `mlpack-test` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-test#vX` |
    | `mlpack` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack#vX` |
-
-The first change to the library after a release raises `native-version` and
-`version` in every platform's package.
-
-The workflow cannot yet release only the Racket packages: a tag must match every
-version, and it drafts all three archives.
 
 ## Adding an entry
 
