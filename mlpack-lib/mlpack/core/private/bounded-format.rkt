@@ -102,7 +102,7 @@
     (cond
       [full? (cut! '())]
       [(not seen) (copy-once part)]
-      [(eq? seen open) (fresh open)]
+      [(text? seen) (fresh seen)]
       [else seen]))
 
   (define (copy-once part)

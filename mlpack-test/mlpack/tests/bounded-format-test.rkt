@@ -209,7 +209,8 @@
     ,(list (half-hidden 'secret 1) (half-hidden 'secret 2) (range 2000))
     ,(let ([v (long-cyclic-vector)])
        (vector-set! v 2 v)
-       v)))
+       v)
+    ,(let ([big (expt 10 1000)]) (list big big))))
 
 (test-case "what stands for a part that is left out has no label under print-graph"
   (parameterize ([print-graph #t])
