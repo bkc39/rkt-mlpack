@@ -152,9 +152,24 @@ for source in "${native_sources[@]}"; do
   change "$path"
   expect 1 v1.2 "the native packages' sources changed after v1.1: $path"
 done
+# Written out, so that a source missing from the list is missed here.
+changed=(
+  LICENSE
+  flake.lock
+  flake.nix
+  mlpack-aarch64-linux/NOTICE
+  mlpack-aarch64-macosx/NOTICE
+  mlpack-x86_64-linux/NOTICE
+  nix/armadillo.nix
+  scripts/release/build-linux.sh
+  scripts/release/build-macos.sh
+  scripts/release/compile-linux.sh
+  scripts/release/package.sh
+  shim/tests/test_kmeans.cpp
+)
 released 1.1 1.2
-change flake.nix nix/armadillo.nix scripts/release/package.sh
-expect 1 v1.2 "after v1.1: flake.nix nix/armadillo.nix scripts/release/package.sh"
+change "${changed[@]}"
+expect 1 v1.2 "the native packages' sources changed after v1.1: ${changed[*]}"
 released 1.1 1.2
 git -C "$tree" mv shim/CMakeLists.txt shim/moved.txt
 commit "moves a file of shim"
