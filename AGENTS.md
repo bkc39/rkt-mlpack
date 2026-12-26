@@ -88,6 +88,10 @@ build server's catalog and logs, download.racket-lang.org, and Docker's
 `racket/pkg-build:deps-x86_64`, whose contents can change: when one of them is
 down or has changed, a red `pkg-build` is not the change's fault.
 
+Nothing compares results with scikit-learn on aarch64 Linux: `nix flake check`
+runs the twins on x86-64 Linux and arm64 macOS only, and the release workflow
+skips them.
+
 ## Releases
 
 A release needs the owner's word. In order:
