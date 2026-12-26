@@ -6,6 +6,7 @@
          (only-in mlpack/core/private/array column->vector host-matrix-rows host-vector->float64)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
+         (only-in mlpack/core/private/exn check-fields)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels encode-labels labels-classes labels-codec shares->labels)
          (only-in mlpack/core/private/saved none-codec)
@@ -107,7 +108,10 @@
                                           random-state))])
     (key-of #'model key))
   (begin
-    (define-result result (tree labels) #:public ((~? classes) n-features-in feature-importances))
+    (define-result result
+                   (tree labels)
+                   #:problem (targets-problem kind)
+                   #:public ((~? classes) n-features-in feature-importances))
     (define-hyperparameters params
       [n-estimators 100]
       (~? [criterion default-criterion])
@@ -120,22 +124,24 @@
     (define/who (fit who X y #:hyperparameters params #:sample-weight [sample-weight #f])
       (check-matrix who 'X X)
       (define-values (codes width labels) ((targets-encode kind) who X y))
-      (result (grow-tree who
-                         (targets-fit kind)
-                         X
-                         codes
-                         sample-weight
-                         #:width width
-                         (~? (~@ #:criterion (choice-code who 'criterion criterion-codes criterion)))
-                         #:n-estimators n-estimators
-                         #:max-depth max-depth
-                         #:min-samples-leaf min-samples-leaf
-                         #:max-features max-features
-                         #:bootstrap bootstrap
-                         #:max-samples max-samples
-                         #:random-state random-state
-                         #:splitter 'splitter)
-              labels))
+      (define tree
+        (grow-tree who
+                   (targets-fit kind)
+                   X
+                   codes
+                   sample-weight
+                   #:width width
+                   (~? (~@ #:criterion (choice-code who 'criterion criterion-codes criterion)))
+                   #:n-estimators n-estimators
+                   #:max-depth max-depth
+                   #:min-samples-leaf min-samples-leaf
+                   #:max-features max-features
+                   #:bootstrap bootstrap
+                   #:max-samples max-samples
+                   #:random-state random-state
+                   #:splitter 'splitter))
+      (check-fields who (targets-problem kind) tree labels)
+      (result tree labels))
     (define-tree-accessors result
                            #:fitted fitted
                            #:n-features-in result-n-features-in
@@ -149,6 +155,7 @@
       ((targets-decode kind) (result-labels v) means))
     (module+ model-submodule
       (require (only-in mlpack/core/private/define-saved define-model-kind))
+      (provide result)
       (define-model-kind model-kind
                          result
                          #:problem (targets-problem kind)

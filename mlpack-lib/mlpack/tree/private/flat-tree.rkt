@@ -407,8 +407,8 @@
                      [impurity float64-vector]
                      [value float64-matrix])
 
-;; A saved model's trees: one tree for a decision tree, and a width of the number
-;; of classes, or 1 for a regressor.
+;; A result's trees: one tree for a decision tree, and a width of the number of
+;; classes, or 1 for a regressor.
 (define (tree-problem tree classes one?)
   (define width (flat-tree-width tree))
   (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
