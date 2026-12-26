@@ -18,9 +18,10 @@ expect() {
   }
 }
 
-x86_64='\x3e' aarch64='\xb7'
-expect mlpack-x86_64-linux $aarch64 "is for aarch64-linux, not for mlpack-x86_64-linux"
-expect mlpack-aarch64-linux $x86_64 "is for x86_64-linux, not for mlpack-aarch64-linux"
-expect mlpack-x86_64-linux $x86_64 ""
-expect mlpack-aarch64-linux $aarch64 ""
+x86_64='\x3e' aarch64='\xb7' riscv='\xf3'
+expect mlpack-x86_64-linux "$aarch64" "is for aarch64-linux, not for mlpack-x86_64-linux"
+expect mlpack-aarch64-linux "$x86_64" "is for x86_64-linux, not for mlpack-aarch64-linux"
+expect mlpack-x86_64-linux "$riscv" "is for RISC-V, which has no package"
+expect mlpack-x86_64-linux "$x86_64" ""
+expect mlpack-aarch64-linux "$aarch64" ""
 echo "package-test: every case passes"

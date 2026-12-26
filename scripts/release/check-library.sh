@@ -14,13 +14,23 @@ fail() {
   echo "check-library: $1" >&2
   exit 1
 }
-check_platform() {
-  [ -z "$package" ] || [ "$package" = "mlpack-$1" ] || fail "$library is for $1, not for $package"
-}
 
 if [ "$(uname)" = Darwin ]; then
   library=libmlpackrkt.dylib
-  check_platform "$(lipo -archs "$library" | sed -E 's/^arm64 *$/aarch64/')-macosx"
+  platform=$(lipo -archs "$library" | sed -E 's/^arm64 *$/aarch64/')-macosx
+else
+  library=libmlpackrkt.so
+  machine=$(LC_ALL=C readelf -h "$library" | sed -nE 's/^ *Machine: *//p')
+  case $machine in
+    *X86-64) platform=x86_64-linux ;;
+    AArch64) platform=aarch64-linux ;;
+    *) fail "$library is for $machine, which has no package" ;;
+  esac
+fi
+[ -z "$package" ] || [ "$package" = "mlpack-$platform" ] ||
+  fail "$library is for $platform, not for $package"
+
+if [ "$(uname)" = Darwin ]; then
   needed=$(otool -L "$library" | awk 'NR > 1 { print $1 }')
   allowed='^(@rpath/libmlpackrkt\.dylib|/usr/lib/.*|/System/Library/.*)$'
   exports=$(nm -gU "$library" | awk '{ print $3 }')
@@ -29,9 +39,6 @@ if [ "$(uname)" = Darwin ]; then
   macos=$(otool -l "$library" | awk '$1 == "minos" { print $2 }')
   echo "check-library: $library needs macOS $macos"
 else
-  library=libmlpackrkt.so
-  machine=$(LC_ALL=C readelf -h "$library" | sed -nE 's/^ *Machine:.*(X86-64|AArch64)$/\1/p')
-  check_platform "$(tr 'A-Z-' 'a-z_' <<<"$machine")-linux"
   needed=$(readelf -d -- *.so* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
   allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-(x86-64\.so\.2|aarch64\.so\.1))$'
   exports=$(nm -D --defined-only "$library" | awk '{ print $3 }')
