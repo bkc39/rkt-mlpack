@@ -204,8 +204,19 @@ done <<'END'
 0.9 0.10
 0.2 0.2.1
 0.2.9 0.2.10
+0.99.999.998 0.99.999.999
 0.9.1 1.0
 END
+
+# A version is one that Racket takes.
+for version in 0.03 0.02.1 0.2.0 0.2.1.0 0.100 0.2.1000 0.2.1.1.1 0.3rc1 00.3 3; do
+  everything "$version"
+  expect 1 "v$version" "$version is not a version in Racket"
+  released 0.2 "$version"
+  expect 1 "v$version" "$version is not a version in Racket"
+done
+released 0.2.0 0.2
+expect 1 v0.2 "the native-version in mlpack-lib/info.rkt is 0.2.0"
 
 # The workflow learns which release has the archives, and only of a good tag.
 # outputs TAG TEXT: what the script leaves for later steps.

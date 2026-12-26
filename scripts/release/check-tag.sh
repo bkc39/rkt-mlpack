@@ -21,21 +21,25 @@ differs() {
 defined() {
   sed -n "s/^(define $2 \"\(.*\)\")\$/\1/p" "$1/info.rkt"
 }
-# newer A B: whether both are versions, and A is after B.
+# valid VERSION: what Racket's valid-version? says of it.
+valid() {
+  local version='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]?)((\.(0|[1-9][0-9]{0,2}))?\.[1-9][0-9]{0,2})?$'
+  [[ $1 =~ $version ]]
+}
+# newer A B: whether version A is after version B.
 newer() {
-  local version='^[0-9]+(\.[0-9]+){1,3}$'
-  [[ $1 =~ $version && $2 =~ $version ]] &&
-    awk -v a="$1" -v b="$2" 'BEGIN {
-      split(a, x, "."); split(b, y, ".")
-      for (i = 1; i <= 4; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
-      exit 1
-    }'
+  awk -v a="$1" -v b="$2" 'BEGIN {
+    split(a, x, "."); split(b, y, ".")
+    for (i = 1; i <= 4; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+    exit 1
+  }'
 }
 
+valid "${tag#v}" || differs "${tag#v} is not a version in Racket"
 native_version=$(defined mlpack-lib native-version)
 native_release=$tag
 native_reason=""
-if newer "${tag#v}" "$native_version"; then
+if valid "$native_version" && newer "${tag#v}" "$native_version"; then
   native_release=v$native_version
   native_reason=", where the native-version in mlpack-lib/info.rkt is $native_version"
 fi
