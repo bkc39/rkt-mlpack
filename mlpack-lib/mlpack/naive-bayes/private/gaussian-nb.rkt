@@ -121,7 +121,7 @@
     (for ([column (in-range (host-matrix-cols raw-var))])
       (when (fl< (fl+ (host-matrix-ref raw-var code column) epsilon) least-variance)
         (raise-mlpack who
-                      "X: column ~a has no variance in class ~a, and var-smoothing adds none"
+                      "X: column ~a has too little variance in class ~a, even with var-smoothing"
                       column
                       (shown class))))))
 

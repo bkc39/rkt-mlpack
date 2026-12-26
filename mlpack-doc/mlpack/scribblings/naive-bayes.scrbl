@@ -33,7 +33,8 @@ class in increasing order, with a sum of 1. By default they are the classes' sha
 the rows.
 
 The largest variance of a column of @racket[X], times @racket[var-smoothing], is added
-to every variance. A fit in which a variance is still 0 fails.
+to every variance. A fit in which a variance is still 0, or too small to divide by,
+fails.
 
 @examples[#:eval ev #:label #f
 (define winds (list*->host-matrix '((1) (2) (3) (7) (9))))

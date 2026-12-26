@@ -95,18 +95,21 @@
                    (gaussian-nb-fit (column -9e153 9e153) '(a a) #:var-smoothing 1.5)]))
 
 (define (variance-refusal column class)
-  (format "gaussian-nb-fit: X: column ~a has no variance in class ~a, and var-smoothing adds none"
+  (format "gaussian-nb-fit: X: column ~a has too little variance in class ~a, even with var-smoothing"
           column
           class))
 
-(test-case "a variance of 0 is refused by class and column"
-  (check-refusals [(variance-refusal 0 "'a") (gaussian-nb-fit (column 7) '(a))]
-                  [(variance-refusal 0 "\"a\"")
-                   (gaussian-nb-fit (list*->host-matrix '((5 1) (5 1) (5 1))) '("b" "a" "a"))]
-                  [(variance-refusal 1 "3")
-                   (gaussian-nb-fit (list*->host-matrix '((0 1) (1 2) (0 5) (1 5) (2 5)))
-                                    '(1 1 3 3 3)
-                                    #:var-smoothing 0)]))
+(test-case "a variance of 0 and one too small to divide by are refused in the same words"
+  (check-refusals
+   [(variance-refusal 0 "'a") (gaussian-nb-fit (column 7) '(a))]
+   [(variance-refusal 0 "\"a\"")
+    (gaussian-nb-fit (list*->host-matrix '((5 1) (5 1) (5 1))) '("b" "a" "a"))]
+   [(variance-refusal 1 "3")
+    (gaussian-nb-fit (list*->host-matrix '((0 1) (1 2) (0 5) (1 5) (2 5)))
+                     '(1 1 3 3 3)
+                     #:var-smoothing 0)]
+   [(variance-refusal 0 "'a")
+    (gaussian-nb-fit (column 1e-155 3e-155 2e-155 7e-155) '(a a b b) #:var-smoothing 0)]))
 
 (test-case "a model, rows or a width that do not fit are refused"
   (define fitted (gaussian-nb-fit (list*->host-matrix '((0 1) (1 5) (3 2) (4 4))) '(a a b b)))
