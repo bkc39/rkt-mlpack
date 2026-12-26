@@ -14,11 +14,13 @@
                   bag
                   displaying
                   half-hidden
+                  needing-unreadable
                   point
                   printing-by-event
                   printing-parts
                   printing-under
                   streamed
+                  struct:needing-unreadable
                   struct:streamed
                   writing))
 
@@ -138,6 +140,16 @@
     (define v (printing-under parameter (not (parameter)) (list part)))
     (check-equal? (bounded-format "~e" v) (format "~e" v))))
 
+(test-case "a part whose printer raises under one parameter raises only where it does under ~e"
+  (define part (needing-unreadable))
+  (define raising (printing-under print-unreadable #f (list part)))
+  (define shared (list (printing-under print-box #f (list part)) raising))
+  (define after-a-long-text (cons (make-string 300 #\q) shared))
+  (check-equal? (bounded-format "~e" after-a-long-text) (format "~e" after-a-long-text))
+  (for* ([show (in-list (list format bounded-format))]
+         [v (in-list (list raising shared))])
+    (check-exn #rx"^print-unreadable is #f$" (lambda () (show "~e" v)))))
+
 (test-case "a refusal of a value that ~e prints whole has the text of ~e"
   (define X (list*->host-matrix '((0 0) (0 1))))
   (for ([v (in-list small-values)])
@@ -193,6 +205,7 @@
     (,(writing (list "" (range 2000))) "\"\"(0 1 2 ")
     (,(printing-under print-boolean-long-form #t (list (make-list 2000 #t))) "'(#true #true ")
     (,(list (printing-by-event #"part") (range 2000)) "'(part (0 1 2 ")
+    (,(list struct:needing-unreadable (range 2000)) "'(#<struct-type:needing-unreadable> (0 1 2 ")
     (,(list (hash 'a (point 1 (range 2000)))) "'(#hash((a . #(struct:point 1 (0 1 2 ")))
 
 (test-case "any other value too large to print whole is shown by its start"

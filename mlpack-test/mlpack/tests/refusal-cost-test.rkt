@@ -9,7 +9,14 @@
          (only-in racket/flonum make-flvector)
          (only-in racket/list range)
          (only-in racket/match match-define)
-         (only-in racket/set list->mutable-set list->set list->weak-set set set-add! set-remove!)
+         (only-in racket/set
+                  chaperone-hash-set
+                  list->mutable-set
+                  list->set
+                  list->weak-set
+                  set
+                  set-add!
+                  set-remove!)
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
@@ -26,8 +33,9 @@
 (define most-bytes 2000000)
 
 (define (check-cheap name v)
-  (define (show)
-    (bounded-format "got ~e" v))
+  (check-cheap-to-show name (lambda () (bounded-format "got ~e" v))))
+
+(define (check-cheap-to-show name show)
   (show)
   (define bytes (allocated show))
   (check-true (< bytes most-bytes) (format "~a: ~a bytes" name bytes)))
@@ -70,6 +78,22 @@
   (for ([row (in-list (large-values))])
     (match-define (list name v) row)
     (check-cheap name v)))
+
+(define (failing-when-first-read)
+  (define read? #f)
+  (define (read-element _set v)
+    (unless read?
+      (set! read? #t)
+      (error "changed"))
+    v)
+  (define (same _set v)
+    v)
+  (chaperone-hash-set (list->mutable-set '(1)) same same same read-element))
+
+(test-case "a set that fails while it is read does not make a message cost more"
+  (define parts (range many))
+  (check-cheap-to-show "a list with such a set"
+                       (lambda () (bounded-format "~e" (list (failing-when-first-read) parts)))))
 
 (define (doubled depth combine)
   (for/fold ([v 1]) ([_ (in-range depth)])

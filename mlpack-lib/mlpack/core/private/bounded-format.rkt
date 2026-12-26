@@ -215,7 +215,7 @@
     (shortened replay (zero? left)))
 
   (define copied (copy v))
-  (values copied cut?))
+  (list copied cut?))
 
 ;; Under any other setting a long value can print short.
 (define (printed-in-full?)
@@ -226,16 +226,20 @@
   (define (print-excerpt v width)
     ;; A quote mark is one character, of four parts.
     (define (copy copies-part?)
-      (excerpt v (* 4 width) copies-part?))
-    (define-values (copied cut?)
-      (if (printed-in-full?)
-          (copy printed-in-full?)
-          (values v #f)))
+      (attempt (lambda () (excerpt v (* 4 width) copies-part?))))
+    ;; A copy can run the printer of a shared part under a parameter where Racket does
+    ;; not, and there it can raise.
     (define (print-again)
-      (define-values (copied _cut?) (copy (lambda () #t)))
-      (print-value copied width))
-    ;; Printing a hash fails when another thread changes it.
-    (or (attempt (lambda () (print-value (if cut? copied v) width))) (print-again)))
+      (match (copy (lambda () #t))
+        [#f (print-value v width)]
+        [(list copied _) (print-value copied width)]))
+    (match (if (printed-in-full?)
+               (copy printed-in-full?)
+               (list v #f))
+      [#f (print-value v width)]
+      ;; Printing a hash fails when another thread changes it.
+      [(list copied cut?)
+       (or (attempt (lambda () (print-value (if cut? copied v) width))) (print-again))]))
   (parameterize ([error-value->string-handler print-excerpt])
     (apply format message args)))
 

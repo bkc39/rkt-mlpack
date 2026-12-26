@@ -4,6 +4,7 @@
 
 (provide (struct-out displaying)
          (struct-out half-hidden)
+         (struct-out needing-unreadable)
          printing-by-event
          printing-parts
          printing-under
@@ -51,6 +52,13 @@
 (struct printing-by-event (text)
   #:property prop:custom-write
   (lambda (v port _mode) (sync (write-bytes-avail-evt (printing-by-event-text v) port))))
+
+(struct needing-unreadable ()
+  #:property prop:custom-write
+  (lambda (_v port _mode)
+    (unless (print-unreadable)
+      (error "print-unreadable is #f"))
+    (write-string "part" port)))
 
 (struct bag (parts)
   #:property prop:custom-write
