@@ -83,7 +83,12 @@
                         (cons (format "~a: tree: expected a flat-tree, got 'a" name)
                               (lambda () (make-with name 'a classes))))))
 
-(test-case "a result made by hand whose tree is a huge number is refused with a short message"
+(test-case "a result made by hand whose tree or labels are a huge number is refused with a short message"
   (check-cheap-refusals
    [(string-append "decision-tree-regressor-result: tree: expected a flat-tree, got " huge-shown)
-    (decision-tree-regressor-result huge)]))
+    (decision-tree-regressor-result huge)]
+   [(string-append "decision-tree-classifier-result: labels: expected a fit's labels, got "
+                   huge-shown)
+    (decision-tree-classifier-result (leaves 1 2) huge)]
+   [(string-append "random-forest-regressor-result: labels: expected #f, got " huge-shown)
+    (random-forest-regressor-result (leaves 2 1) huge)]))

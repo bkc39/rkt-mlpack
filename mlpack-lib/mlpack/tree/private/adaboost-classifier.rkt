@@ -11,12 +11,18 @@
                   host-vector-dtype
                   host-vector-length
                   host-vector-memory
-                  host-vector-ref)
+                  host-vector-ref
+                  host-vector?)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes)
+         (only-in mlpack/core/private/labels
+                  decode-labels
+                  encode-labels
+                  labels-classes
+                  labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model call-with-native-model)
          (only-in mlpack/core/private/scalars
@@ -174,14 +180,24 @@
       (sum-problem (host-vector->list weights))
       (format "weights: expected ~a, one for each tree, got ~a" trees given)))
 
-(define (adaboost-problem tree labels weights)
-  (define classes (length (labels-classes labels)))
-  (define dtype (host-vector-dtype weights))
+(define (votes-problem tree classes weights)
   (cond
-    [(not (eq? dtype 'float64)) (format "weights: expected a float64 vector, got ~a" dtype)]
     [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
     [(tree-problem tree classes #f)]
     [else (weights-problem (sub1 (host-vector-length (flat-tree-starts tree))) weights)]))
+
+(define (weights-type-problem weights)
+  (cond
+    [(not (host-vector? weights))
+     (bounded-format "weights: expected a float64 vector, got ~e" weights)]
+    [(not (eq? (host-vector-dtype weights) 'float64))
+     (format "weights: expected a float64 vector, got ~a" (host-vector-dtype weights))]
+    [else #f]))
+
+(define (adaboost-problem tree labels weights)
+  (or (labels-problem labels)
+      (weights-type-problem weights)
+      (votes-problem tree (length (labels-classes labels)) weights)))
 
 (define (checked who result X)
   (check-width who 'X X (adaboost-classifier-result-n-features-in (fitted who result)))

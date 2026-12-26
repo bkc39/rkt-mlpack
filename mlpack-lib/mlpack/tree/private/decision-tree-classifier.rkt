@@ -10,9 +10,9 @@
          (only-in "flat-tree.rkt"
                   define-tree-accessors
                   grow-tree
+                  labelled-tree-problem
                   labels->codes
                   mlpackrkt-tree-classifier-fit
-                  tree-problem
                   tree-values))
 
 (provide decision-tree-classifier-fit
@@ -27,7 +27,7 @@
                #:public (classes n-features-in depth n-leaves feature-importances))
 
 (define (decision-tree-classifier-problem tree labels)
-  (tree-problem tree (length (labels-classes labels)) #t))
+  (labelled-tree-problem tree labels #t))
 
 (define-hyperparameters decision-tree-classifier-params
   [criterion 'gini]

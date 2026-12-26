@@ -23,7 +23,7 @@
          (only-in mlpack/core/private/define-saved define-model-record)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn problem-guard raise-mlpack)
-         (only-in mlpack/core/private/labels labels-codes)
+         (only-in mlpack/core/private/labels labels-classes labels-codes labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model call-with-native-model)
          (only-in mlpack/core/private/saved unbacked-count-max)
@@ -63,6 +63,7 @@
          flat-tree-width
          flat-tree?
          grow-tree
+         labelled-tree-problem
          labels->codes
          mlpackrkt-tree-classifier-fit
          mlpackrkt-tree-regressor-fit
@@ -414,6 +415,9 @@
   (if (flat-tree? tree)
       (outputs-problem tree classes one?)
       (bounded-format "tree: expected a flat-tree, got ~e" tree)))
+
+(define (labelled-tree-problem tree labels one?)
+  (or (labels-problem labels) (tree-problem tree (length (labels-classes labels)) one?)))
 
 (define (outputs-problem tree classes one?)
   (define width (flat-tree-width tree))

@@ -4,6 +4,7 @@
                      (only-in racket/syntax format-id)
                      syntax/parse/pre)
          (only-in mlpack/core/private/array column->vector host-matrix-rows host-vector->float64)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields)
@@ -16,6 +17,7 @@
                   define-tree-accessors
                   flat-tree-codec
                   grow-tree
+                  labelled-tree-problem
                   labels->codes
                   mlpackrkt-tree-classifier-fit
                   mlpackrkt-tree-regressor-fit
@@ -59,14 +61,16 @@
            encode-classes
            shares->labels
            labels-codec
-           (lambda (tree labels) (tree-problem tree (length (labels-classes labels)) #f))))
+           (lambda (tree labels) (labelled-tree-problem tree labels #f))))
 
 (define numbers
   (targets mlpackrkt-tree-regressor-fit
            encode-numbers
            (lambda (_ means) (column->vector means))
            none-codec
-           (lambda (tree _) (tree-problem tree #f #f))))
+           (lambda (tree labels)
+             (or (tree-problem tree #f #f)
+                 (and labels (bounded-format "labels: expected #f, got ~e" labels))))))
 
 (define criterion-codes (hasheq 'gini 0 'entropy 1))
 

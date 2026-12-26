@@ -16,6 +16,8 @@
                   check-cheap-refusals
                   check-refusals
                   floats
+                  huge
+                  huge-shown
                   noise)
          (only-in "private/model-bytes.rkt" invalid mlpack-u16s sealed two-classes)
          (only-in "private/model-probes.rkt" three-rows)
@@ -150,6 +152,12 @@
          (unmade "the tree has 2 outputs for 1 classes" (lambda () (by-hand #:classes '(a))))
          (unmade "the tree has 1 outputs for 2 classes"
                  (lambda () (by-hand #:tree one-output #:weights (floats 1.0)))))))
+
+(test-case "a result made by hand whose weights are a huge number is refused with a short message"
+  (define tree (stumps 2))
+  (check-cheap-refusals
+   [(string-append "adaboost-classifier-result: weights: expected a float64 vector, got " huge-shown)
+    (by-hand #:tree tree #:weights huge)]))
 
 (define honest-weights '((37.42994775023705 2.0) (1.0 0.0) (1e-9 1e-9) (1.0 -1.1102230246251565e-16)))
 
