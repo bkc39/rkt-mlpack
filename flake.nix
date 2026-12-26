@@ -118,6 +118,7 @@
           reviewInputs = {
             nativeBuildInputs = [
               pkgs.gitMinimal
+              pkgs.jq
               racketTools
             ]
             ++ lib.optional (!isDarwin) pkgs.binutils;
@@ -130,6 +131,7 @@
               { raco-review "$file" || true; } | sed "s|^$PWD/||" | diff "$file.out" -
             done
             bash scripts/release/check-tag-test.sh
+            bash scripts/release/draft-test.sh
             ${lib.optionalString (!isDarwin) "bash scripts/release/package-test.sh"}
             touch $out
           '';

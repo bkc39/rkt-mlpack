@@ -120,16 +120,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
       NATIVE_RELEASE: ${{ needs.tag.outputs.native-release }}
     steps:
+      - uses: actions/checkout@v7
       - if: env.NATIVE_RELEASE == github.ref_name
         uses: actions/download-artifact@v8
         with:
           pattern: mlpack-*
           path: archives
           merge-multiple: true
-      - if: env.NATIVE_RELEASE == github.ref_name
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" archives/*
-      - if: env.NATIVE_RELEASE != github.ref_name
-        run: |
-          link=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/${NATIVE_RELEASE:?}
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "The native packages are those of release [$NATIVE_RELEASE]($link)."
+      - run: scripts/release/draft.sh "$GITHUB_REF_NAME" "$NATIVE_RELEASE" archives
