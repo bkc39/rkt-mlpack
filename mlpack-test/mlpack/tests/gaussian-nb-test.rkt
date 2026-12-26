@@ -4,7 +4,7 @@
          (only-in mlpack/core/private/native most-threads)
          mlpack/naive-bayes
          (only-in mlpack/naive-bayes/private/gaussian-nb gaussian-nb-result-raw-var)
-         (only-in racket/list append* index-of make-list shuffle take-right)
+         (only-in racket/list append* first index-of make-list shuffle take-right)
          (only-in racket/match match match-define match-lambda)
          (only-in racket/math pi sqr)
          rackunit
@@ -162,11 +162,8 @@
   (define pairs
     (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
       (random-seed seed)
-      (shuffle (map cons rows y))))
-  (for/lists (moved-rows moved-y)
-             ([pair (in-list pairs)])
-             (match pair
-               [(cons row label) (values row label)])))
+      (shuffle (map list rows y))))
+  (apply values (apply map list pairs)))
 
 (test-case "the order of the rows does not matter"
   (define-values (rows y) (three-classes))
@@ -331,12 +328,10 @@
                   (match cell
                     [(list n m v) (* n (+ v (sqr (- m mean))))]))
          total)))
-  (define-values (counted theta raw-var)
-    (for/lists (ns theta raw-var)
-               ([row (in-list cells)])
-               (match (apply map list row)
-                 [(list (cons n _) means vars) (values n means vars)])))
-  (values counted theta raw-var (* var-smoothing (apply max spreads))))
+  (define (transposed rows)
+    (apply map list rows))
+  (match-define (list ns theta raw-var) (transposed (map transposed cells)))
+  (values (map first ns) theta raw-var (* var-smoothing (apply max spreads))))
 
 (test-case "the fits of two parts of the rows hold what the fit of all rows needs"
   (define-values (rows y) (three-classes))

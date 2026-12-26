@@ -48,7 +48,7 @@
    (for*/list ([value (in-list '(+nan.0 +inf.0 -inf.0))]
                [X (in-value (list*->host-matrix `((0 1) (1 5) (3 ,value) (4 4))))]
                [procedure (in-list (cons (cons 'gaussian-nb-fit
-                                               (lambda (_ X) (gaussian-nb-fit X '(a a b b))))
+                                               (lambda (_ rows) (gaussian-nb-fit rows '(a a b b))))
                                          predictions))])
      (match-define (cons who call) procedure)
      (cons (format "~a: X: expected finite values, got ~a at row 2, column 1" who value)
@@ -94,9 +94,9 @@
                   ["gaussian-nb-fit: var-smoothing: the value is too large for the variances of X"
                    (gaussian-nb-fit (column -9e153 9e153) '(a a) #:var-smoothing 1.5)]))
 
-(define (variance-refusal column class)
+(define (variance-refusal place class)
   (format "gaussian-nb-fit: X: column ~a has too little variance in class ~a, even with var-smoothing"
-          column
+          place
           class))
 
 (test-case "a variance of 0 and one too small to divide by are refused in the same words"
