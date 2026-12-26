@@ -48,9 +48,10 @@ add_library(mlpackrkt SHARED src/adaboost.cpp src/core.cpp src/dbscan.cpp src/de
   src/projection.cpp src/radical.cpp src/scalers.cpp src/single_linkage.cpp
   src/trees.cpp src/tsvd.cpp)
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
-# Clang fuses a product with its sum on arm64, which rounds differently: not in
-# the trees, mlpack's gains included, nor in naive Bayes, so that they are the
-# same everywhere.
+# Clang fuses a product with its sum on arm64, which rounds differently. It does
+# not in what it compiles for these files: the trees, mlpack's gains included, and
+# naive Bayes. A template that another file compiles too, such as arma::var's, can
+# still come from there.
 set_source_files_properties(src/adaboost.cpp src/decision_tree.cpp src/naive_bayes.cpp
   PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 set_target_properties(mlpackrkt PROPERTIES
