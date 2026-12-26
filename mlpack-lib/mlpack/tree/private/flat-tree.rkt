@@ -39,6 +39,7 @@
                   fl+
                   fl-
                   fl/
+                  fl<
                   fl>
                   flvector-length
                   flvector-ref
@@ -315,29 +316,37 @@
       (divide! xs sum)
       (fill! xs 0.0)))
 
+;; Of a finite x of more than 0. A double, which its reciprocal need not be.
+(define (greatest-power-of-two-within x)
+  (define exact (inexact->exact x))
+  (real->double-flonum (/ (expt 2 (sub1 (integer-length (numerator exact)))) (denominator exact))))
+
 ;; scikit-learn's feature_importances_. A tree's shares are worked out for the
 ;; columns it splits on only, so that a forest costs its nodes and its columns
 ;; and not their product.
 (define (tree-importances tree)
   (match-define (flat-tree n _ starts feature left right _ _ weight impurity _) tree)
-  (define (weighted-impurity node)
-    (fl* (host-vector-ref weight node) (host-vector-ref impurity node)))
-  (define (gain root node)
-    (fl- (fl- (weighted-impurity node) (weighted-impurity (+ root (host-vector-ref left node))))
-         (weighted-impurity (+ root (host-vector-ref right node)))))
   (define total (make-flvector n 0.0))
   (define (add-shares! root end)
+    (define root-weight (host-vector-ref weight root))
+    ;; so that no product of a weight and an impurity leaves a double's range
+    (define unit
+      (if (fl< 0.0 root-weight +inf.0)
+          (greatest-power-of-two-within root-weight)
+          1.0))
+    (define (weighted-impurity node)
+      (fl* (fl/ (host-vector-ref weight node) unit) (host-vector-ref impurity node)))
+    (define (gain node)
+      (fl- (fl- (weighted-impurity node) (weighted-impurity (+ root (host-vector-ref left node))))
+           (weighted-impurity (+ root (host-vector-ref right node)))))
     (define gains (make-hasheqv))
     (for ([node (in-range root end)]
           #:unless (= (host-vector-ref left node) -1))
-      (hash-update! gains
-                    (host-vector-ref feature node)
-                    (lambda (sum) (fl+ sum (gain root node)))
-                    0.0))
+      (hash-update! gains (host-vector-ref feature node) (lambda (sum) (fl+ sum (gain node))) 0.0))
     (define columns (sort (hash-keys gains) <))
     (define scaled
       (for/list ([column (in-list columns)])
-        (fl/ (hash-ref gains column) (host-vector-ref weight root))))
+        (fl/ (hash-ref gains column) (fl/ root-weight unit))))
     (define sum
       (for/fold ([sum 0.0]) ([share (in-list scaled)])
         (fl+ sum share)))
