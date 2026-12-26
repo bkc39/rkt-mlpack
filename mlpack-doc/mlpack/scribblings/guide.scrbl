@@ -107,8 +107,8 @@ DBSCAN's label for noise is -1:
 (remove-duplicates (host-vector->list (cluster-labels (dbscan-fit X))))
 ]
 
-A result type exported again with @racket[contract-out] keeps its pattern by position
-and loses its pattern by keyword:
+A result type with a constructor can be exported again with @racket[contract-out]. It keeps
+its pattern by position and loses its pattern by keyword:
 
 @examples[#:eval ev #:label #f
 (module contracted racket/base
@@ -125,6 +125,17 @@ and loses its pattern by keyword:
    (local-require 'contracted)
    (match fit
      [(kmeans-result #:inertia) inertia])))
+]
+
+A pattern by keyword with as many items as the type has fields is taken as one by position:
+it compiles, and matches no result.
+
+@examples[#:eval ev #:label #f
+(let ()
+  (local-require 'contracted)
+  (match fit
+    [(kmeans-result #:inertia i #:labels l) i]
+    [_ 'no-match]))
 ]
 
 @racket[let-result] binds accessors without naming the type, so it takes any result that has them.
