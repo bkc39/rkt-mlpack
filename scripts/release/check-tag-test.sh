@@ -117,7 +117,7 @@ released() {
   commit "the Racket packages are $2"
 }
 commit() {
-  git -C "$tree" add --all
+  git -C "$tree" -c core.excludesFile=/dev/null add --all
   git -C "$tree" -c user.name=test -c user.email=test@example.org commit --quiet --message "$1"
 }
 # change PATH...: a commit that adds a line to each.
@@ -204,6 +204,8 @@ done <<'END'
 0.9 0.10
 0.2 0.2.1
 0.2.9 0.2.10
+0.2 0.2.0.1
+0.2.1 0.2.1.1
 0.99.999.998 0.99.999.999
 0.9.1 1.0
 END
@@ -233,7 +235,18 @@ outputs v1.2 "native-release=v1.2"
 outputs v1.3 ""
 released 1.1 1.2
 outputs v1.2 "native-release=v1.1"
-change shim/src/kmeans.cpp
+echo "; not committed" >>"$tree/shim/src/kmeans.cpp"
 outputs v1.2 ""
 
+# A comparison that fails is not one that finds nothing.
+released 1.1 1.2
+mkdir "$tree/bin"
+cat >"$tree/bin/git" <<END
+#!/usr/bin/env bash
+[ "\$1" != diff ] || { echo "no diff today" >&2; exit 3; }
+exec "$(command -v git)" "\$@"
+END
+chmod +x "$tree/bin/git"
+PATH=$tree/bin:$PATH expect 3 v1.2 "no diff today"
+PATH=$tree/bin:$PATH outputs v1.2 ""
 echo "check-tag-test: every case passes"
