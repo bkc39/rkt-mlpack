@@ -244,7 +244,7 @@ outputs v1.2 ""
 released 1.1 1.2
 mkdir "$tree/bin"
 cat >"$tree/bin/git" <<END
-#!/usr/bin/env bash
+#!$(command -v bash)
 [ "\$1" != diff ] || { echo "no diff today" >&2; exit 3; }
 exec "$(command -v git)" "\$@"
 END

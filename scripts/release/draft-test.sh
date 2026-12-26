@@ -9,8 +9,9 @@ work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
 export work
 mkdir "$work"/{archives,bin}
-cat >"$work/bin/gh" <<'END'
-#!/usr/bin/env bash
+# Nix's sandbox has no /usr/bin/env.
+echo "#!$(command -v bash)" >"$work/bin/gh"
+cat >>"$work/bin/gh" <<'END'
 set -euo pipefail
 case "$1 $2" in
   "release view")
