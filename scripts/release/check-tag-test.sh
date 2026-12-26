@@ -10,6 +10,10 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 packages=(mlpack mlpack-{lib,doc,test,{x86_64,aarch64}-linux,aarch64-macosx})
 tree=$(mktemp -d)
 trap 'rm -rf "${tree:?}"' EXIT
+# What the native packages are made from, as check-tag.sh lists it.
+sources=(shim flake.lock nix/{ensmallen,mlpack,release-sources,shim}.nix
+  scripts/release/{build-linux,build-macos,compile-linux}.sh LICENSE
+  mlpack-{{x86_64,aarch64}-linux,aarch64-macosx})
 
 reset() {
   local package
@@ -77,13 +81,16 @@ done
 # released OLD NEW: a repository with everything released as OLD, and then the
 # Racket packages raised to NEW.
 released() {
-  local package
+  local package source
   rm -rf "${tree:?}"/* "$tree/.git"
   reset
   echo "*.bak" >"$tree/.gitignore"
   sed -i.bak "s/\"1\.2\"/\"$1\"/g" "$tree"/mlpack*/info.rkt
   mkdir -p "$tree"/{shim/src,nix}
-  touch "$tree"/{shim/src/kmeans.cpp,shim/CMakeLists.txt,nix/{shim,racket}.nix}
+  touch "$tree"/{shim/src/kmeans.cpp,shim/CMakeLists.txt,nix/racket.nix}
+  for source in "${sources[@]}"; do
+    [ -d "$tree/$source" ] || touch "$tree/$source"
+  done
   git -C "$tree" init --quiet --initial-branch main
   commit "everything is $1"
   git -C "$tree" tag "v$1"
@@ -109,23 +116,39 @@ change() {
 
 # The Racket packages alone.
 released 1.1 1.2
-change mlpack-lib/main.rkt nix/racket.nix README.md
+change mlpack-lib/main.rkt flake.nix nix/racket.nix scripts/release/check-library.sh README.md
 expect 0 v1.2 "the Racket packages are 1.2, and the native ones stay at 1.1"
 expect 1 1.2 "the version in mlpack/info.rkt is 1.2"
 sed -i.bak 's/,native-version/"1.1"/' "$tree/mlpack-lib/info.rkt"
 expect 0 v1.2 "the native ones stay at 1.1"
 
 # The native packages' sources are those of their release.
-for path in shim/src/kmeans.cpp shim/new.hpp nix/shim.nix \
-  mlpack-{x86_64-linux,aarch64-linux,aarch64-macosx}/{info.rkt,native-libs/libmlpackrkt.so}; do
+changes=(shim/src/kmeans.cpp mlpack-{x86_64-linux,aarch64-linux,aarch64-macosx}/info.rkt)
+for source in "${sources[@]}"; do
+  [ -e "$root/$source" ] || {
+    echo "check-tag-test: there is no $source, which check-tag.sh compares" >&2
+    exit 1
+  }
+  path=$source
+  [ ! -d "$root/$source" ] || path=$source/new/file
+  changes+=("$path")
+done
+for path in "${changes[@]}"; do
   released 1.1 1.2
   change "$path"
-  expect 1 v1.2 "the native packages changed after v1.1: $path"
+  expect 1 v1.2 "the native packages' sources changed after v1.1: $path"
 done
+listed=$(bash -c "$(sed -n '/^natives=/p; /^native_sources=(/,/^)/p' "$root/scripts/release/check-tag.sh")
+  printf '%s\n' \"\${native_sources[@]}\"")
+[ "$listed" = "$(printf '%s\n' "${sources[@]}")" ] || {
+  echo "check-tag-test: check-tag.sh's native_sources are not the ones tested here:" >&2
+  diff <(printf '%s\n' "${sources[@]}") - <<<"$listed" >&2 || true
+  exit 1
+}
 released 1.1 1.2
 git -C "$tree" mv shim/CMakeLists.txt CMakeLists.txt
 commit "moves a file out of shim"
-expect 1 v1.2 "the native packages changed after v1.1: shim/CMakeLists.txt"
+expect 1 v1.2 "the native packages' sources changed after v1.1: shim/CMakeLists.txt"
 released 1.1 1.2
 change shim/{1,2,3,4,5,6,7}.cpp
 expect 1 v1.2 "after v1.1: shim/1.cpp, shim/2.cpp, shim/3.cpp, shim/4.cpp, shim/5.cpp and 2 more"

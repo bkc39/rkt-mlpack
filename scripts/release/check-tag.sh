@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check that a release's tag is "v" and the version of every package, and every
 # version of one that another asks for. The native packages may stay at an older
-# native-version when nothing of theirs has changed since that release.
+# native-version when nothing they are made from has changed since that release.
 # $GITHUB_OUTPUT, when set, gets the release that has their archives.
 set -euo pipefail
 
@@ -12,6 +12,15 @@ set -euo pipefail
 tag=$1
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 natives=(mlpack-{{x86_64,aarch64}-linux,aarch64-macosx})
+# What the native archives are made from, without flake.nix and package.sh.
+native_sources=(
+  shim
+  flake.lock
+  nix/{ensmallen,mlpack,release-sources,shim}.nix
+  scripts/release/{build-linux,build-macos,compile-linux}.sh
+  LICENSE
+  "${natives[@]}"
+)
 
 failed=0
 differs() {
@@ -74,10 +83,10 @@ if [ "$native_tag" = "$tag" ]; then
 elif git rev-parse --quiet --verify "refs/tags/$native_tag^{commit}" >/dev/null 2>&1; then
   kind="the Racket packages are ${tag#v}, and the native ones stay at $native_version"
   changed=$(git diff --name-only --no-renames "refs/tags/$native_tag" -- \
-    shim nix/shim.nix "${natives[@]}" | awk '
+    "${native_sources[@]}" | awk '
       NR <= 5 { paths = paths (NR > 1 ? ", " : "") $0 }
       END { if (NR) print paths (NR > 5 ? " and " NR - 5 " more" : "") }')
-  [ -z "$changed" ] || differs "the native packages changed after $native_tag: $changed"
+  [ -z "$changed" ] || differs "the native packages' sources changed after $native_tag: $changed"
 else
   differs "$native_tag, the release of its native packages, is not a tag in this checkout"
 fi
