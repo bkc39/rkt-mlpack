@@ -73,6 +73,9 @@ nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs
 ```
 
+Nix development covers x86-64 Linux and arm64 macOS: on aarch64 Linux, build the
+library with `scripts/release/build-linux.sh`.
+
 [`plans/layout.md`](plans/layout.md) has the design. `scripts/release/` builds
 the native packages for computers without Nix. mlpack and ensmallen are not in
 nixpkgs, so `nix/` packages them.

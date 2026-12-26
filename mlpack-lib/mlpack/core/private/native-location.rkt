@@ -32,6 +32,13 @@
 (define (raise-not-installed advice)
   (raise-mlpack 'mlpack "libmlpackrkt is not installed\n  ~a" advice))
 
+(define (checkout-advice package dir)
+  (format (match package
+            ['mlpack-aarch64-linux
+             "in a checkout, `scripts/release/build-linux.sh built` builds it: copy built/lib* to ~a"]
+            [_ "in a checkout, `nix run .#copy-native-libs` puts it in ~a"])
+          dir))
+
 (define (packaged-libs-dir package index)
   (define dir
     (with-handlers ([exn:fail:filesystem:missing-module?
@@ -40,7 +47,7 @@
                                                     package)))])
       (simplify-path (dynamic-require index 'native-libs-dir))))
   (unless (directory-exists? dir)
-    (raise-not-installed (format "in a checkout, `nix run .#copy-native-libs` puts it in ~a" dir)))
+    (raise-not-installed (checkout-advice package dir)))
   dir)
 
 (define (native-libs-dir #:package [package (native-package)] #:index [index package-index])

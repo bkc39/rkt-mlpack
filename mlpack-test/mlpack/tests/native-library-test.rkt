@@ -7,7 +7,7 @@
          (only-in mlpack/core/private/native-package native-package this-platform)
          (only-in pkg/lib pkg-directory)
          (only-in racket/file delete-directory/files make-temporary-directory)
-         (only-in racket/match match)
+         (only-in racket/match match match-define)
          (only-in racket/port with-output-to-string)
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
@@ -76,10 +76,27 @@
      (check-exn
       #rx"^mlpack: libmlpackrkt is not installed\n  install it with `raco pkg install mlpack-vax`$"
       (lambda ()
-        (native-libs-dir #:package 'mlpack-vax #:index (module-path-index-join 'mlpack-vax #f))))
-     (define checkout (module-path-index-join '(submod mlpack/tests/native-library-test checkout) #f))
-     (check-exn #rx"^mlpack: libmlpackrkt is not installed\n  in a checkout, .* /no/such/native-libs$"
-                (lambda () (native-libs-dir #:index checkout))))))
+        (native-libs-dir #:package 'mlpack-vax #:index (module-path-index-join 'mlpack-vax #f)))))))
+
+(define checkout-advice
+  '(("`nix run .#copy-native-libs` puts it in "
+     ("x86_64-linux" "x86_64-linux-natipkg" "aarch64-macosx" "aarch64-darwin"))
+    ("`scripts/release/build-linux.sh built` builds it: copy built/lib* to "
+     ("aarch64-linux" "aarch64-linux-natipkg"))))
+
+(test-case "a checkout without the library says how to build it on each platform"
+  (define checkout (module-path-index-join '(submod mlpack/tests/native-library-test checkout) #f))
+  (call-without-override
+   (lambda ()
+     (for ([row (in-list checkout-advice)])
+       (match-define (list advice platforms) row)
+       (define expected
+         (format "mlpack: libmlpackrkt is not installed\n  in a checkout, ~a/no/such/native-libs"
+                 advice))
+       (for ([platform (in-list platforms)])
+         (check-exn (regexp (format "^~a$" (regexp-quote expected)))
+                    (lambda () (native-libs-dir #:package (native-package platform) #:index checkout))
+                    platform))))))
 
 (test-case "a library that does not load says what to do"
   (call-with-directory
