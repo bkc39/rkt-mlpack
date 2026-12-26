@@ -14,7 +14,7 @@
                   random-forest-regressor-result)
          (only-in racket/match match-define)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals))
+         (only-in "private/laws.rkt" check-all-refusals check-cheap-refusals huge huge-shown))
 
 ;; Each tree is one leaf.
 (define (leaves trees width)
@@ -41,9 +41,11 @@
           'random-forest-regressor-result random-forest-regressor-result
           'extra-trees-regressor-result extra-trees-regressor-result))
 
+(define (make-with name tree classes)
+  ((hash-ref makers name) tree (and classes (encode-labels 'by-hand classes (length classes)))))
+
 (define (make name trees width classes)
-  ((hash-ref makers name) (leaves trees width)
-                          (and classes (encode-labels 'by-hand classes (length classes)))))
+  (make-with name (leaves trees width) classes))
 
 (define refused
   '((decision-tree-classifier-result 1 3 (a b) "the tree has 3 outputs for 2 classes")
@@ -74,3 +76,14 @@
 (test-case "a result made by hand whose tree and labels agree is made"
   (for ([row (in-list accepted)])
     (check-not-exn (lambda () (apply make row)) (format "~a" row))))
+
+(test-case "a result made by hand whose tree is no flat-tree is refused in the field's name"
+  (check-all-refusals (for/list ([row (in-list accepted)])
+                        (match-define (list name _ _ classes) row)
+                        (cons (format "~a: tree: expected a flat-tree, got 'a" name)
+                              (lambda () (make-with name 'a classes))))))
+
+(test-case "a result made by hand whose tree is a huge number is refused with a short message"
+  (check-cheap-refusals
+   [(string-append "decision-tree-regressor-result: tree: expected a flat-tree, got " huge-shown)
+    (decision-tree-regressor-result huge)]))

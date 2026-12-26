@@ -145,6 +145,7 @@
                  (lambda () (by-hand #:weights (floats 1.0))))
          (unmade "weights: expected a float64 vector, got int64"
                  (lambda () (by-hand #:weights (list->host-vector '(1 1)))))
+         (unmade "tree: expected a flat-tree, got 'a" (lambda () (by-hand #:tree 'a)))
          (unmade "labels: expected at most 2 classes, got 3" (lambda () (by-hand #:classes '(a b c))))
          (unmade "the tree has 2 outputs for 1 classes" (lambda () (by-hand #:classes '(a))))
          (unmade "the tree has 1 outputs for 2 classes"

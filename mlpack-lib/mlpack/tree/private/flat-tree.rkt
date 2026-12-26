@@ -19,6 +19,7 @@
                   host-vector-ref
                   list->host-vector
                   vector->column)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-saved define-model-record)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn problem-guard raise-mlpack)
@@ -410,6 +411,11 @@
 ;; A result's trees: one tree for a decision tree, and a width of the number of
 ;; classes, or 1 for a regressor.
 (define (tree-problem tree classes one?)
+  (if (flat-tree? tree)
+      (outputs-problem tree classes one?)
+      (bounded-format "tree: expected a flat-tree, got ~e" tree)))
+
+(define (outputs-problem tree classes one?)
   (define width (flat-tree-width tree))
   (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
   (cond

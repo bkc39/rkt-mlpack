@@ -168,17 +168,20 @@
     [(not (and (fl>= sum 1e-300) (fl> sum bound))) "weights: no tree is better than chance"]
     [else #f]))
 
+(define (weights-problem trees weights)
+  (define given (host-vector-length weights))
+  (if (= given trees)
+      (sum-problem (host-vector->list weights))
+      (format "weights: expected ~a, one for each tree, got ~a" trees given)))
+
 (define (adaboost-problem tree labels weights)
   (define classes (length (labels-classes labels)))
-  (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
-  (define given (host-vector-length weights))
   (define dtype (host-vector-dtype weights))
   (cond
     [(not (eq? dtype 'float64)) (format "weights: expected a float64 vector, got ~a" dtype)]
     [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
     [(tree-problem tree classes #f)]
-    [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
-    [else (sum-problem (host-vector->list weights))]))
+    [else (weights-problem (sub1 (host-vector-length (flat-tree-starts tree))) weights)]))
 
 (define (checked who result X)
   (check-width who 'X X (adaboost-classifier-result-n-features-in (fitted who result)))
