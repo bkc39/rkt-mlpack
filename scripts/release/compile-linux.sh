@@ -8,14 +8,14 @@ cxx_flags="-isystem /sources/include"
 case $(uname -m) in
   x86_64)
     kernels=(TARGET=NEHALEM DYNAMIC_LIST="NEHALEM HASWELL ZEN SKYLAKEX")
-    also_test=""
+    cores=""
     ;;
   aarch64)
     # ARMV8 has the same double kernels as the Cortex-A57 and A72. None is for
     # SVE: OpenBLAS tunes those for the building computer with a GCC before 10.4.
     # The bfloat16 kernels, on by default, need the single ones, which are off.
-    also_test="NEOVERSEN1 CORTEXA53"
-    kernels=(TARGET=ARMV8 DYNAMIC_LIST="$also_test" BUILD_BFLOAT16=0)
+    cores="NEOVERSEN1 CORTEXA53"
+    kernels=(TARGET=ARMV8 DYNAMIC_LIST="$cores" BUILD_BFLOAT16=0)
     # GCC fuses a product with its sum here, and not on x86-64, which has no such
     # instruction in x86-64-v2. The two round differently.
     cxx_flags+=" -ffp-contract=off"
@@ -78,6 +78,6 @@ run_tests() {
   ctest --test-dir shim --output-on-failure --timeout 300
 }
 run_tests
-for core in $also_test; do
+for core in $cores; do
   OPENBLAS_CORETYPE=$core run_tests
 done
