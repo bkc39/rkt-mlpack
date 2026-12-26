@@ -17,7 +17,8 @@
          check-resident-growth
          check-threads-agree
          noise
-         settled-memory-use)
+         settled-memory-use
+         wait-for)
 
 (define (noise rows cols #:seed [seed 1])
   (define generator (make-pseudo-random-generator))
@@ -54,6 +55,18 @@
     (if (or (< (abs (- now before)) 1000000) (>= tries 100))
         now
         (loop now (add1 tries)))))
+
+(define (wait-for done? #:collect? [collect? #t])
+  (define deadline (+ (current-inexact-monotonic-milliseconds) 30000))
+  (let wait ()
+    (cond
+      [(done?) #t]
+      [(> (current-inexact-monotonic-milliseconds) deadline) #f]
+      [else
+       (when collect?
+         (collect-garbage))
+       (sleep 0.001)
+       (wait)])))
 
 ;; The collector's count cannot see what mlpack holds.
 (define (check-resident-growth step #:bound bound #:warm-up warm-up #:count count)
