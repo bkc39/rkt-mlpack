@@ -169,6 +169,15 @@
   (check-refused-while-changing h (lambda (i) (hash-set! h i i)) (lambda (i) (hash-remove! h i)))
   (check-refused-while-changing s (lambda (i) (set-add! s i)) (lambda (i) (set-remove! s i))))
 
+(test-case "breaks are enabled in every call of a handler that fails"
+  (define enabled '())
+  (define (fail _v _width)
+    (set! enabled (cons (break-enabled) enabled))
+    (error "no text"))
+  (parameterize ([error-value->string-handler fail])
+    (check-exn #rx"^no text$" (lambda () (bounded-format "~e" '(1 2)))))
+  (check-equal? enabled '(#t #t)))
+
 (struct locking (lock)
   #:property prop:custom-write
   (lambda (v port _mode)

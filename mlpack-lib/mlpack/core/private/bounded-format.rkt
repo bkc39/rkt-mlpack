@@ -48,15 +48,20 @@
     [(hash-equal-always? v) "#hashalw"]
     [else "#hash"]))
 
+;; #f when act raises: what the caller does about it runs with breaks as they were.
+(define (attempt act)
+  (with-handlers ([exn:fail? (lambda (_) #f)])
+    (act)))
+
 (define missing (string->uninterned-symbol "missing"))
 
 ;; #f when v is no set, or changes during the walk: its own printer allows that.
 (define (some-elements v most)
   (and (or (set? v) (set-mutable? v) (set-weak? v))
-       (with-handlers ([exn:fail? (lambda (_) #f)])
-         (for/list ([element (in-set v)]
-                    [_ (in-range most)])
-           element))))
+       (attempt (lambda ()
+                  (for/list ([element (in-set v)]
+                             [_ (in-range most)])
+                    element)))))
 
 ;; The constructor of a structure type that prints as the tagged one does.
 (define (look-alike tag count)
@@ -224,8 +229,7 @@
       [(printed-in-full?)
        (define-values (copied cut?) (excerpt v (* 4 width)))
        ;; Printing a hash fails when another thread changes it.
-       (with-handlers ([exn:fail? (lambda (_) (print-value copied width))])
-         (print-value (if cut? copied v) width))]
+       (or (attempt (lambda () (print-value (if cut? copied v) width))) (print-value copied width))]
       [else (print-value v width)]))
   (parameterize ([error-value->string-handler print-excerpt])
     (apply format message args)))
