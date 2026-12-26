@@ -7,7 +7,7 @@
                   matrix-prefix
                   vector->column
                   vector-prefix)
-         (only-in mlpack/tree/private/flat-tree flat-tree flat-tree? tree-values)
+         (only-in mlpack/tree/private/flat-tree copying-trees flat-tree flat-tree? tree-values)
          (only-in mlpack/tree/private/flat-tree-problem pre-order?)
          (only-in racket/list cartesian-product make-list range)
          (only-in racket/match match-define)
@@ -100,6 +100,10 @@
   (check-refusals ["flat-tree: tree 1 is not a binary tree in pre-order"
                    (after-a-leaf #:right '(3 -1 -1))]
                   ["flat-tree: tree 1 splits on feature 1 of 1" (after-a-leaf #:feature '(1 -2 -2))]))
+
+(test-case "a fit whose copy of the trees is faulty is refused in the tree's name"
+  (define-values (make-tree _copy) (copying-trees 3 1 1 1))
+  (check-refusals ["flat-tree: the tree offsets are not valid" (make-tree)]))
 
 (define (reader column)
   (lambda (node) (vector-ref column node)))
