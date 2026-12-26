@@ -3,7 +3,7 @@
 #|review: ignore|#
 
 (define collection "mlpack-aarch64-linux")
-(define version "0.1")
+(define version "0.2")
 (define deps '("base"))
 (define pkg-desc "libmlpackrkt, the native library of mlpack, for aarch64 Linux")
 (define pkg-authors '(bkc))
