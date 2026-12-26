@@ -116,7 +116,11 @@
           treefmt = treefmt-nix.lib.evalModule pkgs (import ./nix/treefmt.nix { inherit racketTools; });
 
           reviewInputs = {
-            nativeBuildInputs = [ racketTools ] ++ lib.optional (!isDarwin) pkgs.binutils;
+            nativeBuildInputs = [
+              pkgs.gitMinimal
+              racketTools
+            ]
+            ++ lib.optional (!isDarwin) pkgs.binutils;
           };
           review = pkgs.runCommand "rkt-mlpack-review" reviewInputs ''
             export HOME=$TMPDIR
