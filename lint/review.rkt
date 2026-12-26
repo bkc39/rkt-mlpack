@@ -1,6 +1,7 @@
 #lang racket/base
 
-(require (only-in racket/syntax format-id)
+(require (only-in racket/string string-replace)
+         (only-in racket/syntax format-id)
          (only-in review/ext pop-scope push-scope recur track-binding track-warning)
          syntax/parse/define
          syntax/parse/pre)
@@ -52,10 +53,18 @@
 (define-syntax-class unbounded-message
   #:description #f
   (pattern message:str
-    #:when (regexp-match? #rx"~[.]?[evEV]|~[.][asAS]" (syntax-e #'message))))
+    #:when (regexp-match? #rx"~[.]?[evEV]|~[.][asAS]" (string-replace (syntax-e #'message) "~~" ""))))
+
+(define-splicing-syntax-class
+ unbounded-call
+ #:description #f
+ #:datum-literals (apply eprintf error format fprintf printf)
+ (pattern (~seq (~optional apply) (~or* eprintf format printf) :unbounded-message _ ...))
+ (pattern (~seq (~optional apply) (~or* error fprintf) _ :unbounded-message _ ...)))
 
 (define (test-source? stx)
-  (regexp-match? #rx"mlpack-test/" (format "~a" (syntax-source stx))))
+  (define source (syntax-source stx))
+  (and (path? source) (regexp-match? #rx"mlpack-test/" source)))
 
 (define-syntax-class reviewed-form
   #:datum-literals (define-cstruct define-forest
@@ -68,8 +77,6 @@
                      define-result
                      define-tree-accessors
                      define/who
-                     error
-                     format
                      let-result
                      test-case
                      test-twin)
@@ -98,12 +105,12 @@
     #:attr review (lambda ()
                     (track-binding #'name)
                     (for-each recur (attribute default))))
-  (pattern ((~and head (~or* error format)) before ... :unbounded-message after ...)
+  (pattern (:unbounded-call)
     #:when (not (test-source? this-syntax))
     #:attr review (lambda ()
                     (track-warning this-syntax
                                    "this can print the whole of a large value: use bounded-format")
-                    (for-each recur (syntax->list #'(head before ... after ...)))))
+                    (for-each recur (syntax->list this-syntax))))
   (pattern ((~and head define/who) (name:id f:formal ...) body ...+)
     #:attr review (lambda ()
                     (recur #'head)
