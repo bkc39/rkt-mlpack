@@ -19,9 +19,14 @@ jobs:
     name: Check the tag against the versions
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    outputs:
+      native-release: ${{ steps.check.outputs.native-release }}
     steps:
       - uses: actions/checkout@v7
-      - run: scripts/release/check-tag.sh "$GITHUB_REF_NAME"
+        with:
+          fetch-depth: 0 # with every tag
+      - id: check
+        run: scripts/release/check-tag.sh "$GITHUB_REF_NAME"
 
   build:
     name: Build ${{ matrix.package }}
@@ -110,13 +115,21 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NATIVE_RELEASE: ${{ needs.tag.outputs.native-release }}
     steps:
-      - uses: actions/download-artifact@v8
+      - if: env.NATIVE_RELEASE == github.ref_name
+        uses: actions/download-artifact@v8
         with:
           pattern: mlpack-*
           path: archives
           merge-multiple: true
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - if: env.NATIVE_RELEASE == github.ref_name
         run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" archives/*
+      - if: env.NATIVE_RELEASE != github.ref_name
+        run: |
+          link=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/${NATIVE_RELEASE:?}
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "The native packages are those of release [$NATIVE_RELEASE]($link)."
