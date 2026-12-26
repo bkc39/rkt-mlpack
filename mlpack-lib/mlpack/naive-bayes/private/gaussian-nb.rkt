@@ -7,18 +7,20 @@
                   flvector->host-matrix
                   host-matrix->flvector
                   host-matrix-cols
+                  host-matrix-dtype
                   host-matrix-memory
                   host-matrix-ref
                   host-matrix-rows
                   host-vector->float64
                   host-vector->list
+                  host-vector-dtype
                   host-vector-length
                   host-vector-memory
                   host-vector-ref
                   list->host-vector)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
-         (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/exn check-fields raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels decode-labels encode-labels labels->codes labels-classes)
          (only-in mlpack/core/private/native call-native define-native)
@@ -29,7 +31,7 @@
                   check-result
                   check-width
                   shown)
-         (only-in racket/flonum fl+ fl< flvector-length for/flvector in-flvector)
+         (only-in racket/flonum fl+ fl< fl<= flvector-length for/flvector in-flvector)
          (only-in racket/match match-define))
 
 (provide gaussian-nb-fit
@@ -42,6 +44,7 @@
 
 (define-result gaussian-nb-result
                (labels class-count theta raw-var epsilon var-smoothing priors)
+               #:problem gaussian-nb-problem
                #:public (classes class-count class-prior theta var epsilon n-features-in))
 
 (define-hyperparameters gaussian-nb-params
@@ -125,6 +128,61 @@
                       column
                       (shown class))))))
 
+(define (finite? v)
+  (fl< -inf.0 v +inf.0))
+
+(define (finite-from-0? v)
+  (and (fl<= 0.0 v) (fl< v +inf.0)))
+
+(define (every? ok? m)
+  (for/and ([v (in-flvector (host-matrix->flvector m))])
+    (ok? v)))
+
+(define (float64-fields? class-count theta raw-var epsilon var-smoothing priors)
+  (and (eq? (host-vector-dtype class-count) 'float64)
+       (eq? (host-matrix-dtype theta) 'float64)
+       (eq? (host-matrix-dtype raw-var) 'float64)
+       (flonum? epsilon)
+       (flonum? var-smoothing)
+       (or (not priors) (eq? (host-vector-dtype priors) 'float64))))
+
+(define (gaussian-nb-problem labels class-count theta raw-var epsilon var-smoothing priors)
+  (define classes (length (labels-classes labels)))
+  (define counts (host-vector->list class-count))
+  (define counted (length counts))
+  (define rows (host-matrix-rows theta))
+  (define cols (host-matrix-cols theta))
+  (define var-rows (host-matrix-rows raw-var))
+  (define var-cols (host-matrix-cols raw-var))
+  (cond
+    [(not (float64-fields? class-count theta raw-var epsilon var-smoothing priors))
+     "expected float64 arrays and flonums"]
+    [(not (= counted classes))
+     (format "class-count: expected ~a elements, one for each class, got ~a" classes counted)]
+    [(not (and (for/and ([n (in-list counts)])
+                 (fl< 0.0 n +inf.0))
+               (finite? (apply + counts))))
+     "class-count: expected finite counts of more than 0"]
+    [(not (= rows classes))
+     (format "theta: expected ~a rows, one for each class, got ~a" classes rows)]
+    [(zero? cols) "theta: expected at least 1 column, got 0"]
+    [(not (every? finite? theta)) "theta: expected finite values"]
+    [(not (and (= var-rows rows) (= var-cols cols)))
+     (format "raw-var: expected the shape of theta, ~a by ~a, got ~a by ~a"
+             rows
+             cols
+             var-rows
+             var-cols)]
+    [(not (every? finite-from-0? raw-var)) "raw-var: expected finite values of at least 0"]
+    [(not (finite-from-0? epsilon)) "epsilon: expected a finite real of at least 0"]
+    [(not (finite-from-0? var-smoothing)) "var-smoothing: expected a finite real of at least 0"]
+    [(not (every? (lambda (v) (fl<= least-variance (fl+ v epsilon))) raw-var))
+     "raw-var: too little variance, even with epsilon"]
+    [(not (every? (lambda (v) (finite? (fl+ v epsilon))) raw-var))
+     "raw-var: a variance with epsilon is not finite"]
+    [priors (priors-problem priors classes)]
+    [else #f]))
+
 (define/who (gaussian-nb-fit who X y #:hyperparameters gaussian-nb-params)
   (check-matrix who 'X X)
   (define rows (host-matrix-rows X))
@@ -153,7 +211,9 @@
                                             (host-vector-memory added))))
   (define epsilon (host-vector-ref added 0))
   (check-varied who classes raw-var epsilon)
-  (gaussian-nb-result labels class-count theta raw-var epsilon smoothing given))
+  (define fields (list labels class-count theta raw-var epsilon smoothing given))
+  (apply check-fields who gaussian-nb-problem fields)
+  (apply gaussian-nb-result fields))
 
 (define (fitted who result)
   (check-result who 'gaussian-nb-result gaussian-nb-result? result)
@@ -213,55 +273,8 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in mlpack/core/private/labels labels-codec)
-           (only-in racket/flonum fl<=))
+           (only-in mlpack/core/private/labels labels-codec))
   (provide gaussian-nb-result)
-  (define (finite? v)
-    (fl< -inf.0 v +inf.0))
-  (define (finite-from-0? v)
-    (and (fl<= 0.0 v) (fl< v +inf.0)))
-  (define (elements m)
-    (in-flvector (host-matrix->flvector m)))
-  (define (gaussian-nb-problem labels class-count theta raw-var epsilon var-smoothing priors)
-    (define classes (length (labels-classes labels)))
-    (define counts (host-vector->list class-count))
-    (define counted (length counts))
-    (define rows (host-matrix-rows theta))
-    (define cols (host-matrix-cols theta))
-    (define var-rows (host-matrix-rows raw-var))
-    (define var-cols (host-matrix-cols raw-var))
-    (cond
-      [(not (= counted classes))
-       (format "class-count: expected ~a elements, one for each class, got ~a" classes counted)]
-      [(not (and (for/and ([n (in-list counts)])
-                   (fl< 0.0 n +inf.0))
-                 (finite? (apply + counts))))
-       "class-count: expected finite counts of more than 0"]
-      [(not (= rows classes))
-       (format "theta: expected ~a rows, one for each class, got ~a" classes rows)]
-      [(zero? cols) "theta: expected at least 1 column, got 0"]
-      [(not (for/and ([v (elements theta)])
-              (finite? v)))
-       "theta: expected finite values"]
-      [(not (and (= var-rows rows) (= var-cols cols)))
-       (format "raw-var: expected the shape of theta, ~a by ~a, got ~a by ~a"
-               rows
-               cols
-               var-rows
-               var-cols)]
-      [(not (for/and ([v (elements raw-var)])
-              (finite-from-0? v)))
-       "raw-var: expected finite values of at least 0"]
-      [(not (finite-from-0? epsilon)) "epsilon: expected a finite real of at least 0"]
-      [(not (finite-from-0? var-smoothing)) "var-smoothing: expected a finite real of at least 0"]
-      [(for/or ([v (elements raw-var)])
-         (fl< (fl+ v epsilon) least-variance))
-       "raw-var: too little variance, even with epsilon"]
-      [(not (for/and ([v (elements raw-var)])
-              (finite? (fl+ v epsilon))))
-       "raw-var: a variance with epsilon is not finite"]
-      [priors (priors-problem priors classes)]
-      [else #f]))
   (define-model-kind gaussian-nb-kind
                      gaussian-nb-result
                      #:problem gaussian-nb-problem

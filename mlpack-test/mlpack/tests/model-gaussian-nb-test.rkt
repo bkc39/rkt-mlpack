@@ -1,6 +1,8 @@
 #lang racket/base
 
-(require mlpack
+(require (only-in ffi/unsafe _double ptr-set!)
+         mlpack
+         (only-in mlpack/core/private/array blank-matrix host-matrix-memory)
          (only-in mlpack/core/private/labels encode-labels)
          (only-in mlpack/naive-bayes/private/gaussian-nb
                   gaussian-nb-result-priors
@@ -8,7 +10,7 @@
                   gaussian-nb-result-var-smoothing)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model)
                   [gaussian-nb-result assembled])
-         (only-in racket/match match-define)
+         (only-in racket/match match match-define)
          rackunit
          (only-in "private/laws.rkt"
                   check-all-refusals
@@ -125,29 +127,59 @@
                         (cons (invalid "gaussian-nb-result" message)
                               (lambda () (bytes->model (sealed (apply items overrides))))))))
 
-(define (by-hand #:class-count [class-count '(2.0 3.0)]
-                 #:theta [theta '((1.0) (7.0))]
-                 #:raw-var [raw-var '((1.0) (2.5))]
-                 #:priors [priors #f])
-  (assembled (encode-labels 'by-hand '(a b) 2)
-             (list->host-vector class-count)
-             (list*->host-matrix theta)
-             (list*->host-matrix raw-var)
-             0.0
-             0.0
+(define (by-hand . overrides)
+  (define (value-of key default)
+    (setting overrides key default))
+  (define (matrix-of key default)
+    (match (value-of key default)
+      ['int64 (blank-matrix 2 1 'int64)]
+      [rows (list*->host-matrix rows)]))
+  (define classes (value-of 'labels '(a b)))
+  (define priors (value-of 'priors #f))
+  (assembled (encode-labels 'by-hand classes (length classes))
+             (list->host-vector (value-of 'class-count '(2.0 3.0)))
+             (matrix-of 'theta '((1.0) (7.0)))
+             (matrix-of 'raw-var '((1.0) (2.5)))
+             (value-of 'epsilon 0.0)
+             (value-of 'var-smoothing 0.0)
              (and priors (list->host-vector priors))))
 
-(test-case "a result with a problem cannot be saved"
-  (define unsavable "model->bytes: gaussian-nb-result: ")
-  (check-refusals [(string-append unsavable
-                                  "class-count: expected 2 elements, one for each class, got 1")
-                   (model->bytes (by-hand #:class-count '(2.0)))]
-                  [(string-append unsavable "theta: expected finite values")
-                   (model->bytes (by-hand #:theta '((1.0) (+nan.0))))]
-                  [(string-append unsavable "raw-var: too little variance, even with epsilon")
-                   (model->bytes (by-hand #:raw-var '((1.0) (0.0))))]
-                  [(string-append unsavable "priors: expected a sum of 1, got 1.5")
-                   (model->bytes (by-hand #:priors '(0.5 1.0)))]))
+(define mistyped "expected float64 arrays and flonums")
+(define small "raw-var: too little variance, even with epsilon")
+
+(define disagreeing
+  `(("class-count: expected 1 elements, one for each class, got 2" (labels (a)))
+    ("class-count: expected 2 elements, one for each class, got 1" (class-count (2.0)))
+    ("class-count: expected finite counts of more than 0" (class-count (2.0 0.0)))
+    ("theta: expected 2 rows, one for each class, got 1" (theta ((1.0))))
+    ("theta: expected finite values" (theta ((1.0) (+nan.0))))
+    ("raw-var: expected the shape of theta, 2 by 1, got 2 by 2" (raw-var ((1.0 2.0) (3.0 4.0))))
+    ("raw-var: expected finite values of at least 0" (raw-var ((1.0) (-1.0))))
+    ("epsilon: expected a finite real of at least 0" (epsilon -0.5))
+    ("var-smoothing: expected a finite real of at least 0" (var-smoothing +inf.0))
+    (,small (raw-var ((1.0) (0.0))))
+    (,small (raw-var ((1.0) (1e-310))))
+    ("raw-var: a variance with epsilon is not finite" (epsilon 1.7e308) (raw-var ((1.0) (1.7e308))))
+    ("priors: expected 2 elements, got 1" (priors (1.0)))
+    ("priors: expected a sum of 1, got 1.5" (priors (0.5 1.0)))
+    (,mistyped (class-count (2 3)))
+    (,mistyped (theta int64))
+    (,mistyped (raw-var int64))
+    (,mistyped (epsilon 0))
+    (,mistyped (var-smoothing 1/2))
+    (,mistyped (priors (0 1)))))
+
+(test-case "a result made by hand whose fields are wrong or disagree is refused where it is made"
+  (check-true (gaussian-nb-result? (by-hand)))
+  (check-all-refusals (for/list ([row (in-list disagreeing)])
+                        (match-define (cons message overrides) row)
+                        (cons (string-append "gaussian-nb-result: " message)
+                              (lambda () (apply by-hand overrides))))))
+
+(test-case "a fit whose variance is changed to 0 cannot be saved"
+  (define fitted (gaussian-nb-fit (noise 60 3 #:seed 4) (cycle 60 'a 'b 'c) #:var-smoothing 0))
+  (ptr-set! (host-matrix-memory (gaussian-nb-result-raw-var fitted)) _double 4 0.0)
+  (check-refusals [(string-append "model->bytes: gaussian-nb-result: " small) (model->bytes fitted)]))
 
 (test-case "a count of 2^62 ends early with under 1 MB allocated"
   (define endless `(count ,(expt 2 62)))

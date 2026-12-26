@@ -80,10 +80,10 @@ splits belong to the wrapper, in Racket.
   trees and forests, which are copied out of mlpack into scikit-learn's arrays of
   nodes (`flat-tree.rkt`), as are AdaBoost's; a native handle with a finalizer for
   search trees (`native-model.rkt`). A `flat-tree`, and the results of trees,
-  forests, AdaBoost, nearest neighbours and kernel density, check their fields
-  where they are made, by a fit, a load or a caller, so a prediction does not
-  (#86). The two k-neighbours results check theirs on loading only: a look at
-  every row's terms took 2 to 12% of a fit of 100 rows or more.
+  forests, AdaBoost, naive Bayes, nearest neighbours and kernel density, check
+  their fields where they are made, by a fit, a load or a caller, so a prediction
+  does not (#86). The two k-neighbours results check theirs on loading only: a
+  look at every row's terms took 2 to 12% of a fit of 100 rows or more.
   Phantom bytes tell the collector its size: without them, all 1,500 of a run of
   4 MB models were alive at once, and with them 2.
 - **Save and load:** `mlpack/model` has `save-model`, `load-model`,
