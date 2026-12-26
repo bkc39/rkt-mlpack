@@ -39,6 +39,21 @@ using regressor =
     mlpack::DecisionTreeRegressor<Fitness, Split, mlpack::AllCategoricalSplit,
                                   column_draw>;
 
+arma::rowvec scaled(arma::rowvec weights, int exponent) {
+  weights.transform([&](double w) { return std::ldexp(w, exponent); });
+  return weights;
+}
+
+// Of weights of at least 0, not all 0. Where the mean itself rounds to 0, it is
+// taken of the weights scaled to a largest near 1.
+int mean_exponent(const arma::rowvec& weights) {
+  const double mean = arma::mean(weights);
+  if (mean > 0)
+    return std::ilogb(mean);
+  const int largest = std::ilogb(weights.max());
+  return largest + std::ilogb(arma::mean(scaled(weights, -largest)));
+}
+
 // mlpack squares sums of weights and ignores a side of weight below 1e-9, so
 // the fit sees the weights scaled by a power of two to a mean near 1, once for
 // every tree.
@@ -56,12 +71,15 @@ struct fit {
                            static_cast<size_t>(options.cols))
                    .points),
         weights(arma::ones<arma::rowvec>(points.n_cols)) {
+    require(options.rows >= 1, "X: expected at least 1 row");
     require_finite(points, "X");
     if (sample_weight) {
       weights = arma::rowvec(sample_weight, points.n_cols);
       require_finite(weights, "sample-weight");
-      exponent = std::ilogb(arma::mean(weights));
-      weights.transform([&](double w) { return std::ldexp(w, -exponent); });
+      require(weights.min() >= 0 && weights.max() > 0,
+              "sample-weight: expected values of at least 0, not all 0");
+      exponent = mean_exponent(weights);
+      weights = scaled(weights, -exponent);
     }
   }
 
