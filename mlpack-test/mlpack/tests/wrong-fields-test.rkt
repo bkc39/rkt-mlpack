@@ -2,6 +2,7 @@
 
 (require (only-in mlpack/core exn:fail:mlpack? list*->host-matrix list->host-vector)
          (only-in (submod mlpack/density/private/kernel-density model) kernel-density-result)
+         (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-result)
          (only-in (submod mlpack/neighbors/private/nearest-neighbors model) nearest-neighbors-result)
          (only-in (submod mlpack/tree/private/adaboost-classifier model) adaboost-classifier-result)
          (only-in (submod mlpack/tree/private/decision-tree-classifier model)
@@ -39,6 +40,7 @@
                  [extra-trees-classifier-result tree labels]
                  [extra-trees-regressor-result tree labels]
                  [adaboost-classifier-result tree labels weights]
+                 [gaussian-nb-result labels class-count theta raw-var epsilon var-smoothing priors]
                  [nearest-neighbors-result tree n-samples-fit n-features-in n-neighbors radius]
                  [kernel-density-result tree n-samples-fit n-features-in bandwidth kernel rtol]
                  [flat-tree
@@ -76,6 +78,9 @@
 (define valid
   '((random-forest-regressor-result labels false "a regressor has no labels")
     (extra-trees-regressor-result labels false "a regressor has no labels")
+    (gaussian-nb-result epsilon flonum "a variance's added part is a flonum of at least 0")
+    (gaussian-nb-result var-smoothing flonum "a smoothing is a flonum of at least 0")
+    (gaussian-nb-result priors false "a fit without priors takes the classes' shares")
     (nearest-neighbors-result radius flonum "a radius is a flonum")
     (kernel-density-result bandwidth flonum "a bandwidth is a flonum")
     (kernel-density-result rtol flonum "a tolerance is a flonum from 0 to 1")))

@@ -19,18 +19,25 @@
                   host-matrix-memory
                   host-matrix-ref
                   host-matrix-rows
+                  host-matrix?
                   host-vector->float64
                   host-vector->list
                   host-vector-dtype
                   host-vector-length
                   host-vector-memory
                   host-vector-ref
+                  host-vector?
                   list->host-vector)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn check-fields raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
-         (only-in mlpack/core/private/labels decode-labels encode-labels labels->codes labels-classes)
+         (only-in mlpack/core/private/labels
+                  decode-labels
+                  encode-labels
+                  labels->codes
+                  labels-classes
+                  labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars
                   check-length
@@ -171,16 +178,25 @@
     [(eq? flaw 'infinite) "raw-var: a variance with epsilon is not finite"]
     [else #f]))
 
-(define (float64-fields? class-count theta raw-var epsilon var-smoothing priors)
-  (and (eq? (host-vector-dtype class-count) 'float64)
-       (eq? (host-matrix-dtype theta) 'float64)
-       (eq? (host-matrix-dtype raw-var) 'float64)
-       (flonum? epsilon)
-       (flonum? var-smoothing)
-       (or (not priors) (eq? (host-vector-dtype priors) 'float64))))
+(define (float64-vector? v)
+  (and (host-vector? v) (eq? (host-vector-dtype v) 'float64)))
 
-(define (gaussian-nb-problem labels class-count theta raw-var epsilon var-smoothing priors)
-  (define classes (length (labels-classes labels)))
+(define (float64-matrix? v)
+  (and (host-matrix? v) (eq? (host-matrix-dtype v) 'float64)))
+
+(define (types-problem labels class-count theta raw-var epsilon var-smoothing priors)
+  (cond
+    [(labels-problem labels)]
+    [(not (and (float64-vector? class-count)
+               (float64-matrix? theta)
+               (float64-matrix? raw-var)
+               (flonum? epsilon)
+               (flonum? var-smoothing)
+               (or (not priors) (float64-vector? priors))))
+     "expected float64 arrays and flonums"]
+    [else #f]))
+
+(define (values-problem classes class-count theta raw-var epsilon var-smoothing priors)
   (define counts (host-vector->list class-count))
   (define counted (length counts))
   (define rows (host-matrix-rows theta))
@@ -188,8 +204,6 @@
   (define var-rows (host-matrix-rows raw-var))
   (define var-cols (host-matrix-cols raw-var))
   (cond
-    [(not (float64-fields? class-count theta raw-var epsilon var-smoothing priors))
-     "expected float64 arrays and flonums"]
     [(not (= counted classes))
      (format "class-count: expected ~a elements, one for each class, got ~a" classes counted)]
     [(not (and (for/and ([n (in-list counts)])
@@ -209,6 +223,16 @@
     [(variances-problem raw-var epsilon var-smoothing)]
     [priors (priors-problem priors classes)]
     [else #f]))
+
+(define (gaussian-nb-problem labels class-count theta raw-var epsilon var-smoothing priors)
+  (or (types-problem labels class-count theta raw-var epsilon var-smoothing priors)
+      (values-problem (length (labels-classes labels))
+                      class-count
+                      theta
+                      raw-var
+                      epsilon
+                      var-smoothing
+                      priors)))
 
 (define/who (gaussian-nb-fit who X y #:hyperparameters gaussian-nb-params)
   (check-matrix who 'X X)
