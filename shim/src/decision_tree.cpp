@@ -44,14 +44,14 @@ arma::rowvec scaled(arma::rowvec weights, int exponent) {
   return weights;
 }
 
-// Of weights of at least 0, not all 0. Where the mean itself rounds to 0, it is
-// taken of the weights scaled to a largest near 1.
+// Of weights of at least 0, not all 0.
 int mean_exponent(const arma::rowvec& weights) {
   const double mean = arma::mean(weights);
   if (mean > 0)
     return std::ilogb(mean);
-  const int largest = std::ilogb(weights.max());
-  return largest + std::ilogb(arma::mean(scaled(weights, -largest)));
+  const int largest_exponent = std::ilogb(weights.max());
+  return largest_exponent +
+         std::ilogb(arma::mean(scaled(weights, -largest_exponent)));
 }
 
 // mlpack squares sums of weights and ignores a side of weight below 1e-9, so

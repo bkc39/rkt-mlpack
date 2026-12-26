@@ -104,6 +104,31 @@ std::vector<double> predict(tree& t, int64_t n_trees, int64_t width,
   return out;
 }
 
+std::vector<double> weights_on_last_rows(size_t rows, size_t weighted,
+                                         double unit) {
+  std::vector<double> weights(rows);
+  for (size_t i = 0; i < weighted; ++i)
+    weights[rows - weighted + i] = static_cast<double>(i + 1) * unit;
+  return weights;
+}
+
+void expect_scaled(const tree& found, const tree& of_ones, double unit) {
+  ASSERT_EQ(found.status, 0) << found.message;
+  ASSERT_EQ(of_ones.status, 0) << of_ones.message;
+  EXPECT_EQ(found.starts, of_ones.starts);
+  EXPECT_EQ(found.feature, of_ones.feature);
+  EXPECT_EQ(found.left, of_ones.left);
+  EXPECT_EQ(found.right, of_ones.right);
+  EXPECT_EQ(found.n_node_samples, of_ones.n_node_samples);
+  EXPECT_EQ(found.threshold, of_ones.threshold);
+  EXPECT_EQ(found.impurity, of_ones.impurity);
+  EXPECT_EQ(found.value, of_ones.value);
+  std::vector<double> weights = of_ones.weighted_n_node_samples;
+  for (double& w : weights)
+    w *= unit;
+  EXPECT_EQ(found.weighted_n_node_samples, weights);
+}
+
 const std::vector<double> kXor = {0, 0, 0, 1, 1, 0, 1, 1};
 
 TEST(Tree, XorIsLearntWhereNoSingleSplitHelps) {
@@ -169,30 +194,6 @@ TEST(Tree, ForestsPredictTheMeanOfTheirTrees) {
   EXPECT_EQ(predict(both, 2, 2, many, 1, 1), predict(both, 2, 2, many, 1, 4));
 }
 
-std::vector<double> rising_last(size_t rows, size_t weighted, double unit) {
-  std::vector<double> weights(rows);
-  for (size_t i = 0; i < weighted; ++i)
-    weights[rows - weighted + i] = static_cast<double>(i + 1) * unit;
-  return weights;
-}
-
-void expect_scaled(const tree& found, const tree& of_ones, double unit) {
-  ASSERT_EQ(found.status, 0) << found.message;
-  ASSERT_EQ(of_ones.status, 0) << of_ones.message;
-  EXPECT_EQ(found.starts, of_ones.starts);
-  EXPECT_EQ(found.feature, of_ones.feature);
-  EXPECT_EQ(found.left, of_ones.left);
-  EXPECT_EQ(found.right, of_ones.right);
-  EXPECT_EQ(found.n_node_samples, of_ones.n_node_samples);
-  EXPECT_EQ(found.threshold, of_ones.threshold);
-  EXPECT_EQ(found.impurity, of_ones.impurity);
-  EXPECT_EQ(found.value, of_ones.value);
-  std::vector<double> weight = of_ones.weighted_n_node_samples;
-  for (double& w : weight)
-    w *= unit;
-  EXPECT_EQ(found.weighted_n_node_samples, weight);
-}
-
 TEST(Tree, WeightsWhoseMeanRoundsToZeroGrowTheTreesOfTheirMultiples) {
   const double least = std::numeric_limits<double>::denorm_min();
   for (const auto& [rows, weighted] :
@@ -204,8 +205,8 @@ TEST(Tree, WeightsWhoseMeanRoundsToZeroGrowTheTreesOfTheirMultiples) {
       classes[row] = row % 2;
       targets[row] = static_cast<double>(row % 5);
     }
-    const auto tiny = rising_last(rows, weighted, least);
-    const auto ones = rising_last(rows, weighted, 1);
+    const auto tiny = weights_on_last_rows(rows, weighted, least);
+    const auto ones = weights_on_last_rows(rows, weighted, 1);
     ASSERT_EQ(std::accumulate(tiny.begin(), tiny.end(), 0.0) /
                   static_cast<double>(rows),
               0);
