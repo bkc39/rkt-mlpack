@@ -10,7 +10,8 @@
          (only-in racket/flonum flvector make-flvector)
          (only-in racket/match match-define)
          (only-in racket/math nan?)
-         rackunit)
+         rackunit
+         (only-in "private/laws.rkt" wait-for))
 
 (define (refused message thunk)
   (check-exn (lambda (e) (and (exn:fail:mlpack? e) (equal? (exn-message e) message))) thunk message))
@@ -121,16 +122,6 @@
 (define (send x out)
   (write-now out (real->floating-point-bytes x 8) 8))
 
-(define (comes-true? done?)
-  (define deadline (+ (current-inexact-monotonic-milliseconds) 30000))
-  (let wait ()
-    (cond
-      [(done?) #t]
-      [(> (current-inexact-monotonic-milliseconds) deadline) #f]
-      [else
-       (sleep 0.001)
-       (wait)])))
-
 ;; The call asks for more than it is sent, so it returns only once `out` is closed.
 (define (call-while-receiving memory size proc)
   (match-define (list in out) (socketpair))
@@ -151,7 +142,8 @@
     (define m (blank-matrix elements 1))
     (define (collect-between-sends out)
       (send sent out)
-      (check-true (comes-true? (lambda () (= (host-matrix-ref m 0 0) sent))) "the call has started")
+      (check-true (wait-for (lambda () (= (host-matrix-ref m 0 0) sent)) #:collect? #f)
+                  "the call has started")
       (collect-garbage 'minor)
       (send (- sent) out))
     (check-equal? (call-while-receiving (host-matrix-memory m) (* 8 elements) collect-between-sends)
