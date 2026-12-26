@@ -8,12 +8,13 @@
                   host-matrix-memory
                   host-matrix-rows
                   host-vector->list
+                  host-vector-dtype
                   host-vector-length
                   host-vector-memory
                   host-vector-ref)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
-         (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/exn check-fields raise-mlpack)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes)
          (only-in mlpack/core/private/native call-native define-native)
@@ -127,7 +128,11 @@
      (define-values (make-tree copy)
        (copying-trees (host-vector-ref n-nodes 0) cols n-classes n-estimators))
      (define weights (blank-vector n-estimators 'float64))
-     (values (lambda () (adaboost-classifier-result (make-tree) labels weights))
+     (define (make-result)
+       (define tree (make-tree))
+       (check-fields who adaboost-problem tree labels weights)
+       (adaboost-classifier-result tree labels weights))
+     (values make-result
              (lambda (call grown)
                (define copied (copy call grown))
                (cond
@@ -149,33 +154,34 @@
 (define/who (adaboost-classifier-result-estimator-weights who result)
   (adaboost-classifier-result-weights (fitted who result)))
 
-(define (shape-problem tree labels weights)
-  (define classes (length (labels-classes labels)))
-  (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
-  (define given (host-vector-length weights))
-  (cond
-    [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
-    [(tree-problem tree classes #f)]
-    [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
-    [else #f]))
-
 (define epsilon (flexpt 2.0 -52.0))
 
-(define (adaboost-problem tree labels weights)
-  (define each (host-vector->list weights))
-  (define sum (foldl fl+ 0.0 each))
-  (define sizes (foldl (lambda (w total) (fl+ total (flabs w))) 0.0 each))
-  (define bound (fl* (->fl (* 2 (add1 (length each)))) (fl* epsilon sizes)))
+(define (sum-problem weights)
+  (define sum (foldl fl+ 0.0 weights))
+  (define sizes (foldl (lambda (w total) (fl+ total (flabs w))) 0.0 weights))
+  (define bound (fl* (->fl (* 2 (add1 (length weights)))) (fl* epsilon sizes)))
   (cond
-    [(shape-problem tree labels weights)]
-    [(not (andmap rational? each)) "weights: the trees' weights are not finite"]
+    [(not (andmap rational? weights)) "weights: the trees' weights are not finite"]
     [(fl= sizes +inf.0) "weights: the trees' weights are too large"]
-    ;; n additions in any order err by under n * epsilon * sizes / 2, and 1e-300 keeps half the sum normal
+    ;; n additions in any order err by under n * epsilon * sizes / 2,
+    ;; and 1e-300 keeps half the sum normal
     [(not (and (fl>= sum 1e-300) (fl> sum bound))) "weights: no tree is better than chance"]
     [else #f]))
 
+(define (adaboost-problem tree labels weights)
+  (define classes (length (labels-classes labels)))
+  (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
+  (define given (host-vector-length weights))
+  (define dtype (host-vector-dtype weights))
+  (cond
+    [(not (eq? dtype 'float64)) (format "weights: expected a float64 vector, got ~a" dtype)]
+    [(> classes 2) (format "labels: expected at most 2 classes, got ~a" classes)]
+    [(tree-problem tree classes #f)]
+    [(not (= given trees)) (format "weights: expected ~a, one for each tree, got ~a" trees given)]
+    [else (sum-problem (host-vector->list weights))]))
+
 (define (checked who result X)
-  (check-width who 'X X (flat-tree-n-features (adaboost-classifier-result-tree (fitted who result))))
+  (check-width who 'X X (adaboost-classifier-result-n-features-in (fitted who result)))
   result)
 
 (define (vote who result X #:labels [codes #f] #:probabilities [probabilities #f])
