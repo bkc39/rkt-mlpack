@@ -150,7 +150,7 @@
 
 (define elements (range 200))
 
-(define (check-refused-while-changing v add! remove!)
+(define (check-refused-while-changing v add! remove! #:times [times 2000])
   (define X (small-matrix))
   (define changer
     (thread (lambda ()
@@ -159,7 +159,7 @@
                 (for-each add! elements)
                 (loop)))))
   (for* ([size (in-list '(200 2000))]
-         [_ (in-range 2000)])
+         [_ (in-range times)])
     (check-exn exn:fail:mlpack? (lambda () (kmeans-fit X #:n-clusters (list v (range size))))))
   (kill-thread changer))
 
@@ -168,6 +168,19 @@
   (define s (list->mutable-set elements))
   (check-refused-while-changing h (lambda (i) (hash-set! h i i)) (lambda (i) (hash-remove! h i)))
   (check-refused-while-changing s (lambda (i) (set-add! s i)) (lambda (i) (set-remove! s i))))
+
+(test-case "a hash that another thread changes is refused under any parameter that prints values short"
+  ;; Each hash is new: a thread that is killed can keep the lock of the one it changes.
+  (define (check-refused wrap)
+    (define h (make-hash (map list elements)))
+    (check-refused-while-changing (wrap h)
+                                  (lambda (i) (hash-set! h i i))
+                                  (lambda (i) (hash-remove! h i))
+                                  #:times 500))
+  (for ([parameter (in-list (list print-box print-struct print-vector-length))])
+    (parameterize ([parameter (not (parameter))])
+      (check-refused values))
+    (check-refused (lambda (h) (printing-under parameter (not (parameter)) (list h))))))
 
 (test-case "breaks are enabled in every call of a handler that fails"
   (define enabled '())
