@@ -48,7 +48,7 @@
          (only-in racket/match match-define)
          (only-in racket/math exact-ceiling exact-floor exact-round)
          (only-in syntax/parse/define define-syntax-parse-rule)
-         (only-in "flat-tree-problem.rkt" flat-tree-problem))
+         (only-in "flat-tree-problem.rkt" column-dtypes flat-tree-problem in-trees))
 
 (provide check-max-depth
          copying-trees
@@ -250,10 +250,11 @@
                             (copying-trees (host-vector-ref n-nodes 0) cols width n-estimators))))
 
 (define (copying-trees nodes cols width n-estimators)
-  (define (vectors n dtype)
-    (build-list n (lambda (_) (blank-vector nodes dtype))))
+  (match-define (cons starts-dtype node-dtypes) column-dtypes)
   (define columns
-    (cons (blank-vector (add1 n-estimators) 'int64) (append (vectors 4 'int64) (vectors 3 'float64))))
+    (cons (blank-vector (add1 n-estimators) starts-dtype)
+          (for/list ([dtype (in-list node-dtypes)])
+            (blank-vector nodes dtype))))
   (define value (blank-matrix nodes width))
   (define arrays (columns->arrays columns value))
   (values (lambda () (apply flat-tree cols width (append columns (list value))))
@@ -262,8 +263,8 @@
               (void/reference-sink columns value)))))
 
 ;; The addresses in the struct do not keep the columns from being collected.
-(define (columns->arrays vectors value)
-  (apply make-arrays (append (map host-vector-memory vectors) (list (host-matrix-memory value)))))
+(define (columns->arrays columns value)
+  (apply make-arrays (append (map host-vector-memory columns) (list (host-matrix-memory value)))))
 
 (define (flat-tree->arrays tree)
   (match-define (flat-tree _ _ starts feature left right n threshold weight impurity value) tree)
@@ -347,9 +348,8 @@
       (for ([column (in-list columns)]
             [share (in-list scaled)])
         (flvector-set! total column (fl+ (flvector-ref total column) (fl/ share sum))))))
-  (define bounds (host-vector->list starts))
   (define count
-    (for/sum ([root (in-list bounds)] [end (in-list (cdr bounds))] #:when (> (- end root) 1))
+    (for/sum ([(_ root end) (in-trees (host-vector->list starts))] #:when (> (- end root) 1))
              (add-shares! root end)
              1))
   (divide! total (->fl (max count 1)))
@@ -386,7 +386,7 @@
           'impurity (host-vector->list impurity)
           'value (host-matrix->list* value)))
 
-;; A fit's rows stand behind its number of features, and nothing stands behind a file's.
+;; only a file can claim a feature count that no rows back
 (define (saved-tree-problem n-features . fields)
   (if (> n-features unbacked-count-max)
       (format "~a features, more than ~a" n-features unbacked-count-max)

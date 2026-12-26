@@ -10,25 +10,26 @@
                   host-vector-length
                   host-vector-memory)
          (only-in racket/list last)
-         (only-in racket/match match))
+         (only-in racket/match match match-define))
 
-(provide flat-tree-problem)
+(provide column-dtypes
+         flat-tree-problem
+         in-trees)
+
+(define column-dtypes '(int64 int64 int64 int64 int64 float64 float64 float64))
 
 (define (offsets? bounds n)
-  (and (>= (length bounds) 2)
-       (zero? (car bounds))
-       (= (last bounds) n)
-       (for/and ([a (in-list bounds)]
-                 [b (in-list (cdr bounds))])
-         (< a b))))
+  (match bounds
+    [(list* 0 _ _) (and (= (last bounds) n) (apply < bounds))]
+    [_ #f]))
 
 (define (in-trees bounds)
-  (in-parallel (in-naturals) (in-list bounds) (in-list (cdr bounds))))
+  (match-define (cons _ ends) bounds)
+  (in-parallel (in-naturals) (in-list bounds) (in-list ends)))
 
-;; Every fit pays for this pass, so it reads the memory without host-vector-ref's
-;; checks: only once the arrays' types and lengths are known, and at nodes below end.
-(define (at memory node)
-  (ptr-ref memory _int64 node))
+;; unchecked: only after the dtypes and lengths are checked, and for nodes below end
+(define (unchecked-int64-ref column node)
+  (ptr-ref column _int64 node))
 
 ;; Visits each node of the tree in [root, end) once, from the root, and only if
 ;; they lie in pre-order, so that no walk of the tree loops or leaves it.
@@ -39,15 +40,15 @@
     (match stack
       ['() (= next size)]
       [(cons node more)
-       (define l (at left (+ root node)))
-       (define r (at right (+ root node)))
+       (define i (+ root node))
+       (define l (unchecked-int64-ref left i))
+       (define r (unchecked-int64-ref right i))
        (cond
          [(not (= node next)) #f]
-         [(= l -1) (and (= r -1) (= (at feature (+ root node)) -2) (walk more (add1 next)))]
+         [(= l -1) (and (= r -1) (= (unchecked-int64-ref feature i) -2) (walk more (add1 next)))]
          [(and (= l (add1 node)) (< l r size)) (walk (list* l r more) (add1 next))]
          [else #f])])))
 
-;; What is wrong with a flat-tree's fields, or #f.
 (define (flat-tree-problem n-features
                            width
                            starts
@@ -65,10 +66,9 @@
   (define lefts (host-vector-memory left))
   (define rights (host-vector-memory right))
   (define (mistyped?)
-    (not (equal? (append (map host-vector-dtype
-                              (list starts feature left right samples threshold weights impurity))
-                         (list (host-matrix-dtype value)))
-                 '(int64 int64 int64 int64 int64 float64 float64 float64 float64))))
+    (define columns (list starts feature left right samples threshold weights impurity))
+    (not (and (equal? (map host-vector-dtype columns) column-dtypes)
+              (eq? (host-matrix-dtype value) 'float64))))
   (define (unshaped?)
     (not (and (for/and ([v (in-list (list left right samples threshold weights impurity))])
                 (= (host-vector-length v) n))
@@ -81,12 +81,12 @@
   (define (bad-split)
     (for*/first ([(t root end) (in-trees bounds)]
                  [node (in-range root end)]
-                 #:unless (= (at lefts node) -1)
-                 #:unless (< -1 (at features node) n-features))
-      (format "tree ~a splits on feature ~a of ~a" t (at features node) n-features)))
+                 #:unless (= (unchecked-int64-ref lefts node) -1)
+                 #:unless (< -1 (unchecked-int64-ref features node) n-features))
+      (format "tree ~a splits on feature ~a of ~a" t (unchecked-int64-ref features node) n-features)))
   (cond
-    [(< n-features 1) (format "~a features" n-features)]
-    [(< width 1) (format "~a outputs" width)]
+    [(not (exact-positive-integer? n-features)) (format "~a features" n-features)]
+    [(not (exact-positive-integer? width)) (format "~a outputs" width)]
     [(mistyped?) "the arrays have the wrong element types"]
     [(not (offsets? bounds n)) "the tree offsets are not valid"]
     [(unshaped?) "the arrays have different lengths"]

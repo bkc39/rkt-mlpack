@@ -1,6 +1,10 @@
 #lang racket/base
 
-(require (only-in mlpack/core current-thread-count exn:fail:mlpack? flvector->host-matrix)
+(require (only-in mlpack/core
+                  current-thread-count
+                  exn:fail:mlpack?
+                  flvector->host-matrix
+                  list->host-vector)
          (only-in racket/file file->lines)
          (only-in racket/flonum for/flvector)
          (only-in racket/list take)
@@ -16,6 +20,7 @@
          check-refusals
          check-resident-growth
          check-threads-agree
+         floats
          noise
          settled-memory-use
          wait-for)
@@ -28,6 +33,9 @@
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows
      cols)))
+
+(define (floats . xs)
+  (list->host-vector xs))
 
 (define (allocated thunk)
   (define before (current-memory-use 'cumulative))

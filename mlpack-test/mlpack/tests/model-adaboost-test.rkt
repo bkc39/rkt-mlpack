@@ -11,7 +11,12 @@
          (only-in racket/list append* append-map make-list range)
          (only-in racket/match match-define)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals check-cheap-refusals check-refusals noise)
+         (only-in "private/laws.rkt"
+                  check-all-refusals
+                  check-cheap-refusals
+                  check-refusals
+                  floats
+                  noise)
          (only-in "private/model-bytes.rkt" invalid mlpack-u16s sealed two-classes)
          (only-in "private/model-probes.rkt" three-rows)
          (only-in "private/twin.rkt" check-close))
@@ -101,16 +106,13 @@
                         (cons (invalid "adaboost-classifier-result" message)
                               (lambda () (bytes->model (sealed items)))))))
 
-(define (weights-of . xs)
-  (list->host-vector xs))
-
 (define (stumps n)
   (define items (boosted-items #:thresholds (make-list n 0.5) #:weights `(f64s ,@(make-list n 1.0))))
   (adaboost-classifier-result-tree (bytes->model (sealed items))))
 
 (define (by-hand #:tree [tree (stumps 2)]
                  #:classes [classes '(a b)]
-                 #:weights [weights (weights-of 1.0 0.5)])
+                 #:weights [weights (floats 1.0 0.5)])
   (assembled tree (encode-labels 'by-hand classes (length classes)) weights))
 
 (define (unmade message make)
@@ -138,13 +140,13 @@
      (decision-tree-regressor-fit three-rows (list->host-vector '(0.0 1.0 2.0)))))
   (check-all-refusals
    (list (unmade "weights: expected 2, one for each tree, got 3"
-                 (lambda () (by-hand #:weights (weights-of 1.0 0.5 0.25))))
+                 (lambda () (by-hand #:weights (floats 1.0 0.5 0.25))))
          (unmade "weights: expected 2, one for each tree, got 1"
-                 (lambda () (by-hand #:weights (weights-of 1.0))))
+                 (lambda () (by-hand #:weights (floats 1.0))))
          (unmade "labels: expected at most 2 classes, got 3" (lambda () (by-hand #:classes '(a b c))))
          (unmade "the tree has 2 outputs for 1 classes" (lambda () (by-hand #:classes '(a))))
          (unmade "the tree has 1 outputs for 2 classes"
-                 (lambda () (by-hand #:tree one-output #:weights (weights-of 1.0)))))))
+                 (lambda () (by-hand #:tree one-output #:weights (floats 1.0)))))))
 
 (define honest-weights '((37.42994775023705 2.0) (1.0 0.0) (1e-9 1e-9) (1.0 -1.1102230246251565e-16)))
 

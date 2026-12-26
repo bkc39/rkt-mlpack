@@ -5,10 +5,7 @@
          rackunit
          ;; whole-module: its syntax classes come with it
          syntax/parse/define
-         (only-in "private/laws.rkt" check-all-refusals))
-
-(define (floats . xs)
-  (list->host-vector xs))
+         (only-in "private/laws.rkt" check-all-refusals floats))
 
 (define (by-hand #:n-features [n-features 1]
                  #:width [width 1]
@@ -52,7 +49,10 @@
   (check-all-refusals (refusals [not-a-tree #:right '(0 -1 -1)]
                                 ["tree 0 splits on feature 1 of 1" #:feature '(1 -2 -2)]
                                 ["0 features" #:n-features 0]
+                                ["1.5 features" #:n-features 1.5]
+                                ["1.0 features" #:n-features 1.0]
                                 ["0 outputs" #:width 0]
+                                ["1.0 outputs" #:width 1.0]
                                 ["the tree offsets are not valid" #:starts '(0 4)]
                                 ["the arrays have different lengths" #:threshold (floats 0.5 -2.0)]
                                 ["the arrays have different lengths" #:value '((3.0) (1.0))]
