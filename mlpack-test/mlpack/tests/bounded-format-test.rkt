@@ -197,6 +197,20 @@
     (check-equal? (string-length shown) (error-print-width))
     (check-regexp-match #rx"[.][.][.]$" shown)))
 
+(define values-that-share-no-part
+  `(,(for/hash ([i (in-range 2000)])
+       (values i 'part))
+    ,(list (half-hidden 'secret 1) (half-hidden 'secret 2) (range 2000))
+    ,(let ([v (long-cyclic-vector)])
+       (vector-set! v 2 v)
+       v)))
+
+(test-case "what stands for a part that is left out has no label under print-graph"
+  (parameterize ([print-graph #t])
+    (for ([v (in-list values-that-share-no-part)])
+      (define shown (bounded-format "~e" v))
+      (check-false (regexp-match? #rx"#[0-9]" shown) shown))))
+
 (test-case "a number too large to print whole is shown by its size"
   (define shown "#<exact number of more than 1024 bits>")
   (check-equal? (bounded-format "~e" (expt 10 1000)) shown)

@@ -20,9 +20,12 @@
   #:property prop:custom-write
   (lambda (v port _mode) (write-string (text-content v) port)))
 
-(define cycle (text "#<cycle>"))
-(define dot (text "."))
+(define open (text "#<cycle>"))
 (define opaque (text "..."))
+
+;; print-graph labels a text that a copy holds twice.
+(define (fresh v)
+  (text (text-content v)))
 
 ;; A port drops what a nested print could not fit without a "...", which comes
 ;; only after four characters more.
@@ -93,14 +96,17 @@
         part))
 
   (define (copy part)
+    (define full? (zero? left))
+    (define seen (hash-ref copies part #f))
+    (spend! 1)
     (cond
-      [(zero? left) (cut! '())]
-      [else
-       (spend! 1)
-       (or (hash-ref copies part #f) (copy-once part))]))
+      [full? (cut! '())]
+      [(not seen) (copy-once part)]
+      [(eq? seen open) (fresh open)]
+      [else seen]))
 
   (define (copy-once part)
-    (hash-set! copies part cycle)
+    (hash-set! copies part open)
     (define copied (copy-parts part))
     (hash-set! copies part copied)
     copied)
@@ -137,7 +143,7 @@
                   [value (in-value (hash-ref whole key missing))]
                   #:unless (eq? value missing)
                   #:final (zero? left))
-        (list (copy key) dot (copy value))))
+        (list (copy key) (text ".") (copy value))))
     (define (print-hash port mode)
       (write-string (hash-tag whole) port)
       (print-part entries port mode))
@@ -154,7 +160,11 @@
 
   (define (copy-structure whole)
     (match-define (cons tag fields) (vector->list (struct->vector whole opaque)))
-    (define copied (map copy fields))
+    (define copied
+      (for/list ([field (in-list fields)])
+        (if (eq? field opaque)
+            (fresh opaque)
+            (copy field))))
     (match (prefab-struct-key whole)
       [#f (apply (look-alike tag (length fields)) copied)]
       [key (apply make-prefab-struct key copied)]))
