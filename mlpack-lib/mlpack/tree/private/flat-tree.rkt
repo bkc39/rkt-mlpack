@@ -19,10 +19,11 @@
                   host-vector-ref
                   list->host-vector
                   vector->column)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-saved define-model-record)
          (only-in mlpack/core/private/define-who define/who)
-         (only-in mlpack/core/private/exn raise-mlpack)
-         (only-in mlpack/core/private/labels labels-codes)
+         (only-in mlpack/core/private/exn problem-guard raise-mlpack)
+         (only-in mlpack/core/private/labels labels-classes labels-codes labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/native-model call-with-native-model)
          (only-in mlpack/core/private/saved unbacked-count-max)
@@ -45,21 +46,24 @@
                   flvector-set!
                   in-flvector
                   make-flvector)
-         (only-in racket/list last)
-         (only-in racket/match match match-define)
+         (only-in racket/match match-define)
          (only-in racket/math exact-ceiling exact-floor exact-round)
-         (only-in syntax/parse/define define-syntax-parse-rule))
+         (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in "flat-tree-problem.rkt" column-dtypes flat-tree-problem in-trees))
 
 (provide check-max-depth
          copying-trees
          define-tree-accessors
+         flat-tree
          flat-tree->arrays
          flat-tree->hash
          flat-tree-codec
          flat-tree-n-features
          flat-tree-starts
          flat-tree-width
+         flat-tree?
          grow-tree
+         labelled-tree-problem
          labels->codes
          mlpackrkt-tree-classifier-fit
          mlpackrkt-tree-regressor-fit
@@ -82,7 +86,8 @@
                     threshold
                     weighted-n-node-samples
                     impurity
-                    value))
+                    value)
+  #:guard (problem-guard flat-tree-problem))
 
 (define-cstruct _options
   ([rows _int64]
@@ -247,34 +252,25 @@
                             (copying-trees (host-vector-ref n-nodes 0) cols width n-estimators))))
 
 (define (copying-trees nodes cols width n-estimators)
-  (define (int64s)
-    (blank-vector nodes 'int64))
-  (define (float64s)
-    (blank-vector nodes 'float64))
-  (define tree
-    (flat-tree cols
-               width
-               (blank-vector (add1 n-estimators) 'int64)
-               (int64s)
-               (int64s)
-               (int64s)
-               (int64s)
-               (float64s)
-               (float64s)
-               (float64s)
-               (blank-matrix nodes width)))
-  (define arrays (flat-tree->arrays tree))
-  (values tree
+  (match-define (cons starts-dtype node-dtypes) column-dtypes)
+  (define columns
+    (cons (blank-vector (add1 n-estimators) starts-dtype)
+          (for/list ([dtype (in-list node-dtypes)])
+            (blank-vector nodes dtype))))
+  (define value (blank-matrix nodes width))
+  (define arrays (columns->arrays columns value))
+  (values (lambda () (apply flat-tree cols width (append columns (list value))))
           (lambda (call grown)
             (begin0 (mlpackrkt-trees-copy call grown arrays)
-              (void/reference-sink tree)))))
+              (void/reference-sink columns value)))))
 
-;; The addresses in the struct do not keep the tree from being collected.
+;; The addresses in the struct do not keep the columns from being collected.
+(define (columns->arrays columns value)
+  (apply make-arrays (append (map host-vector-memory columns) (list (host-matrix-memory value)))))
+
 (define (flat-tree->arrays tree)
   (match-define (flat-tree _ _ starts feature left right n threshold weight impurity value) tree)
-  (apply make-arrays
-         (append (map host-vector-memory (list starts feature left right n threshold weight impurity))
-                 (list (host-matrix-memory value)))))
+  (columns->arrays (list starts feature left right n threshold weight impurity) value))
 
 (define (tree-values who tree X)
   (check-width who 'X X (flat-tree-n-features tree))
@@ -354,9 +350,8 @@
       (for ([column (in-list columns)]
             [share (in-list scaled)])
         (flvector-set! total column (fl+ (flvector-ref total column) (fl/ share sum))))))
-  (define bounds (host-vector->list starts))
   (define count
-    (for/sum ([root (in-list bounds)] [end (in-list (cdr bounds))] #:when (> (- end root) 1))
+    (for/sum ([(_ root end) (in-trees (host-vector->list starts))] #:when (> (- end root) 1))
              (add-shares! root end)
              1))
   (divide! total (->fl (max count 1)))
@@ -393,78 +388,15 @@
           'impurity (host-vector->list impurity)
           'value (host-matrix->list* value)))
 
-(define (offsets? bounds n)
-  (and (>= (length bounds) 2)
-       (zero? (car bounds))
-       (= (last bounds) n)
-       (for/and ([a (in-list bounds)]
-                 [b (in-list (cdr bounds))])
-         (< a b))))
-
-;; Visits each node of the tree in [root, end) once, from the root, and only if
-;; they lie in pre-order, so that no walk of the tree loops or leaves it.
-(define (pre-order? feature left right root end)
-  (define size (- end root))
-  (let walk ([stack '(0)]
-             [next 0])
-    (match stack
-      ['() (= next size)]
-      [(cons node more)
-       (define l (host-vector-ref left (+ root node)))
-       (define r (host-vector-ref right (+ root node)))
-       (cond
-         [(not (= node next)) #f]
-         [(= l -1)
-          (and (= r -1) (= (host-vector-ref feature (+ root node)) -2) (walk more (add1 next)))]
-         [(and (= l (add1 node)) (< l r size)) (walk (list* l r more) (add1 next))]
-         [else #f])])))
-
-(define (in-trees bounds)
-  (in-parallel (in-naturals) (in-list bounds) (in-list (cdr bounds))))
-
-(define (flat-tree-problem n-features
-                           width
-                           starts
-                           feature
-                           left
-                           right
-                           samples
-                           threshold
-                           weights
-                           impurity
-                           value)
-  (define n (host-vector-length feature))
-  (define bounds (host-vector->list starts))
-  (define (unshaped?)
-    (not (and (for/and ([v (in-list (list left right samples threshold weights impurity))])
-                (= (host-vector-length v) n))
-              (= (host-matrix-rows value) n)
-              (= (host-matrix-cols value) width))))
-  (define (not-pre-order)
-    (for/first ([(t root end) (in-trees bounds)]
-                #:unless (pre-order? feature left right root end))
-      t))
-  (define (bad-split)
-    (for*/first ([(t root end) (in-trees bounds)]
-                 [node (in-range root end)]
-                 #:unless (= (host-vector-ref left node) -1)
-                 #:unless (< -1 (host-vector-ref feature node) n-features))
-      (format "tree ~a splits on feature ~a of ~a" t (host-vector-ref feature node) n-features)))
-  (cond
-    [(< n-features 1) (format "~a features" n-features)]
-    [(> n-features unbacked-count-max)
-     (format "~a features, more than ~a" n-features unbacked-count-max)]
-    [(< width 1) (format "~a outputs" width)]
-    [(not (offsets? bounds n)) "the tree offsets are not valid"]
-    [(unshaped?) "the arrays have different lengths"]
-    [(not-pre-order)
-     =>
-     (lambda (t) (format "tree ~a is not a binary tree in pre-order" t))]
-    [else (bad-split)]))
+;; only a file can claim a feature count that no rows back
+(define (saved-tree-problem n-features . fields)
+  (if (> n-features unbacked-count-max)
+      (format "~a features, more than ~a" n-features unbacked-count-max)
+      (apply flat-tree-problem n-features fields)))
 
 (define-model-record flat-tree-codec
                      flat-tree
-                     #:problem flat-tree-problem
+                     #:problem saved-tree-problem
                      [n-features count]
                      [width count]
                      [starts int64-vector]
@@ -477,9 +409,17 @@
                      [impurity float64-vector]
                      [value float64-matrix])
 
-;; A saved model's trees: one tree for a decision tree, and a width of the number
-;; of classes, or 1 for a regressor.
+;; A result's trees: one tree for a decision tree, and a width of the number of
+;; classes, or 1 for a regressor.
 (define (tree-problem tree classes one?)
+  (if (flat-tree? tree)
+      (outputs-problem tree classes one?)
+      (bounded-format "tree: expected a flat-tree, got ~e" tree)))
+
+(define (labelled-tree-problem tree labels one?)
+  (or (labels-problem labels) (tree-problem tree (length (labels-classes labels)) one?)))
+
+(define (outputs-problem tree classes one?)
   (define width (flat-tree-width tree))
   (define trees (sub1 (host-vector-length (flat-tree-starts tree))))
   (cond

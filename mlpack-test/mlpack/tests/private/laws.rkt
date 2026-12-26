@@ -1,6 +1,10 @@
 #lang racket/base
 
-(require (only-in mlpack/core current-thread-count exn:fail:mlpack? flvector->host-matrix)
+(require (only-in mlpack/core
+                  current-thread-count
+                  exn:fail:mlpack?
+                  flvector->host-matrix
+                  list->host-vector)
          (only-in racket/file file->lines)
          (only-in racket/flonum for/flvector)
          (only-in racket/list take)
@@ -16,6 +20,9 @@
          check-refusals
          check-resident-growth
          check-threads-agree
+         floats
+         huge
+         huge-shown
          noise
          settled-memory-use
          wait-for)
@@ -28,6 +35,13 @@
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows
      cols)))
+
+(define (floats . xs)
+  (list->host-vector xs))
+
+;; Printed whole, this would take 60,000 digits.
+(define huge (- (expt 2 200000)))
+(define huge-shown "#<exact number of more than 1024 bits>")
 
 (define (allocated thunk)
   (define before (current-memory-use 'cumulative))

@@ -6,6 +6,7 @@
                   call-with-native-model
                   fit-native-model
                   native-model-pointer)
+         (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" settled-memory-use wait-for))
 
@@ -92,7 +93,7 @@
   (check-true (wait-for (lambda () (equal? freed 32)))))
 
 (define ((last-use use))
-  (values 'done use))
+  (values (lambda () 'done) use))
 
 (define (recording)
   (define freed '())
@@ -115,6 +116,32 @@
     (check-exn message (lambda () (call-with-native-model 'probe free (writing 48) (last-use use))))
     (check-equal? (filter values (freed)) '(48))
     (check-true (wait-for (lambda () (equal? (freed) '(#f 48)))))))
+
+(test-case "a result is made after the last use, and not when that fails"
+  (for ([row (in-list '((0 (use make)) (1 (use))))])
+    (match-define (list status expected) row)
+    (define-values (freed free) (recording))
+    (define steps '())
+    (define (step! name)
+      (set! steps (cons name steps)))
+    (define (prepare)
+      (values (lambda () (step! 'make))
+              (lambda (_call _pointer)
+                (step! 'use)
+                status)))
+    (with-handlers ([exn:fail:mlpack? void])
+      (call-with-native-model 'probe free (writing 48) prepare))
+    (check-equal? (reverse steps) expected)
+    (check-equal? (filter values (freed)) '(48))))
+
+(test-case "a result that is refused as it is made reaches the caller, and the model is freed once"
+  (define-values (freed free) (recording))
+  (define (prepare)
+    (values (lambda () (error 'inner "refused")) (lambda (_call _pointer) 0)))
+  (check-exn #rx"^inner: refused"
+             (lambda () (call-with-native-model 'probe free (writing 48) prepare)))
+  (check-equal? (filter values (freed)) '(48))
+  (check-true (wait-for (lambda () (equal? (freed) '(#f 48))))))
 
 (test-case "a model whose caller is killed before its last use is freed"
   (define-values (freed free) (recording))

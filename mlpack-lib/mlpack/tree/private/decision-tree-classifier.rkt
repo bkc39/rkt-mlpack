@@ -3,12 +3,14 @@
 (require (only-in mlpack/core/private/array host-matrix-rows)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
+         (only-in mlpack/core/private/exn check-fields)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/labels encode-labels labels-classes shares->labels)
          (only-in mlpack/core/private/scalars check-matrix choice-code)
          (only-in "flat-tree.rkt"
                   define-tree-accessors
                   grow-tree
+                  labelled-tree-problem
                   labels->codes
                   mlpackrkt-tree-classifier-fit
                   tree-values))
@@ -21,7 +23,11 @@
 
 (define-result decision-tree-classifier-result
                (tree labels)
+               #:problem decision-tree-classifier-problem
                #:public (classes n-features-in depth n-leaves feature-importances))
+
+(define (decision-tree-classifier-problem tree labels)
+  (labelled-tree-problem tree labels #t))
 
 (define-hyperparameters decision-tree-classifier-params
   [criterion 'gini]
@@ -40,18 +46,20 @@
   (check-matrix who 'X X)
   (define labels (encode-labels who y (host-matrix-rows X)))
   (define code (choice-code who 'criterion criterion-codes criterion))
-  (decision-tree-classifier-result (grow-tree who
-                                              mlpackrkt-tree-classifier-fit
-                                              X
-                                              (labels->codes labels)
-                                              sample-weight
-                                              #:width (length (labels-classes labels))
-                                              #:criterion code
-                                              #:max-depth max-depth
-                                              #:min-samples-leaf min-samples-leaf
-                                              #:max-features max-features
-                                              #:random-state random-state)
-                                   labels))
+  (define tree
+    (grow-tree who
+               mlpackrkt-tree-classifier-fit
+               X
+               (labels->codes labels)
+               sample-weight
+               #:width (length (labels-classes labels))
+               #:criterion code
+               #:max-depth max-depth
+               #:min-samples-leaf min-samples-leaf
+               #:max-features max-features
+               #:random-state random-state))
+  (check-fields who decision-tree-classifier-problem tree labels)
+  (decision-tree-classifier-result tree labels))
 
 (define-tree-accessors decision-tree-classifier-result
                        #:fitted fitted-tree
@@ -74,10 +82,10 @@
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in mlpack/core/private/labels labels-codec)
-           (only-in "flat-tree.rkt" flat-tree-codec tree-problem))
+           (only-in "flat-tree.rkt" flat-tree-codec))
+  (provide decision-tree-classifier-result)
   (define-model-kind decision-tree-classifier-kind
                      decision-tree-classifier-result
-                     #:problem (lambda (tree labels)
-                                 (tree-problem tree (length (labels-classes labels)) #t))
+                     #:problem decision-tree-classifier-problem
                      [tree (codec flat-tree-codec)]
                      [labels (codec labels-codec)]))
