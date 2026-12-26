@@ -22,7 +22,10 @@
     (raise-mlpack who "columns: expected distinct names, got ~a twice" (written repeated)))
   (for ([name (in-list names)])
     (unless (member name available)
-      (raise-mlpack who "columns: expected names from ~s, got ~a" available (written name)))))
+      (raise-mlpack who
+                    "columns: expected names from ~a, got ~a"
+                    (written available)
+                    (written name)))))
 
 (define/who (table->host-matrix who table #:columns [columns #f])
   (unless (dataset-table? table)
@@ -40,6 +43,6 @@
     (for ([x (in-vector (dataset-table-column table name))]
           [i (in-naturals)])
       (define (place)
-        (format " at row ~a, column ~s" i name))
+        (format " at row ~a, column ~a" i (written name)))
       (ptr-set! (host-matrix-memory m) _double (+ (* i cols) j) (float-of who x place))))
   m)

@@ -7,6 +7,7 @@
                   load-dataset-table)
          mlpack/core
          mlpack/table
+         (only-in racket/list range)
          rackunit
          (only-in "private/laws.rkt" check-refusals))
 
@@ -51,3 +52,21 @@
    [(string-append "table->host-matrix: expected a real number at row 0, column \"species\", "
                    "got \"Iris-setosa\"")
     (table->host-matrix iris)]))
+
+(define (message-of thunk)
+  (with-handlers ([exn:fail:mlpack? exn-message])
+    (thunk)
+    ""))
+
+(test-case "a refusal does not grow with the table's column names"
+  (define long-name (make-string 200000 #\c))
+  (define many-names (map number->string (range 20000)))
+  (define (table names v)
+    (dataset-table names (map (lambda (_) (vector v)) names) #:info (hash "name" "wide")))
+  (define refusals
+    (list (lambda () (table->host-matrix (table many-names 1) #:columns '("x")))
+          (lambda () (table->host-matrix (table '("x") 1) #:columns (list long-name)))
+          (lambda () (table->host-matrix (table '("x") 1) #:columns (list long-name long-name)))
+          (lambda () (table->host-matrix (table (list long-name) "one")))))
+  (for ([refusal (in-list refusals)])
+    (check-true (< 0 (string-length (message-of refusal)) 1000))))
