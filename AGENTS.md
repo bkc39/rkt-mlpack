@@ -91,17 +91,19 @@ down or has changed, a red `pkg-build` is not the change's fault.
 
 A release needs the owner's word. It is one of two kinds:
 
-- Everything: a change under `shim/`, to `nix/shim.nix` or to a native package
-  raises `native-version` and the `version` of all seven packages.
-- The Racket packages: a change to Racket code alone raises those four, and the
-  native ones stay at the release that built them.
+- Everything: a change to what the native packages are made from (the shim, the
+  pinned dependencies, the build scripts and the packages' own files, listed as
+  `native_sources` in `check-tag.sh`) raises `native-version` and the `version`
+  of all seven packages.
+- The Racket packages: any other change raises those four, and the native ones
+  stay at the release that built them.
 
 In order:
 
 1. Set those versions, and the ones in `mlpack/info.rkt`'s `deps`, to the
    release's. `native-version` is in `mlpack-lib/info.rkt`. `check-tag.sh` fails
-   the tag's run for any other mix, and for a native change since the release
-   that `native-version` names.
+   the tag's run for any other mix, and for a change to those sources since the
+   release that `native-version` names.
 2. Run the workflow by hand on `master`. When it is green, tag the commit `vX`
    and push the tag: it runs again and drafts a GitHub release with all three
    archives, or with a link to the release that has them.
