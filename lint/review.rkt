@@ -1,6 +1,8 @@
 #lang racket/base
 
-(require (only-in racket/string string-replace)
+(require (only-in racket/match match)
+         (only-in racket/string string-replace)
+         (only-in racket/struct struct->list)
          (only-in racket/syntax format-id)
          (only-in review/ext pop-scope push-scope recur track-binding track-warning)
          syntax/parse/define
@@ -23,15 +25,30 @@
      (mark-uses #'d)]
     [_ (void)]))
 
+(define (parts stx)
+  (match (syntax-e stx)
+    [(? vector? v) (vector->list v)]
+    [(box part) (list part)]
+    [(? hash? h) (hash-values h)]
+    [(? prefab-struct-key record) (struct->list record)]
+    [_ '()]))
+
 ;; Data is no call, but a name in it can be one that a test evaluates.
-(define (mark-data stx)
+(define (mark-data stx depth)
+  (define (mark part)
+    (mark-data part depth))
   (syntax-parse stx
-    #:datum-literals (unquote unquote-splicing)
-    [((~or* unquote unquote-splicing) e) (recur #'e)]
+    #:datum-literals (quasiquote unquote unquote-splicing)
+    [((~or* unquote unquote-splicing) e)
+     #:when (= depth 1)
+     (recur #'e)]
+    [((~or* unquote unquote-splicing) e) (mark-data #'e (sub1 depth))]
+    [(quasiquote e) (mark-data #'e (add1 depth))]
     [(a . d)
-     (mark-data #'a)
-     (mark-data #'d)]
-    [_ (mark-uses stx)]))
+     (mark #'a)
+     (mark #'d)]
+    [_:id (mark-uses stx)]
+    [_ (for-each mark (parts stx))]))
 
 (define-splicing-syntax-class formal
                               #:attributes ([kept 1] table)
@@ -120,7 +137,7 @@
   (pattern (quote datum)
     #:attr review (lambda () (mark-uses #'datum)))
   (pattern (quasiquote datum)
-    #:attr review (lambda () (mark-data #'datum)))
+    #:attr review (lambda () (mark-data #'datum 1)))
   (pattern (:unbounded-call)
     #:when (not (test-source? this-syntax))
     #:attr review (lambda ()
