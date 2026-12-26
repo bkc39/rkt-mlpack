@@ -1,6 +1,14 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _double _fun _int _int64 _pointer define-cstruct void/reference-sink)
+(require (only-in ffi/unsafe
+                  _double
+                  _fun
+                  _int
+                  _int64
+                  _pointer
+                  define-cstruct
+                  ptr-ref
+                  void/reference-sink)
          (only-in mlpack/core/private/array
                   blank-matrix
                   blank-vector
@@ -134,9 +142,34 @@
 (define (finite-from-0? v)
   (and (fl<= 0.0 v) (fl< v +inf.0)))
 
-(define (every? ok? m)
-  (for/and ([v (in-flvector (host-matrix->flvector m))])
-    (ok? v)))
+(define (size m)
+  (* (host-matrix-rows m) (host-matrix-cols m)))
+
+(define (all-finite? m)
+  (define memory (host-matrix-memory m))
+  (for/and ([i (in-range (size m))])
+    (finite? (ptr-ref memory _double i))))
+
+(define (variance-flaw raw-var epsilon)
+  (define memory (host-matrix-memory raw-var))
+  (for/fold ([flaw #f]) ([i (in-range (size raw-var))])
+    (define v (ptr-ref memory _double i))
+    (define with-epsilon (fl+ v epsilon))
+    (cond
+      [(not (finite-from-0? v)) 'invalid]
+      [(fl< with-epsilon least-variance) (or flaw 'small)]
+      [(not (finite? with-epsilon)) (or flaw 'infinite)]
+      [else flaw])))
+
+(define (variances-problem raw-var epsilon var-smoothing)
+  (define flaw (variance-flaw raw-var epsilon))
+  (cond
+    [(eq? flaw 'invalid) "raw-var: expected finite values of at least 0"]
+    [(not (finite-from-0? epsilon)) "epsilon: expected a finite real of at least 0"]
+    [(not (finite-from-0? var-smoothing)) "var-smoothing: expected a finite real of at least 0"]
+    [(eq? flaw 'small) "raw-var: too little variance, even with epsilon"]
+    [(eq? flaw 'infinite) "raw-var: a variance with epsilon is not finite"]
+    [else #f]))
 
 (define (float64-fields? class-count theta raw-var epsilon var-smoothing priors)
   (and (eq? (host-vector-dtype class-count) 'float64)
@@ -166,20 +199,14 @@
     [(not (= rows classes))
      (format "theta: expected ~a rows, one for each class, got ~a" classes rows)]
     [(zero? cols) "theta: expected at least 1 column, got 0"]
-    [(not (every? finite? theta)) "theta: expected finite values"]
+    [(not (all-finite? theta)) "theta: expected finite values"]
     [(not (and (= var-rows rows) (= var-cols cols)))
      (format "raw-var: expected the shape of theta, ~a by ~a, got ~a by ~a"
              rows
              cols
              var-rows
              var-cols)]
-    [(not (every? finite-from-0? raw-var)) "raw-var: expected finite values of at least 0"]
-    [(not (finite-from-0? epsilon)) "epsilon: expected a finite real of at least 0"]
-    [(not (finite-from-0? var-smoothing)) "var-smoothing: expected a finite real of at least 0"]
-    [(not (every? (lambda (v) (fl<= least-variance (fl+ v epsilon))) raw-var))
-     "raw-var: too little variance, even with epsilon"]
-    [(not (every? (lambda (v) (finite? (fl+ v epsilon))) raw-var))
-     "raw-var: a variance with epsilon is not finite"]
+    [(variances-problem raw-var epsilon var-smoothing)]
     [priors (priors-problem priors classes)]
     [else #f]))
 
