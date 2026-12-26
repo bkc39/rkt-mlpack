@@ -36,6 +36,13 @@
   (provide native-libs-dir)
   (define native-libs-dir (string->path "/no/such/native-libs")))
 
+(define packaged-platforms
+  '("aarch64-darwin" "aarch64-linux"
+                     "aarch64-linux-natipkg"
+                     "aarch64-macosx"
+                     "x86_64-linux"
+                     "x86_64-linux-natipkg"))
+
 (test-case "mlpack-lib depends on the package of every platform that has one"
   (define deps ((get-info/full (pkg-directory "mlpack-lib")) 'deps))
   (define platforms
@@ -45,12 +52,7 @@
         [(list package '#:platform platform '#:version _)
          (check-equal? (native-package platform) (string->symbol package))
          platform])))
-  (check-equal? (sort platforms string<?)
-                '("aarch64-darwin" "aarch64-linux"
-                                   "aarch64-linux-natipkg"
-                                   "aarch64-macosx"
-                                   "x86_64-linux"
-                                   "x86_64-linux-natipkg")))
+  (check-equal? (sort platforms string<?) packaged-platforms))
 
 (test-case "the platform's package holds the library"
   (call-without-override (lambda ()
