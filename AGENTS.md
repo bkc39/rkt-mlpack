@@ -160,4 +160,10 @@ Raise with `raise-mlpack`, and make any other text that shows a caller's value
 with `bounded-format`, never `format`: a `~e` then costs no more for a longer
 list, vector, box, hash, set, string, symbol, number, structure or host array.
 Syntax objects, compiled code, ephemeron hashes, paths, a value's own printer
-and non-default `print-` parameters still cost what they do in Racket.
+and non-default `print-` parameters still cost what they do in Racket, and a
+structure costs more for each field and for a longer type name.
+
+What is too large is cut before it is printed, and a custom
+`error-value->string-handler` sees the cut value: a list of 512 for one of 2000.
+In a cut list, a structure with a printer of its own reads as it does by itself:
+`(bag 1 2)`, not `#<bag: 1 2>`.
