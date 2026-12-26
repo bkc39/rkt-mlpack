@@ -184,11 +184,13 @@ TEST(NaiveBayes, AnOutputThatIsNotAskedForChangesNothing) {
 double peak_bytes() {
   rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
-#ifdef __APPLE__
-  return static_cast<double>(usage.ru_maxrss);
-#else
   return 1024.0 * static_cast<double>(usage.ru_maxrss);
-#endif
+}
+
+bool forget_peak() {
+  std::ofstream file("/proc/self/clear_refs");
+  file << 5 << std::flush;
+  return file.good();
 }
 
 TEST(NaiveBayes, PredictingTakesLessMemoryThanItsRows) {
@@ -196,8 +198,9 @@ TEST(NaiveBayes, PredictingTakesLessMemoryThanItsRows) {
   const values theta(2 * cols, 0), var(2 * cols, 1), prior = {0.5, 0.5};
   const values x(rows * cols, 1);
   for (const int64_t threads : {1, 8}) {
-    // Linux forgets the peak of the tests before this one.
-    std::ofstream("/proc/self/clear_refs") << 5;
+    if (!forget_peak())
+      GTEST_SKIP()
+          << "only Linux forgets the peak of the tests before this one";
     const double before = peak_bytes();
     const predicted got =
         predict(theta, var, prior, x, cols, threads, asked::labels);
