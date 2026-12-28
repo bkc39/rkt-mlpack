@@ -13,6 +13,7 @@
                   host-vector-length
                   host-vector-memory
                   host-vector?)
+         (only-in "bounded-format.rkt" bounded-format)
          (only-in "exn.rkt" exn:fail:mlpack? raise-mlpack))
 
 (provide boolean-codec
@@ -49,10 +50,10 @@
 (define current-where (make-parameter #f))
 
 (define (raise-invalid who message . args)
-  (raise-mlpack who "the model is not valid: ~a" (apply format message args)))
+  (raise-mlpack who "the model is not valid: ~a" (apply bounded-format message args)))
 
 (define (raise-problem who message . args)
-  (define detail (apply format message args))
+  (define detail (apply bounded-format message args))
   (if (current-where)
       (raise-invalid who "~a: ~a" (current-where) detail)
       (raise-invalid who "~a" detail)))

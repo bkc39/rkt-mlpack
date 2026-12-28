@@ -11,6 +11,7 @@
                   host-vector-dtype
                   host-vector-length
                   host-vector?)
+         (only-in "bounded-format.rkt" bounded-format)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide check-boolean
@@ -132,7 +133,7 @@
          (for/and ([c (in-string text)])
            (or (char-graphic? c) (char=? c #\space)))))
   (if plain?
-      (format directive v)
+      (bounded-format directive v)
       (format "a ~a of ~a characters" (if (symbol? v) "symbol" "string") (string-length text))))
 
 (define (choice-problem key codes v)

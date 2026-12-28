@@ -4,6 +4,7 @@
                      (only-in racket/syntax format-id)
                      syntax/parse/pre)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in "bounded-format.rkt" written)
          (only-in "exn.rkt" raise-mlpack))
 
 (provide (for-syntax key->keyword
@@ -25,7 +26,7 @@
     (raise-mlpack who "params: expected a hash from ~a, got ~e" owner set))
   (for ([key (in-hash-keys set)])
     (unless (memq key keys)
-      (raise-mlpack who "params: ~a has no parameter ~s" owner key)))
+      (raise-mlpack who "params: ~a has no parameter ~a" owner (written key))))
   (for ([key (in-list keys)])
     (unless (hash-has-key? set key)
       (raise-mlpack who "params: missing the ~a parameter ~s" owner key))))
