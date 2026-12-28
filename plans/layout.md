@@ -219,13 +219,31 @@ Each is a rule for the shim, with a test.
   two differed by up to 6e-6 of it at a deviation of 1e-3, and 1e-2 at 1e-6. On a
   draw at 1e-3 the labels were the same and the probabilities within 1.1e-12.
 
-- **Naive Bayes in batches:** a merged variance is within about 2e-16 κ of the
-  one-shot fit's, κ being a column's mean over its deviation, since that is what the
-  last bit of a mean is worth. Over 100 random splits each of 30 and of 300 normal
-  rows it was up to 1.6e-10 off at a mean of 10⁶ deviations and 3.7e-7 at 1.7 × 10⁹,
-  where scikit-learn's own was 2.0e-10 and 2.3e-7 off, row by row. Rounding also
-  grows with the number of batches: a million of one row each were up to 9e-14 off
-  at a mean of 0.
+- **Naive Bayes in batches:** a merged variance has fewer right digits as κ grows, a
+  column's mean over its deviation, since each merge rounds the mean to its last bit.
+  Rows that arrive in order lose more, because their roundings add up instead of
+  cancelling. The largest relative error of a variance over ten streams of 20,000 rows
+  of one class, against exact arithmetic, with scikit-learn's `partial_fit` on the
+  same rows:
+
+  | Rows | κ | One by one | scikit-learn | In tens | scikit-learn |
+  |---|---|---|---|---|---|
+  | Normal noise | 10⁶ | 1.1e-10 | 6.7e-11 | 7.6e-11 | 2.0e-11 |
+  | In order | 10⁶ | 1.4e-8 | 1.3e-9 | 3.5e-9 | 3.9e-10 |
+  | Normal noise | 1.7 × 10⁹ | 2.9e-7 | 2.4e-7 | 8.7e-8 | 9.6e-8 |
+  | In order | 1.7 × 10⁹ | 2.4e-5 | 1.1e-5 | 8.6e-6 | 1.7e-6 |
+
+  In hundreds, rows in order were up to 1.1e-9 and 1.8e-6 off. A million rows in order,
+  one by one at a κ of 10⁶, were 4.4e-8 off, and a million of noise at a mean of 0
+  6e-14. Over 100 random splits each of 30 and of 300 normal rows the error was up to
+  4.2e-10 at 10⁶ and 6.8e-7 at 1.7 × 10⁹, where scikit-learn's was 2.4e-10 and 3.8e-7.
+  scikit-learn divides the sum of rows times means by the rows; ours adds the means'
+  shares, since weights of 1e300 would overflow that sum.
+
+- **Naive Bayes on values a few last places apart:** `gaussian-nb-fit` gives the
+  variance of mlpack's one pass, and scikit-learn's `fit` the same: 1, 1 and 1 + 2⁻⁵¹
+  give 4.93e-32, where 4.38e-32 is exact. `gaussian-nb-partial-fit` from `#f` gives
+  the exact one.
 
 - **Gaussian mixtures:** a fit runs on one thread, since more gave other last bits
   and cost 2 to 36 times the processor time at 20,000 × 50. Ten steps there with 10
