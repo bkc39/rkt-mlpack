@@ -1,10 +1,10 @@
-"""hmmlearn's side of hmm-twin-test.rkt."""
+"""hmmlearn's side of hmm-twin-test.rkt and gmm-hmm-twin-test.rkt."""
 
 import logging
 
 import numpy
 import twin
-from hmmlearn.hmm import CategoricalHMM, GaussianHMM
+from hmmlearn.hmm import GMMHMM, CategoricalHMM, GaussianHMM
 from sklearn.cluster import KMeans
 
 # It warns there when rounding lowers a likelihood.
@@ -55,17 +55,20 @@ def rows(request):
 
 
 def symmetric(matrices):
-    """hmmlearn's differ in their last bits, which a gaussian-hmm-result refuses."""
-    return (matrices + matrices.transpose(0, 2, 1)) / 2
+    """hmmlearn's differ in their last bits, which a result of ours refuses."""
+    return (matrices + matrices.swapaxes(-1, -2)) / 2
 
 
-def emissions_from_clusters(x, states, kind):
-    labels = KMeans(states, n_init=1, random_state=0).fit(x).labels_
-    groups = [x[labels == state] for state in range(states)]
+def clusters(x, count):
+    labels = KMeans(count, n_init=1, random_state=0).fit(x).labels_
+    return [x[labels == cluster] for cluster in range(count)]
+
+
+def emissions_of_groups(groups, kind, added):
     if kind == "diag":
-        covariances = numpy.array([group.var(0) + 1e-3 for group in groups])
+        covariances = numpy.array([group.var(0) + added for group in groups])
     else:
-        ridge = 1e-3 * numpy.eye(x.shape[1])
+        ridge = added * numpy.eye(groups[0].shape[1])
         covariances = symmetric(
             numpy.array([numpy.cov(group.T, bias=True) + ridge for group in groups])
         )
@@ -73,6 +76,17 @@ def emissions_from_clusters(x, states, kind):
         "means": [group.mean(0).tolist() for group in groups],
         "covariances": covariances.tolist(),
     }
+
+
+def mixtures_from_clusters(x, states, count, kind):
+    """With less on the variances, hmmlearn refuses some fits of three components."""
+    made = {"weights": [], "means": [], "covariances": []}
+    for rows in clusters(x, states):
+        groups = clusters(rows, count)
+        made["weights"].append([len(group) / len(rows) for group in groups])
+        for key, value in emissions_of_groups(groups, kind, 0.1).items():
+            made[key].append(value)
+    return made
 
 
 def started(request):
@@ -88,9 +102,20 @@ def started(request):
     }
     if kind == "categorical":
         emissions = {"emissionprob": shares(request["n-features"], states).tolist()}
+    elif "n-mix" in request:
+        x = samples(request["data"])
+        emissions = mixtures_from_clusters(x, states, request["n-mix"], kind)
     else:
-        emissions = emissions_from_clusters(samples(request["data"]), states, kind)
+        groups = clusters(samples(request["data"]), states)
+        emissions = emissions_of_groups(groups, kind, 1e-3)
     return start | emissions
+
+
+class GivenMixtures(GMMHMM):
+    """hmmlearn clusters the rows ten times over even when its start is given."""
+
+    def _init(self, X, lengths=None):
+        pass
 
 
 def model_of(request, start, tol, steps):
@@ -101,6 +126,12 @@ def model_of(request, start, tol, steps):
     if kind == "categorical":
         model = CategoricalHMM(states, n_features=request["n-features"], **common)
         model.emissionprob_ = numpy.array(start["emissionprob"])
+    elif "n-mix" in request:
+        model = GivenMixtures(states, request["n-mix"], covariance_type=kind, **common)
+        model.weights_ = numpy.array(start["weights"])
+        model.means_ = numpy.array(start["means"])
+        model.covars_ = numpy.array(start["covariances"])
+        model.n_features = model.means_.shape[-1]
     else:
         model = GaussianHMM(
             states,
@@ -155,6 +186,30 @@ def fitted(request):
     return answers
 
 
+def stepped(request):
+    """The model after each number of steps, from the given start."""
+    x, lengths = samples(request["data"]), request["lengths"]
+    model, answers = request["start"], []
+    for step in range(1, max(request["steps"]) + 1):
+        fit = model_of(request, model, 0, 1).fit(x, lengths)
+        # hmmlearn's covariances are about the means that the step began with.
+        move = fit.means_ - numpy.array(model["means"])
+        if request["kind"] == "full":
+            covariances = symmetric(fit.covars_ - move[..., None] * move[..., None, :])
+        else:
+            covariances = fit.covars_ - move**2
+        model = {
+            "startprob": fit.startprob_.tolist(),
+            "transmat": fit.transmat_.tolist(),
+            "weights": fit.weights_.tolist(),
+            "means": fit.means_.tolist(),
+            "covariances": covariances.tolist(),
+        }
+        if step in request["steps"]:
+            answers.append(model)
+    return answers
+
+
 def assessed(request):
     x, lengths = samples(request["data"]), request["lengths"]
     model = model_of(request, request["model"], 0, 1)
@@ -169,14 +224,16 @@ def assessed(request):
 
 
 def params(request):
-    model = CategoricalHMM() if request["kind"] == "categorical" else GaussianHMM()
+    models = {"categorical": CategoricalHMM, "mixture": GMMHMM}
+    model = models.get(request["kind"], GaussianHMM)()
     return {
         "n_components": model.n_components,
         "tol": model.tol,
         "n_iter": model.n_iter,
         "covariance_type": getattr(model, "covariance_type", None),
+        "n_mix": getattr(model, "n_mix", None),
     }
 
 
 if __name__ == "__main__":
-    twin.answer(rows, started, fitted, assessed, params)
+    twin.answer(rows, started, fitted, stepped, assessed, params)

@@ -17,9 +17,11 @@
                   gaussian-by-hand
                   load-iris
                   log-likelihood-of
+                  mixture-by-hand
                   n-iter-of
                   parameters
                   permuted
+                  rows-in
                   steps
                   symbols
                   throws)
@@ -83,7 +85,17 @@
      (gaussian-by-hand covariance-type '(0.5 0.5) '((0.9 0.1) (0.2 0.8)) '((0) (5)) covariances)
      (apply column rows)
      (for/list ([x (in-list rows)])
-       (list (normal-density x 0) (normal-density x 5))))))
+       (list (normal-density x 0) (normal-density x 5))))
+    (check-every-path (mixture-by-hand covariance-type
+                                       '(0.5 0.5)
+                                       '((0.9 0.1) (0.2 0.8))
+                                       '((0.25 0.75) (1 0))
+                                       '(((0) (3)) ((5) (2)))
+                                       (list covariances covariances))
+                      (apply column rows)
+                      (for/list ([x (in-list rows)])
+                        (list (+ (* 0.25 (normal-density x 0)) (* 0.75 (normal-density x 3)))
+                              (normal-density x 5))))))
 
 (test-case "the values of a scored, decoded and predicted sequence are those worked out before"
   (match-define (list path _ best _ score) (answers (dice) throws))
@@ -178,10 +190,7 @@
   (define states (apply symbols (map (lambda (s) (index-of kinds s)) species)))
   (define groups
     (for/list ([kind (in-list kinds)])
-      (for/list ([row (in-list (->data X))]
-                 [s (in-list species)]
-                 #:when (equal? s kind))
-        row)))
+      (rows-in kind (->data X) species)))
   (for ([covariance-type (in-list both-types)])
     (define m
       (gaussian-hmm-fit X
@@ -241,6 +250,12 @@
   (list
    (gaussian-by-hand 'full startprob transmat '((0 0) (5 1)) '(((4 3) (3 9)) ((1 -1/2) (-1/2 2))))
    (gaussian-by-hand 'diag startprob transmat '((0 0) (5 1)) '((4 9) (1 2)))
+   (mixture-by-hand 'diag
+                    startprob
+                    transmat
+                    '((0.5 0.5) (0.25 0.75))
+                    '(((0 0) (9 9)) ((5 1) (5 5)))
+                    '(((4 9) (1 1)) ((1 2) (1 1))))
    (categorical-by-hand startprob transmat '((0.5 0.3 0.2) (0 0.25 0.75)))))
 
 (test-case "a seed draws the same rows and states again, and another seed others"
@@ -264,12 +279,6 @@
         state))
     (check-share (share-of (lambda (s) (= s 1)) firsts) 0.75 200)))
 
-(define (drawn-in state drawn states)
-  (for/list ([row (in-list drawn)]
-             [s (in-list states)]
-             #:when (= s state))
-    row))
-
 (define (check-moments-of centre spread drawn)
   (define count (length drawn))
   (define variances (diagonal-of spread))
@@ -285,6 +294,26 @@
           [b (in-list variances)])
       (check-standard-error got covariance (sqrt (+ (* a b) (sqr covariance))) count))))
 
+;; Of diagonal components.
+(define (moments-of-mixture shares centres spreads)
+  (define (expected vs)
+    (sum (map * shares vs)))
+  (define centre (map expected (apply map list centres)))
+  (define offsets
+    (for/list ([c (in-list centres)])
+      (map - c centre)))
+  (define spread
+    (for/list ([a (in-list (apply map list offsets))]
+               [variances (in-list (apply map list spreads))]
+               [i (in-naturals)])
+      (for/list ([b (in-list (apply map list offsets))]
+                 [j (in-naturals)])
+        (+ (expected (map * a b))
+           (if (= i j)
+               (expected variances)
+               0)))))
+  (values centre spread))
+
 (define (check-emission m state drawn)
   (match (parameters m)
     [(list _ _ emissionprob)
@@ -295,7 +324,13 @@
        (match (list-ref covariances state)
          [(and rows (cons (? list?) _)) rows]
          [(list a b) (list (list a 0) (list 0 b))]))
-     (check-moments-of (list-ref means state) spread drawn)]))
+     (check-moments-of (list-ref means state) spread drawn)]
+    [(list _ _ weights means variances)
+     (match-define (list shares centres spreads)
+       (for/list ([of-states (in-list (list weights means variances))])
+         (list-ref of-states state)))
+     (define-values (centre spread) (moments-of-mixture shares centres spreads))
+     (check-moments-of centre spread drawn)]))
 
 (test-case "a long sample has the model's transitions, means, covariances and shares"
   (define transmat '((0.9 0.1) (0.2 0.8)))
@@ -310,7 +345,7 @@
           n))
       (match-define (list _ chance) chances)
       (check-share (share-of (lambda (n) (= n 1)) next) chance (length next))
-      (check-emission m state (drawn-in state drawn states)))))
+      (check-emission m state (rows-in state drawn states)))))
 
 (define pair-code
   (match-lambda

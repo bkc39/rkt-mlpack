@@ -14,6 +14,7 @@
          (only-in (submod mlpack/mixture/private/categorical-hmm model) categorical-hmm-kind)
          (only-in (submod mlpack/mixture/private/gaussian-hmm model) gaussian-hmm-kind)
          (only-in (submod mlpack/mixture/private/gaussian-mixture model) gaussian-mixture-kind)
+         (only-in (submod mlpack/mixture/private/gmm-hmm model) gmm-hmm-kind)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-kind)
          (only-in (submod mlpack/neighbors/private/kneighbors-classifier model)
                   kneighbors-classifier-kind)
@@ -59,6 +60,7 @@
         adaboost-classifier-kind
         categorical-hmm-kind
         gaussian-hmm-kind
+        gmm-hmm-kind
         gaussian-mixture-kind
         gaussian-nb-kind
         nearest-neighbors-kind

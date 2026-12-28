@@ -22,12 +22,12 @@
   (for/list ([(row i) (in-indexed matrix)])
     (list-ref row i)))
 
-;; What a fit at the default reg-covar gives for this covariance.
-(define (with-reg-covar matrix)
+;; What a fit gives for this covariance.
+(define (with-reg-covar matrix [reg-covar 1e-6])
   (for/list ([(row i) (in-indexed matrix)])
     (for/list ([(v j) (in-indexed row)])
       (if (= i j)
-          (+ v 1e-6)
+          (+ v reg-covar)
           v))))
 
 (define (check-standard-error got want deviation count)

@@ -14,6 +14,7 @@
          (only-in "hmm-model.rkt"
                   blank-chain
                   chain-problem
+                  check-as-start
                   check-cells
                   check-n-components
                   check-sequences
@@ -72,11 +73,8 @@
     [(categorical-hmm-result startprob _ emissionprob _ _ _)
      (check-n-components who n-components startprob)
      (define symbols (host-matrix-cols emissionprob))
-     (unless (or (not n-features) (equal? n-features symbols))
-       (raise-mlpack who
-                     "n-features: expected ~a, the symbols of warm-start, got ~e"
-                     symbols
-                     n-features))
+     (when n-features
+       (check-as-start who 'n-features n-features symbols "the symbols"))
      (check-symbols who X symbols)
      (values #t (lambda () (categorical-hmm-model warm-start)))]
     [_ (raise-mlpack who "warm-start: expected a categorical-hmm-result or #f, got ~e" warm-start)]))
@@ -96,7 +94,7 @@
 
 (define (blank-model n-components symbols)
   (define-values (startprob transmat) (blank-chain n-components))
-  (model 'categorical symbols startprob transmat #f #f (blank-matrix n-components symbols)))
+  (model 'categorical symbols startprob transmat #f #f #f (blank-matrix n-components symbols)))
 
 ;; In arrays of its own.
 (define (categorical-hmm-model result)
@@ -106,6 +104,7 @@
          (host-matrix-cols emissionprob)
          startprob-copy
          transmat-copy
+         #f
          #f
          #f
          (copy-matrix emissionprob)))
@@ -128,7 +127,7 @@
            #:tol tol
            #:n-iter n-iter
            #:random-state random-state))
-  (match-define (model _ _ startprob transmat _ _ emissionprob) fitted)
+  (match-define (model _ _ startprob transmat _ _ _ emissionprob) fitted)
   (define fields (list* startprob transmat emissionprob stopping))
   (apply check-fields who categorical-hmm-problem fields)
   (apply categorical-hmm-result fields))

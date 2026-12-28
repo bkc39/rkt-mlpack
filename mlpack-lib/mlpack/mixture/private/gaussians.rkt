@@ -36,13 +36,17 @@
 
 (provide _gaussians-pointer
          block->covariances
+         block->matrices
          call-with-gaussians
          check-covariance-type
          copied-block
+         covariance-cells
          covariance-type-codes
          covariances-codec
+         covariances?
          gaussians-problem
          mixture-problem
+         packed
          type-of)
 
 (define-cstruct _gaussians
@@ -70,19 +74,24 @@
                   type
                   covariance-type)))
 
+(define (covariance-cells covariance-type cols)
+  (case covariance-type
+    [(diag) cols]
+    [else (* cols cols)]))
+
 (define covariances-expected "a float64 host-matrix, or a list of them")
 
 (define (covariances? v)
   (or (float64-matrix? v) (and (list? v) (andmap float64-matrix? v))))
 
 ;; A block holds the covariances as C reads them: k x d variances, or k x d².
-(define (packed covariances)
-  (match-define (cons c _) covariances)
-  (define cells (* (host-matrix-rows c) (host-matrix-cols c)))
-  (define block (blank-matrix (length covariances) cells))
-  (for ([c (in-list covariances)]
+(define (packed matrices)
+  (match-define (cons m _) matrices)
+  (define cells (* (host-matrix-rows m) (host-matrix-cols m)))
+  (define block (blank-matrix (length matrices) cells))
+  (for ([m (in-list matrices)]
         [i (in-naturals)])
-    (memcpy (host-matrix-memory block) (* i cells) (host-matrix-memory c) cells _double))
+    (memcpy (host-matrix-memory block) (* i cells) (host-matrix-memory m) cells _double))
   block)
 
 (define (copied-block covariances)
@@ -90,14 +99,17 @@
       (copy-matrix covariances)
       (packed covariances)))
 
+(define (block->matrices block rows cols)
+  (define cells (* rows cols))
+  (for/list ([i (in-range (quotient (* (host-matrix-rows block) (host-matrix-cols block)) cells))])
+    (define m (blank-matrix rows cols))
+    (memcpy (host-matrix-memory m) 0 (host-matrix-memory block) (* i cells) cells _double)
+    m))
+
 (define (block->covariances block cols #:diagonal? diagonal?)
-  (define cells (* cols cols))
   (if diagonal?
       block
-      (for/list ([i (in-range (host-matrix-rows block))])
-        (define c (blank-matrix cols cols))
-        (memcpy (host-matrix-memory c) 0 (host-matrix-memory block) (* i cells) cells _double)
-        c)))
+      (block->matrices block cols cols)))
 
 (define (call-with-gaussians who weights means covariances entry)
   (define diagonal? (host-matrix? covariances))
@@ -117,7 +129,7 @@
                  (begin0 (entry call gaussians)
                    (void/reference-sink weights means block gaussians)))))
 
-(define (flaw-problem means covariances noun)
+(define (flaw-problem means covariances noun where)
   (define component (blank-vector 1 'int64))
   (define why (blank-vector 1 'int64))
   (call-with-gaussians 'gaussians
@@ -130,13 +142,13 @@
                                                     (host-vector-memory component)
                                                     (host-vector-memory why))))
   (define (flaw text)
-    (format "covariances: ~a ~a is not ~a" noun (host-vector-ref component 0) text))
+    (format "covariances: ~a ~a~a is not ~a" noun (host-vector-ref component 0) where text))
   (case (host-vector-ref why 0)
     [(0) #f]
     [(1) (flaw "symmetric")]
     [else (flaw "positive definite")]))
 
-(define (shape-problem covariances rows cols noun)
+(define (shape-problem covariances rows cols noun where)
   (cond
     [(host-matrix? covariances)
      (define got-rows (host-matrix-rows covariances))
@@ -148,26 +160,28 @@
                   got-rows
                   got-cols))]
     [(not (= (length covariances) rows))
-     (format "covariances: expected one matrix for each ~a, ~a in all, got ~a"
+     (format "covariances: expected one matrix for each ~a~a, ~a in all, got ~a"
              noun
+             where
              rows
              (length covariances))]
     [else
      (for/first ([c (in-list covariances)]
                  [i (in-naturals)]
                  #:unless (and (= (host-matrix-rows c) cols) (= (host-matrix-cols c) cols)))
-       (format "covariances: expected ~a by ~a for ~a ~a, got ~a by ~a"
+       (format "covariances: expected ~a by ~a for ~a ~a~a, got ~a by ~a"
                cols
                cols
                noun
                i
+               where
                (host-matrix-rows c)
                (host-matrix-cols c)))]))
 
 (define weights-sum-tolerance 1e-8)
 
 ;; means is already a float64 matrix.
-(define (gaussians-problem count means covariances #:noun noun)
+(define (gaussians-problem count means covariances #:noun noun #:where [where ""])
   (define rows (host-matrix-rows means))
   (define cols (host-matrix-cols means))
   (cond
@@ -175,12 +189,12 @@
     [(not (= rows count)) (format "means: expected ~a rows, one for each ~a, got ~a" count noun rows)]
     [(zero? cols) "means: expected at least 1 column, got 0"]
     [(not (all-finite? means)) "means: expected finite values"]
-    [(shape-problem covariances rows cols noun)]
+    [(shape-problem covariances rows cols noun where)]
     [(not (if (host-matrix? covariances)
               (all-finite? covariances)
               (andmap all-finite? covariances)))
      "covariances: expected finite values"]
-    [else (flaw-problem means covariances noun)]))
+    [else (flaw-problem means covariances noun where)]))
 
 (define (covariances-problem covariances)
   (and (not (covariances? covariances))

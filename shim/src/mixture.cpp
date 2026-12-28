@@ -5,7 +5,6 @@
 #include <mlpack/core.hpp>
 #include <mlpack/methods/gmm.hpp>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "blocks.hpp"
@@ -38,8 +37,8 @@ template <class D, class Body>
 void for_densities(const arma::mat& points, const arma::vec& weights,
                    const std::vector<D>& parts, Body&& body) {
   const size_t cols = points.n_rows;
-  const size_t each = std::is_same_v<D, diagonal> ? cols : cols * cols;
-  const thread_count team(threads_for(points.n_cols * parts.size() * each));
+  const thread_count team(
+      threads_for(points.n_cols * parts.size() * mlpackrkt::cells<D>(cols)));
   mlpackrkt::for_blocks(points.n_cols, kBlock, [&](size_t first, size_t last) {
     const arma::mat joint = joint_log_densities(
         borrow_rows(points.colptr(first), last - first, cols).points, weights,

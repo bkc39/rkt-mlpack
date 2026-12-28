@@ -21,6 +21,12 @@ namespace mlpackrkt {
 template <class E>
 struct arrays_of;
 
+// The caller seeds.
+inline kmeans_found clusters_of(const arma::mat& points, size_t clusters) {
+  const thread_count team(threads_for(points.n_elem * clusters));
+  return kmeans_clusters(points, clusters);
+}
+
 template <class D>
 struct arrays_of<gaussian_emission<D>> {
   static std::vector<gaussian_emission<D>> of_parts(std::vector<D> parts,
@@ -54,23 +60,21 @@ struct arrays_of<gaussian_emission<D>> {
   }
 
   // For states whose rows are known, which replace it.
-  static std::vector<gaussian_emission<D>> blank(const mlpackrkt_hmm& m,
-                                                 double reg_covar) {
+  static std::vector<gaussian_emission<D>> blank(
+      const mlpackrkt_hmm& m, const mlpackrkt_hmm_options& o) {
     return of_parts(std::vector<D>(static_cast<size_t>(m.n_components),
                                    D(static_cast<size_t>(m.n_features))),
-                    reg_covar);
+                    o.reg_covar);
   }
 
   static std::vector<gaussian_emission<D>> start(const mlpackrkt_sequences& x,
-                                                 size_t states,
+                                                 const mlpackrkt_hmm& m,
                                                  double reg_covar) {
     const arma::mat& points = borrow_rows(x.rows, static_cast<size_t>(x.n_rows),
                                           static_cast<size_t>(x.n_features))
                                   .points;
-    const kmeans_found found = [&] {
-      const thread_count team(threads_for(points.n_elem * states));
-      return kmeans_clusters(points, states);
-    }();
+    const kmeans_found found =
+        clusters_of(points, static_cast<size_t>(m.n_components));
     const thread_count alone(1);
     return of_parts(mixture_from_clusters<D>(points, found, reg_covar,
                                              kStateTooLittleVariance)
@@ -107,7 +111,7 @@ struct arrays_of<categorical_emission> {
   }
 
   static std::vector<categorical_emission> blank(const mlpackrkt_hmm& m,
-                                                 double) {
+                                                 const mlpackrkt_hmm_options&) {
     return std::vector<categorical_emission>(
         static_cast<size_t>(m.n_components),
         categorical_emission(static_cast<size_t>(m.n_features)));
@@ -115,9 +119,10 @@ struct arrays_of<categorical_emission> {
 
   // mlpack would start every state with the same shares, which no step parts.
   static std::vector<categorical_emission> start(const mlpackrkt_sequences& x,
-                                                 size_t states, double) {
+                                                 const mlpackrkt_hmm& m,
+                                                 double) {
     std::vector<categorical_emission> made;
-    for (size_t s = 0; s < states; ++s) {
+    for (int64_t s = 0; s < m.n_components; ++s) {
       arma::vec shares(static_cast<size_t>(x.n_features), arma::fill::randu);
       shares /= arma::accu(shares);
       made.push_back(holding(std::move(shares)));

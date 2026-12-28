@@ -1,7 +1,6 @@
 #lang racket/base
 
 (require (only-in mlpack/core/private/array
-                  blank-matrix
                   copy-matrix
                   host-matrix-cols
                   host-matrix-rows
@@ -25,7 +24,7 @@
                   gaussians-problem
                   type-of)
          (only-in "hmm-model.rkt"
-                  blank-chain
+                  blank-gaussian-model
                   chain-problem
                   check-cells
                   check-n-components
@@ -77,7 +76,7 @@
      (check-count who 'n-components n-components #:most (host-matrix-rows X))
      (choice-code who 'covariance-type covariance-type-codes covariance-type)
      (check-cells who 'n-components n-components n-components)
-     (values #f (lambda () (blank-model n-components covariance-type (host-matrix-cols X))))]
+     (values #f (lambda () (blank-gaussian-model n-components covariance-type (host-matrix-cols X))))]
     [(gaussian-hmm-result startprob _ means covariances _ _ _)
      (check-width who 'X X (host-matrix-cols means))
      (check-n-components who n-components startprob)
@@ -85,20 +84,6 @@
      (check-covariance-type who covariance-type covariances)
      (values #t (lambda () (gaussian-hmm-model warm-start)))]
     [_ (raise-mlpack who "warm-start: expected a gaussian-hmm-result or #f, got ~e" warm-start)]))
-
-(define (blank-model n-components covariance-type cols)
-  (define-values (startprob transmat) (blank-chain n-components))
-  (define cells
-    (case covariance-type
-      [(diag) cols]
-      [else (* cols cols)]))
-  (model covariance-type
-         cols
-         startprob
-         transmat
-         (blank-matrix n-components cols)
-         (blank-matrix n-components cells)
-         #f))
 
 ;; In arrays of its own.
 (define (gaussian-hmm-model result)
@@ -108,6 +93,7 @@
          (host-matrix-cols means)
          startprob-copy
          transmat-copy
+         #f
          (copy-matrix means)
          (copied-block covariances)
          #f))
@@ -131,7 +117,7 @@
            #:reg-covar reg-covar
            #:n-iter n-iter
            #:random-state random-state))
-  (match-define (model type cols startprob transmat means block _) fitted)
+  (match-define (model type cols startprob transmat _ means block _) fitted)
   (define covariances (block->covariances block cols #:diagonal? (eq? type 'diag)))
   (define fields (list* startprob transmat means covariances stopping))
   (apply check-fields who gaussian-hmm-problem fields)

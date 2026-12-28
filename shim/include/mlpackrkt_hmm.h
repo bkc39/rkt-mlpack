@@ -25,13 +25,13 @@ typedef struct mlpackrkt_sequences {
 typedef struct mlpackrkt_hmm {
   double* startprob;     // n_components
   double* transmat;      // n_components x n_components, from the row's state
-  double* weights;       // n_components x n_mix, or null if n_mix is 1
+  double* weights;       // n_components x n_mix, or null for single Gaussians
   double* means;         // n_components x n_mix x n_features
   double* covariances;   // the same x n_features if full
   double* emissionprob;  // n_components x n_features, if categorical
   int64_t emission;      // which of the three
   int64_t n_components;
-  int64_t n_mix;  // 1 for single Gaussians, which are all there are so far
+  int64_t n_mix;  // 1 without weights
   int64_t n_features;
 } mlpackrkt_hmm;
 

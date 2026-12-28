@@ -33,6 +33,14 @@ struct training_clock {
   }
 };
 
+template <class D>
+void em_step(const arma::mat& x, const arma::vec& shares, std::vector<D>& parts,
+             arma::vec& weights, const regularised& policy) {
+  mlpack::EMFit<mlpack::KMeans<>, regularised, D> em(2, 0, mlpack::KMeans<>(),
+                                                     policy);
+  em.Estimate(x, shares, parts, weights, true);
+}
+
 // What a state of mlpack::HMM gives: rows of one Gaussian. mlpack's own Train
 // for a Gaussian divides by other numbers than the state's share of the rows,
 // and caps a full covariance's condition number, so each step is one of its EM
@@ -76,11 +84,9 @@ struct gaussian_emission {
 
  private:
   void step(const arma::mat& x, const arma::vec& shares) {
-    mlpack::EMFit<mlpack::KMeans<>, regularised, D> em(
-        2, 0, mlpack::KMeans<>(),
-        regularised(reg_covar, kStateTooLittleVariance));
     arma::vec weights(1, arma::fill::ones);
-    em.Estimate(x, shares, parts, weights, true);
+    em_step(x, shares, parts, weights,
+            regularised(reg_covar, kStateTooLittleVariance));
   }
 };
 

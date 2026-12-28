@@ -35,14 +35,17 @@
                   check-width
                   count-problem)
          (only-in racket/math nan?)
-         (only-in racket/set list->seteqv set-member?))
+         (only-in "gaussians.rkt" covariance-cells))
 
 (provide (struct-out model)
          ask-model
          blank-chain
+         blank-gaussian-model
          chain-problem
+         check-as-start
          check-asked
          check-cells
+         check-components
          check-n-components
          check-sequences
          check-symbols
@@ -55,8 +58,9 @@
          train)
 
 ;; The arrays that the shim reads, and a fit writes. means and block are #f for symbols,
-;; and emissionprob for Gaussians. block is laid out as C reads the covariances.
-(struct model (kind n-features startprob transmat means block emissionprob))
+;; emissionprob for Gaussians, and weights for all but mixtures. means and block are laid
+;; out as C reads them.
+(struct model (kind n-features startprob transmat weights means block emissionprob))
 
 (define-cstruct _sequences
   ([rows _pointer]
@@ -119,16 +123,19 @@
   (host-vector-length (model-startprob m)))
 
 (define (call-with-model who m entry)
+  (define weights (model-weights m))
   (define hmm
     (make-hmm (host-vector-memory (model-startprob m))
               (host-matrix-memory (model-transmat m))
-              #f
+              (matrix-memory weights)
               (matrix-memory (model-means m))
               (matrix-memory (model-block m))
               (matrix-memory (model-emissionprob m))
               (hash-ref kind-codes (model-kind m))
               (states-of m)
-              1
+              (if weights
+                  (host-matrix-cols weights)
+                  1)
               (model-n-features m)))
   (call-native who
                (lambda (call)
@@ -159,6 +166,18 @@
 
 (define (blank-chain n-components)
   (values (blank-vector n-components 'float64) (blank-matrix n-components n-components)))
+
+(define (blank-gaussian-model n-components covariance-type cols #:n-mix [n-mix #f])
+  (define-values (startprob transmat) (blank-chain n-components))
+  (define gaussians (* n-components (or n-mix 1)))
+  (model covariance-type
+         cols
+         startprob
+         transmat
+         (and n-mix (blank-matrix n-components n-mix))
+         (blank-matrix gaussians cols)
+         (blank-matrix gaussians (covariance-cells covariance-type cols))
+         #f))
 
 (define (copied-chain startprob transmat)
   (values (vector-prefix startprob (host-vector-length startprob)) (copy-matrix transmat)))
@@ -197,25 +216,36 @@
                   sum)))
 
 (define (check-n-components who n-components startprob)
-  (define states (host-vector-length startprob))
-  (unless (equal? n-components states)
-    (raise-mlpack who
-                  "n-components: expected ~a, the states of warm-start, got ~e"
-                  states
-                  n-components)))
+  (check-as-start who 'n-components n-components (host-vector-length startprob) "the states"))
+
+(define (check-as-start who key got want what)
+  (unless (equal? got want)
+    (raise-mlpack who "~a: expected ~a, ~a of warm-start, got ~e" key want what got)))
 
 ;; 1 GiB. The system may promise a table that it cannot give.
 (define most-cells (expt 2 27))
 
-(define (check-cells who key rows cols #:for [cause ""])
+(define (check-cells who key rows cols #:what [what "probabilities"] #:for [cause ""])
   (unless (<= (* rows cols) most-cells)
     (raise-mlpack who
-                  "~a: a table of ~a by ~a probabilities~a is too large, expected at most ~a"
+                  "~a: a table of ~a by ~a ~a~a is too large, expected at most ~a"
                   key
                   rows
                   cols
+                  what
                   cause
                   most-cells)))
+
+;; A component takes 1.2 to 1.6 KB beside its numbers.
+(define most-components (expt 2 19))
+
+(define (check-components who n-components n-mix)
+  (unless (<= (* n-components n-mix) most-components)
+    (raise-mlpack who
+                  "n-mix: ~a by ~a components are too many, expected at most ~a"
+                  n-components
+                  n-mix
+                  most-components)))
 
 (define (largest-symbol X)
   (define memory (host-vector-memory X))
@@ -241,6 +271,7 @@
                         X
                         #:given? given?
                         #:states states
+                        #:least-rows least-rows
                         #:n-components n-components
                         #:tol tol
                         #:reg-covar [reg-covar 0]
@@ -253,17 +284,27 @@
   (when states
     (when given?
       (raise-mlpack who "states: expected #f with a warm-start"))
-    (check-states who states (rows-of X) n-components)))
+    (check-states who states (rows-of X) n-components least-rows)))
 
-(define (check-states who states rows n-components)
+(define (check-states who states rows n-components least-rows)
   (unless (int64-vector? states)
     (raise-mlpack who "states: expected an int64 host-vector or #f, got ~e" states))
   (check-length who 'states states rows)
   (check-integers who 'states "values" states (sub1 n-components))
-  (define seen (list->seteqv (host-vector->list states)))
+  (define counts (make-hasheqv))
+  (for ([state (in-list (host-vector->list states))])
+    (hash-update! counts state add1 0))
   (for ([state (in-range n-components)]
-        #:unless (set-member? seen state))
-    (raise-mlpack who "states: no row is in state ~a" state)))
+        #:unless (hash-has-key? counts state))
+    (raise-mlpack who "states: no row is in state ~a" state))
+  (for ([state (in-range n-components)]
+        #:do [(define count (hash-ref counts state))]
+        #:when (< count least-rows))
+    (raise-mlpack who
+                  "states: expected at least ~a rows in state ~a, got ~a"
+                  least-rows
+                  state
+                  count)))
 
 (define (train who
                X
@@ -271,6 +312,7 @@
                #:given? given?
                #:lengths lengths
                #:states states
+               #:least-rows [least-rows 1]
                #:n-components n-components
                #:tol tol
                #:reg-covar [reg-covar 0]
@@ -280,6 +322,7 @@
                   X
                   #:given? given?
                   #:states states
+                  #:least-rows least-rows
                   #:n-components n-components
                   #:tol tol
                   #:reg-covar reg-covar

@@ -11,6 +11,7 @@
          (only-in racket/match match)
          (only-in "categorical-hmm.rkt" categorical-hmm-model categorical-hmm-result?)
          (only-in "gaussian-hmm.rkt" gaussian-hmm-model gaussian-hmm-result?)
+         (only-in "gmm-hmm.rkt" gmm-hmm-model gmm-hmm-result?)
          (only-in "hmm-model.rkt" ask-model check-asked model-startprob rows-of sample-model))
 
 (provide hmm-decode
@@ -21,11 +22,12 @@
          hmm-score)
 
 (define (hmm-result? v)
-  (or (gaussian-hmm-result? v) (categorical-hmm-result? v)))
+  (or (gaussian-hmm-result? v) (gmm-hmm-result? v) (categorical-hmm-result? v)))
 
 (define (checked-model who result)
   (match result
     [(? gaussian-hmm-result?) (gaussian-hmm-model result)]
+    [(? gmm-hmm-result?) (gmm-hmm-model result)]
     [(? categorical-hmm-result?) (categorical-hmm-model result)]
     [_ (raise-mlpack who "result: expected a hidden Markov model, got ~e" result)]))
 

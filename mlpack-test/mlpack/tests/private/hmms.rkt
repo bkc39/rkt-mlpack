@@ -6,9 +6,13 @@
          (only-in mlpack/mixture
                   categorical-hmm-fit
                   categorical-hmm-result
+                  categorical-hmm-result?
                   gaussian-hmm-fit
                   gaussian-hmm-result
                   gaussian-hmm-result?
+                  gmm-hmm-fit
+                  gmm-hmm-result
+                  gmm-hmm-result?
                   hmm-decode
                   hmm-predict
                   hmm-predict-proba
@@ -31,6 +35,8 @@
          correlated-far
          dice
          drawn-symbols
+         far-covariances
+         far-means
          fields
          fit-like
          for-each-start
@@ -39,9 +45,13 @@
          gaussian-problems
          log-likelihood-of
          load-iris
+         mixture-by-hand
+         mixture-fields-with
+         mixture-problems
          n-iter-of
          parameters
          permuted
+         rows-in
          starts
          steps
          symbols
@@ -67,6 +77,18 @@
                        0
                        -inf.0))
 
+;; A list element of means and of covariances for each state, covariances as above.
+(define (mixture-by-hand covariance-type startprob transmat weights means covariances)
+  (gmm-hmm-result (floats startprob)
+                  (list*->host-matrix transmat)
+                  (list*->host-matrix weights)
+                  (map list*->host-matrix means)
+                  (for/list ([of-state (in-list covariances)])
+                    (covariances->host (cons covariance-type of-state)))
+                  #f
+                  0
+                  -inf.0))
+
 (define (categorical-by-hand startprob transmat emissionprob)
   (categorical-hmm-result (floats startprob)
                           (list*->host-matrix transmat)
@@ -78,24 +100,28 @@
 (define (dice)
   (categorical-by-hand '(0.5 0.5) '((0.8 0.2) (0.2 0.8)) '((0.9 0.1) (0.2 0.8))))
 
-;; The second state's exponent has infinite terms of both signs at every ordinary row.
+;; The second's exponent has infinite terms of both signs at every ordinary row.
+(define far-means '((1 1) (1e200 5e199)))
+
+(define (far-covariances r)
+  `(((9 0) (0 9)) ((1 ,r) (,r 1))))
+
 (define (correlated-far startprob #:correlation [r 0.9])
-  (gaussian-by-hand 'full
-                    startprob
-                    '((0.5 0.5) (0.5 0.5))
-                    '((1 1) (1e200 5e199))
-                    `(((9 0) (0 9)) ((1 ,r) (,r 1)))))
+  (gaussian-by-hand 'full startprob '((0.5 0.5) (0.5 0.5)) far-means (far-covariances r)))
 
 (define parameters
   (match-lambda
     [(gaussian-hmm-result startprob transmat means covariances _ _ _)
      (map ->data (list startprob transmat means covariances))]
+    [(gmm-hmm-result startprob transmat weights means covariances _ _ _)
+     (map ->data (list startprob transmat weights means covariances))]
     [(categorical-hmm-result startprob transmat emissionprob _ _ _)
      (map ->data (list startprob transmat emissionprob))]))
 
 (define stopping
   (match-lambda
     [(or (gaussian-hmm-result _ _ _ _ converged n-iter log-likelihood)
+         (gmm-hmm-result _ _ _ _ _ converged n-iter log-likelihood)
          (categorical-hmm-result _ _ _ converged n-iter log-likelihood))
      (list converged n-iter log-likelihood)]))
 
@@ -111,14 +137,17 @@
   log-likelihood)
 
 (define (fit-like m)
-  (if (gaussian-hmm-result? m) gaussian-hmm-fit categorical-hmm-fit))
+  (cond
+    [(gaussian-hmm-result? m) gaussian-hmm-fit]
+    [(gmm-hmm-result? m) gmm-hmm-fit]
+    [else categorical-hmm-fit]))
 
-;; Gaussian fits take reg-covar 0, so that a step is the maximum.
+;; Fits to rows take reg-covar 0, so that a step is the maximum.
 (define (continued start X lengths n-iter #:tol [tol 0])
   (define-values (keywords given)
-    (if (gaussian-hmm-result? start)
-        (values '(#:reg-covar) '(0))
-        (values '() '())))
+    (if (categorical-hmm-result? start)
+        (values '() '())
+        (values '(#:reg-covar) '(0))))
   (keyword-apply (fit-like start)
                  keywords
                  given
@@ -168,13 +197,19 @@
 
 (define (starts)
   (define iris (load-iris))
-  (append
-   (for/list ([covariance-type (in-list both-types)])
-     (list (gaussian-hmm-fit iris #:n-components 3 #:covariance-type covariance-type #:n-iter 0)
-           iris
-           '(50 60 40)))
-   (let ([X (drawn-symbols 400 6)])
-     (list (list (categorical-hmm-fit X #:n-components 3 #:n-iter 0) X '(150 1 249))))))
+  (append (for*/list ([covariance-type (in-list both-types)]
+                      [start (in-list (list (gaussian-hmm-fit iris
+                                                              #:n-components 3
+                                                              #:covariance-type covariance-type
+                                                              #:n-iter 0)
+                                            (gmm-hmm-fit iris
+                                                         #:n-components 3
+                                                         #:n-mix 2
+                                                         #:covariance-type covariance-type
+                                                         #:n-iter 0)))])
+            (list start iris '(50 60 40)))
+          (let ([X (drawn-symbols 400 6)])
+            (list (list (categorical-hmm-fit X #:n-components 3 #:n-iter 0) X '(150 1 249))))))
 
 (define (for-each-start check)
   (for ([start+X (in-list (starts))])
@@ -185,6 +220,12 @@
   (define v (list->vector xs))
   (for/list ([i (in-list order)])
     (vector-ref v i)))
+
+(define (rows-in state rows states)
+  (for/list ([row (in-list rows)]
+             [s (in-list states)]
+             #:when (equal? s state))
+    row))
 
 (define vector-of
   (match-lambda
@@ -206,6 +247,17 @@
                 (covariances->host (setting overrides
                                             'covariances
                                             '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))))
+          (stopping-fields overrides)))
+
+(define (mixture-fields-with overrides)
+  (append (common-fields overrides)
+          (list (matrix (setting overrides 'weights '((0.5 0.5) (0.25 0.75))))
+                (map matrix (setting overrides 'means '(((0.0 0.0) (3.0 3.0)) ((5.0 0.0) (5.0 2.0)))))
+                (map covariances->host
+                     (setting overrides
+                              'covariances
+                              `((full ,unit ((2.0 1.0) (1.0 2.0))) (full ((4.0 0.0) (0.0 9.0))
+                                                                         ,unit)))))
           (stopping-fields overrides)))
 
 (define (categorical-fields-with overrides)
@@ -241,6 +293,38 @@
     ("covariances: state 1 is not symmetric" (covariances (full ,unit ((2.0 1.0) (1.5 2.0)))))
     ("covariances: state 0 is not positive definite" (covariances (full ((1.0 1.0) (1.0 1.0)) ,unit)))
     ("covariances: state 1 is not positive definite" (covariances (diag (1.0 1.0) (0.0 1.0))))))
+
+(define mixture-problems
+  `(,@common-problems
+    ("weights: expected 2 rows, one for each state, got 1" (weights ((0.5 0.5))))
+    ("weights: expected at least 1 column, got 0" (weights (() ())))
+    ("weights: expected finite values" (weights ((0.5 0.5) (+nan.0 0.5))))
+    ("weights: expected values of at least 0" (weights ((0.5 0.5) (1.5 -0.5))))
+    ("weights: expected a sum of 1 in row 1, got 0.75" (weights ((0.5 0.5) (0.5 0.25))))
+    ("means: expected 2 matrices, one for each state, got 1" (means (,unit)))
+    ("covariances: expected 2 matrices, one for each state, got 3"
+     (covariances ((full ,unit ,unit) (full ,unit ,unit) (full ,unit ,unit))))
+    ("means: expected 2 by 2 for state 1, got 1 by 2" (means (,unit ((0.0 0.0)))))
+    ("means: expected 2 by 2 for state 1, got 2 by 1" (means (,unit ((0.0) (0.0)))))
+    ("means: expected 2 by 2 for state 0, got 1 by 2" (means (((0.0 0.0)) ,unit)))
+    ("covariances: expected one kind for all states"
+     (covariances ((full ,unit ,unit) (diag (1.0 1.0) (1.0 1.0)))))
+    ("means: expected at least 1 column, got 0" (means ((() ()) (() ()))))
+    ("means: expected finite values" (means (,unit ((0.0 0.0) (0.0 +nan.0)))))
+    ("covariances: expected one matrix for each component of state 1, 2 in all, got 1"
+     (covariances ((full ,unit ,unit) (full ,unit))))
+    ("covariances: expected 2 by 2 for component 1 of state 0, got 1 by 1"
+     (covariances ((full ,unit ((1.0))) (full ,unit ,unit))))
+    ("covariances: expected the shape of means, 2 by 2, got 2 by 1"
+     (covariances ((diag (1.0 1.0) (1.0 1.0)) (diag (1.0) (1.0)))))
+    ("covariances: expected finite values"
+     (covariances ((diag (1.0 1.0) (1.0 1.0)) (diag (1.0 1.0) (1.0 +inf.0)))))
+    ("covariances: component 1 of state 1 is not symmetric"
+     (covariances ((full ,unit ,unit) (full ,unit ((2.0 1.0) (1.5 2.0))))))
+    ("covariances: component 0 of state 1 is not positive definite"
+     (covariances ((full ,unit ,unit) (full ((1.0 1.0) (1.0 1.0)) ,unit))))
+    ("covariances: component 1 of state 0 is not positive definite"
+     (covariances ((diag (1.0 1.0) (0.0 1.0)) (diag (1.0 1.0) (1.0 1.0)))))))
 
 (define categorical-problems
   `(,@common-problems

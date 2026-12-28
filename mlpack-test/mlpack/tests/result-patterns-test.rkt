@@ -1,7 +1,11 @@
 #lang racket/base
 
 (require (only-in mlpack/core exn:fail:mlpack? list->host-vector)
-         (only-in mlpack/mixture categorical-hmm-fit gaussian-hmm-fit gaussian-mixture-fit)
+         (only-in mlpack/mixture
+                  categorical-hmm-fit
+                  gaussian-hmm-fit
+                  gaussian-mixture-fit
+                  gmm-hmm-fit)
          (only-in racket/list append-map filter-map remove-duplicates)
          (only-in racket/match == match match-define match-lambda)
          rackunit
@@ -42,6 +46,15 @@
     (adaboost-classifier-result opaque classes n-features-in estimator-weights)
     (categorical-hmm-result whole startprob transmat emissionprob converged n-iter log-likelihood)
     (gaussian-hmm-result whole startprob transmat means covariances converged n-iter log-likelihood)
+    (gmm-hmm-result whole
+                    startprob
+                    transmat
+                    weights
+                    means
+                    covariances
+                    converged
+                    n-iter
+                    log-likelihood)
     (gaussian-mixture-result whole weights means covariances converged n-iter lower-bound)
     (gaussian-nb-result opaque classes class-count class-prior theta var epsilon n-features-in)))
 
@@ -107,6 +120,7 @@
     ['categorical-hmm-result
      (by-accessor name fields (categorical-hmm-fit (list->host-vector '(0 1 1)) #:n-components 2))]
     ['gaussian-hmm-result (by-accessor name fields (gaussian-hmm-fit three-rows #:n-components 2))]
+    ['gmm-hmm-result (by-accessor name fields (gmm-hmm-fit three-rows #:n-components 2))]
     ['gaussian-mixture-result
      (by-accessor name fields (gaussian-mixture-fit three-rows #:n-components 2))]
     [_ fields]))

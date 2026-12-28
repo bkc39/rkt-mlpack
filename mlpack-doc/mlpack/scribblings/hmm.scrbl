@@ -112,6 +112,92 @@ took; and the log-likelihood of the fitted sequences.
 (list (host-vector->list startprob) n-iter log-likelihood)
 ]}
 
+@defproc[(gmm-hmm-fit [X host-matrix?]
+                      [#:warm-start warm-start (or/c #f gmm-hmm-result?) #f]
+                      [#:states states (or/c #f host-vector?) #f]
+                      [#:lengths lengths (or/c #f (listof exact-positive-integer?)) #f]
+                      [#:n-components n-components exact-positive-integer?
+                       (if warm-start
+                           (host-vector-length (gmm-hmm-result-startprob warm-start))
+                           1)]
+                      [#:n-mix n-mix exact-positive-integer?
+                       (if warm-start
+                           (host-matrix-cols (gmm-hmm-result-weights warm-start))
+                           1)]
+                      [#:covariance-type covariance-type (or/c 'diag 'full)
+                       (if (and warm-start
+                                (list? (car (gmm-hmm-result-covariances warm-start))))
+                           'full
+                           'diag)]
+                      [#:tol tol (and/c (>=/c 0) (</c +inf.0)) 1e-2]
+                      [#:reg-covar reg-covar (and/c (>=/c 0) (</c +inf.0)) 1e-6]
+                      [#:n-iter n-iter exact-nonnegative-integer? 10]
+                      [#:random-state random-state exact-nonnegative-integer? 0]
+                      [#:params params (or/c #f hash?) #f])
+         gmm-hmm-result?]{
+
+Like @racket[gaussian-hmm-fit], with a mixture of @racket[n-mix] normal distributions in each
+state.
+
+@examples[#:eval ev #:label #f
+(define pairs (list*->host-matrix '((0) (4) (0) (4) (20) (24) (20) (24) (0) (4))))
+(define mixed (gmm-hmm-fit pairs #:n-components 2 #:n-mix 2))
+(map host-matrix->list* (gmm-hmm-result-means mixed))
+(hmm-predict mixed pairs)
+]
+
+With @racket[states], the rows of each state are fitted as @racket[gaussian-mixture-fit] fits
+them, so each state needs at least @racket[(max n-mix 2)] rows.
+
+Otherwise the components start from a k-means within each state's cluster. If the cluster has
+fewer rows than @racket[n-mix], some of them start with weight 0. A component of weight 0
+stays at 0. A state that no row can be in keeps its mixture.
+
+After a step a component's covariance is about its new mean; that of hmmlearn's @tt{GMMHMM} is
+about the mean before the step. On one long sequence a fit takes up to 1.9 times as long as
+@tt{GMMHMM} by default, and up to 2.0 times as long as @tt{GMMHMM} with
+@tt{implementation="scaling"}. On many short ones it takes 0.11 to 0.35 times as long as
+@tt{GMMHMM} by default.}
+
+@defproc[(gmm-hmm-params [params (or/c #f hash?) #f]
+                         [#:warm-start warm-start (or/c #f gmm-hmm-result?) #f]
+                         [#:n-components n-components exact-positive-integer? 1]
+                         [#:n-mix n-mix exact-positive-integer? 1]
+                         [#:covariance-type covariance-type (or/c 'diag 'full) 'diag]
+                         [#:tol tol (and/c (>=/c 0) (</c +inf.0)) 1e-2]
+                         [#:reg-covar reg-covar (and/c (>=/c 0) (</c +inf.0)) 1e-6]
+                         [#:n-iter n-iter exact-nonnegative-integer? 10]
+                         [#:random-state random-state exact-nonnegative-integer? 0])
+         (hash/c symbol? any/c)]{
+
+The parameters for @racket[gmm-hmm-fit], as @racket[gaussian-hmm-params] makes those of
+@racket[gaussian-hmm-fit].
+
+@examples[#:eval ev #:label #f
+(hash-ref (gmm-hmm-params #:warm-start mixed) 'n-mix)
+]}
+
+@defstruct*[gmm-hmm-result
+            ([startprob host-vector?]
+             [transmat host-matrix?]
+             [weights host-matrix?]
+             [means (listof host-matrix?)]
+             [covariances (listof (or/c host-matrix? (listof host-matrix?)))]
+             [converged boolean?]
+             [n-iter exact-nonnegative-integer?]
+             [log-likelihood flonum?])]{
+
+A fit, as in @racket[gaussian-hmm-result]. @racket[weights] has a row for each state, and
+@racket[means] and @racket[covariances] a list element. A state's three are the weights, means
+and covariances of a @racket[gaussian-mixture-result]. After a fit with @racket[_states],
+@racket[n-iter] is the most steps that any state took, and @racket[converged] whether every
+state's fit did.
+
+@examples[#:eval ev #:label #f
+(match-define (gmm-hmm-result #:weights #:n-iter #:converged) mixed)
+(list (host-matrix-rows weights) n-iter converged)
+]}
+
 @defproc[(categorical-hmm-fit [X host-vector?]
                               [#:warm-start warm-start (or/c #f categorical-hmm-result?) #f]
                               [#:states states (or/c #f host-vector?) #f]
