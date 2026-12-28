@@ -302,7 +302,8 @@
 
 (module+ checks
   (provide check-priors
-           check-varied))
+           check-varied
+           finite?))
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)

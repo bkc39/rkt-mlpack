@@ -33,6 +33,7 @@
          labels-codec
          labels-codes
          labels-problem
+         labels-vector?
          shares->labels)
 
 (struct labels (classes codes vector?))

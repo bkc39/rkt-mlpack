@@ -7,13 +7,12 @@
                   host-matrix-cols
                   host-matrix-rows
                   host-vector->flvector
-                  host-vector?
                   list->host-vector)
          (only-in mlpack/core/private/array host-vector->float64)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/hyperparameters absent)
-         (only-in mlpack/core/private/labels decode-labels encode-labels labels-classes labels-codes)
+         (only-in mlpack/core/private/labels encode-labels labels-classes labels-codes labels-vector?)
          (only-in mlpack/core/private/scalars
                   all-finite?
                   check-finite-matrix
@@ -26,7 +25,10 @@
                   gaussian-nb-params
                   gaussian-nb-result-n-features-in
                   gaussian-nb-result?)
-         (only-in (submod mlpack/naive-bayes/private/gaussian-nb checks) check-priors check-varied)
+         (only-in (submod mlpack/naive-bayes/private/gaussian-nb checks)
+                  check-priors
+                  check-varied
+                  finite?)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-result)
          (only-in racket/flonum
                   fl*
@@ -70,7 +72,7 @@
                           (host-matrix->flvector raw-var))
               var-smoothing
               priors
-              (host-vector? (decode-labels labels '())))]))
+              (labels-vector? labels))]))
 
 (define (kind-of classes)
   (match classes
@@ -83,9 +85,6 @@
   (define expected (kind-of (earlier-classes before)))
   (when (and expected (not (equal? (kind-of batch) expected)))
     (raise-mlpack who "y: expected ~a, as the classes of result are, got ~e" expected y)))
-
-(define (finite? v)
-  (fl< -inf.0 v +inf.0))
 
 (define (all-finite-in? xs)
   (for/and ([x (in-flvector xs)])
@@ -110,17 +109,17 @@
      weights]
     [else (make-flvector rows 1.0)]))
 
-;; The first of the rows of the largest weight in each class, or #f where none is above 0.
 (define (heaviest-rows codes weights classes)
   (define rows (make-vector classes #f))
   (for ([code (in-vector codes)]
         [weight (in-flvector weights)]
         [row (in-naturals)])
     (define heaviest (vector-ref rows code))
-    (when (fl< (if heaviest
-                   (flvector-ref weights heaviest)
-                   0.0)
-               weight)
+    (define most
+      (if heaviest
+          (flvector-ref weights heaviest)
+          0.0))
+    (when (fl< most weight)
       (vector-set! rows code row)))
   rows)
 
@@ -146,7 +145,6 @@
                      (flvector-ref x (+ (* row cols) column))
                      0.0)))
 
-;; The weighted means of the differences from the centre of each class, and of their squares.
 (define (moments-about centres x cols codes weights totals)
   (define cells (flvector-length centres))
   (define differences (make-flvector cells 0.0))
@@ -174,8 +172,8 @@
                 ([x (in-flvector xs)] [y (in-flvector ys)])
                 (combine x y)))
 
-;; A row of a class as the first centre leaves a constant column exact, and the heaviest
-;; one keeps a light row far away from taking the digits of the others.
+;; Centring on a row leaves a constant column exact; on the heaviest, a light row far away
+;; takes no digits from the others.
 (define (batch-statistics X codes weights classes)
   (define cols (host-matrix-cols X))
   (define x (host-matrix->flvector X))
@@ -270,7 +268,7 @@
   (unless (finite? (fl+ epsilon (largest variances)))
     (raise-mlpack who "var-smoothing: the value is too large for the variances of X")))
 
-(define (extended who before batch-labels by-vector? X weights priors var-smoothing)
+(define (merged-fit who before batch-labels X weights priors var-smoothing)
   (match-define (earlier known rows-before kept-smoothing _ vectors-before?) before)
   (define cols (host-matrix-cols X))
   (define batch-classes (labels-classes batch-labels))
@@ -281,16 +279,17 @@
                #:when (fl< 0.0 count))
       class))
   (define labels
-    (classes->labels who (remove-duplicates (append known counted)) (and by-vector? vectors-before?)))
+    (classes->labels who
+                     (remove-duplicates (append known counted))
+                     (and (labels-vector? batch-labels) vectors-before?)))
   (define classes (labels-classes labels))
   (define all (blank-statistics (length classes) cols))
   (add-classes! all classes rows-before known cols)
   (add-classes! all classes batch batch-classes cols)
   (match-define (statistics counts means variances) all)
-  (unless (finite? (for/fold ([total 0.0]) ([count (in-flvector counts)])
-                     (fl+ total count)))
+  (unless (finite? (for/sum ([count (in-flvector counts)]) count))
     (raise-mlpack who "sample-weight: the weights of all rows have no finite sum"))
-  (define shares (resolved-priors who priors before classes))
+  (define given (resolved-priors who priors before classes))
   (define smoothing
     (if (eq? var-smoothing absent)
         kept-smoothing
@@ -306,7 +305,7 @@
                       raw-var
                       epsilon
                       smoothing
-                      shares))
+                      given))
 
 (define/who (gaussian-nb-partial-fit who
                                      result
@@ -329,8 +328,9 @@
   (unless (all-finite? X)
     (check-finite-matrix who 'X X))
   (define weighed? (fl< 0.0 (largest weights)))
+  (define given-again? (not (and (eq? priors absent) (eq? var-smoothing absent))))
   (cond
-    [(or weighed? (and result (not (and (eq? priors absent) (eq? var-smoothing absent)))))
-     (extended who before labels (host-vector? y) X weights priors var-smoothing)]
-    [result result]
+    [(or weighed? (and result given-again?))
+     (merged-fit who before labels X weights priors var-smoothing)]
+    [result]
     [else (raise-mlpack who "sample-weight: expected a weight of more than 0")]))
