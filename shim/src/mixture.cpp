@@ -11,55 +11,26 @@
 
 #include "blocks.hpp"
 #include "checks.hpp"
+#include "gaussian_em.hpp"
 #include "gaussians.hpp"
 #include "guarded.hpp"
-#include "kmeans.hpp"
 #include "mlpackrkt.h"
 #include "seed.hpp"
 
 namespace {
 
 using mlpackrkt::borrow_rows;
-using mlpackrkt::covariance_of;
 using mlpackrkt::diagonal;
 using mlpackrkt::full;
-using mlpackrkt::kmeans_found;
-using mlpackrkt::regularised;
+using mlpackrkt::joint_log_densities;
+using mlpackrkt::kInfinity;
+using mlpackrkt::mixture;
+using mlpackrkt::mixture_arrays;
 using mlpackrkt::require;
 using mlpackrkt::thread_count;
 using mlpackrkt::threads_for;
 
 using options_type = mlpackrkt_gaussian_mixture_options;
-
-constexpr double kInfinity = std::numeric_limits<double>::infinity();
-
-template <class D>
-struct mixture {
-  arma::vec weights;
-  std::vector<D> parts;
-};
-
-struct outputs {
-  double* weights;
-  double* means;
-  double* covariances;
-};
-
-// rows x components: the log density of each row under each, plus the logarithm
-// of its weight. Row by row, since BLAS rounds a product of matrices by how
-// many columns it has.
-template <class D>
-arma::mat joint_log_densities(const arma::mat& points, const arma::vec& weights,
-                              const std::vector<D>& parts) {
-  arma::mat joint(points.n_cols, parts.size());
-  for (size_t c = 0; c < parts.size(); ++c) {
-    const double log_weight = std::log(weights[c]);
-    for (size_t row = 0; row < points.n_cols; ++row)
-      joint(row, c) =
-          parts[c].LogProbability(points.unsafe_col(row)) + log_weight;
-  }
-  return joint;
-}
 
 constexpr size_t kBlock = 256;
 
@@ -95,130 +66,12 @@ double mean_log_density(const arma::mat& points, const mixture<D>& m) {
 }
 
 template <class D>
-covariance_of<D> spread_of(const arma::mat& members) {
-  if constexpr (std::is_same_v<D, diagonal>) {
-    if (members.n_cols < 2)
-      return arma::vec(members.n_rows, arma::fill::zeros);
-    return arma::var(members, 1, 1);
-  } else {
-    // Armadillo takes a single row for the values of a single column.
-    if (members.n_cols < 2)
-      return arma::mat(members.n_rows, members.n_rows, arma::fill::zeros);
-    return arma::cov(members.t(), 1);
-  }
-}
-
-template <class D>
-mixture<D> from_clusters(const arma::mat& points, const kmeans_found& found,
-                         double reg_covar) {
-  const size_t clusters = found.centres.n_cols;
-  const arma::uvec labels = arma::conv_to<arma::uvec>::from(found.labels);
-  mixture<D> made;
-  made.weights.set_size(clusters);
-  for (size_t c = 0; c < clusters; ++c) {
-    const arma::mat members = points.cols(arma::find(labels == c));
-    made.weights[c] = static_cast<double>(members.n_cols) /
-                      static_cast<double>(points.n_cols);
-    covariance_of<D> covariance = spread_of<D>(members);
-    mlpackrkt::add_reg_covar(covariance, reg_covar);
-    made.parts.emplace_back(members.n_cols == 0
-                                ? arma::vec(found.centres.col(c))
-                                : arma::vec(arma::mean(members, 1)),
-                            covariance);
-  }
-  return made;
-}
-
-// Refuses a row that no component reaches. mlpack's first step takes the weight
-// from a component that reaches no row, which `regularised` must know before.
-template <class D>
-void require_reached(const arma::mat& points, mixture<D>& m) {
-  arma::mat joint = joint_log_densities(points, m.weights, m.parts);
-  joint.replace(arma::datum::nan, -kInfinity);
-  const arma::vec best = arma::max(joint, 1);
-  for (size_t row = 0; row < best.n_elem; ++row)
-    require(best[row] > -kInfinity,
-            "X: row " + std::to_string(row) +
-                " is too far from every component of warm-start");
-  for (size_t c = 0; c < joint.n_cols; ++c)
-    if (joint.col(c).max() == -kInfinity)
-      m.weights[c] = 0;
-}
-
-template <class D>
-mixture<D> start(const options_type& o, const arma::mat& points,
-                 const outputs& given) {
-  if (o.given) {
-    const mlpackrkt_gaussians model = {
-        given.weights,  given.means, given.covariances,
-        o.n_components, o.cols,      o.diagonal};
-    return {arma::vec(given.weights, static_cast<size_t>(o.n_components)),
-            mlpackrkt::distributions_of<D>(model)};
-  }
-  const auto clusters = static_cast<size_t>(o.n_components);
-  const kmeans_found found = [&] {
-    const thread_count team(threads_for(points.n_elem * clusters));
-    mlpackrkt::seed_every_thread(static_cast<size_t>(o.random_state));
-    return mlpackrkt::kmeans_clusters(points, clusters);
-  }();
-  const thread_count alone(1);
-  return from_clusters<D>(points, found, o.reg_covar);
-}
-
-template <class D>
-void step(const arma::mat& points, mixture<D>& m, size_t most, double stop,
-          double reg_covar, int64_t& steps) {
-  mlpack::EMFit<mlpack::KMeans<>, regularised, D> em(
-      most + 1, stop, mlpack::KMeans<>(),
-      regularised(reg_covar, m.weights, steps));
-  // Without the probabilities, mlpack fits a diagonal mixture with Armadillo's
-  // gmm_diag, which ignores the tolerance and hides a failure.
-  em.Estimate(points, arma::vec(points.n_cols, arma::fill::ones), m.parts,
-              m.weights, true);
-}
-
-template <class D>
-void write(const mixture<D>& m, const outputs& out) {
-  std::copy(m.weights.begin(), m.weights.end(), out.weights);
-  double* mean = out.means;
-  double* covariance = out.covariances;
-  for (const D& part : m.parts) {
-    require(part.Mean().is_finite() && part.Covariance().is_finite(),
-            "reg-covar: the value is too large for the variances of X");
-    mean = std::copy(part.Mean().begin(), part.Mean().end(), mean);
-    covariance = std::copy(part.Covariance().begin(), part.Covariance().end(),
-                           covariance);
-  }
-}
-
-template <class D>
-void fit(const options_type& o, const arma::mat& points, const outputs& out,
-         double* lower_bound, int64_t* n_iter) {
-  mixture<D> m = start<D>(o, points, out);
-  // More threads give other last bits, and cost more than they save.
-  const thread_count alone(1);
-  const arma::vec given = m.weights;
-  if (o.given)
-    require_reached(points, m);
-  int64_t steps = 0;
-  bool converged = false;
-  if (o.max_iter == 0) {
-    m.weights = given;
-  } else {
-    // mlpack holds the tolerance against the sum over the rows, and would take
-    // no step at all with one near the largest double.
-    const double stop = std::min(o.tol * static_cast<double>(points.n_cols),
-                                 std::numeric_limits<double>::max() / 2);
-    step(points, m, static_cast<size_t>(o.max_iter), stop, o.reg_covar, steps);
-    converged = steps < o.max_iter;
-    // scikit-learn sees that a step changed little only in the next one.
-    if (converged)
-      step(points, m, 1, 0, o.reg_covar, steps);
-  }
-  write(m, out);
-  *lower_bound = mean_log_density(points, m);
-  n_iter[0] = steps;
-  n_iter[1] = converged ? 1 : 0;
+void fit(const options_type& o, const arma::mat& points,
+         const mixture_arrays& arrays, double* lower_bound, int64_t* n_iter) {
+  const auto found = mlpackrkt::fit_mixture<D>(points, o, arrays);
+  *lower_bound = mean_log_density(points, found.model);
+  n_iter[0] = found.steps;
+  n_iter[1] = found.converged ? 1 : 0;
 }
 
 }  // namespace
@@ -243,11 +96,11 @@ int mlpackrkt_gaussian_mixture_fit(mlpackrkt_call* call,
         borrow_rows(x, static_cast<size_t>(o.rows), static_cast<size_t>(o.cols))
             .points;
     mlpackrkt::require_summable(points, points, "X");
-    const outputs out = {weights, means, covariances};
+    const mixture_arrays arrays = {weights, means, covariances};
     if (o.diagonal)
-      fit<diagonal>(o, points, out, lower_bound, n_iter);
+      fit<diagonal>(o, points, arrays, lower_bound, n_iter);
     else
-      fit<full>(o, points, out, lower_bound, n_iter);
+      fit<full>(o, points, arrays, lower_bound, n_iter);
   });
 }
 

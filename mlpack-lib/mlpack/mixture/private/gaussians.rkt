@@ -37,7 +37,8 @@
          call-with-gaussians
          copied-block
          covariances-codec
-         gaussians-problem)
+         gaussians-problem
+         mixture-problem)
 
 (define-cstruct _gaussians
   ([weights _pointer]
@@ -89,7 +90,7 @@
         covariances
         (packed covariances)))
   (define gaussians
-    (make-gaussians (host-vector-memory weights)
+    (make-gaussians (and weights (host-vector-memory weights))
                     (host-matrix-memory means)
                     (host-matrix-memory block)
                     (host-matrix-rows means)
@@ -100,11 +101,11 @@
                  (begin0 (entry call gaussians)
                    (void/reference-sink weights means block gaussians)))))
 
-(define (flaw-problem weights means covariances)
+(define (flaw-problem means covariances noun)
   (define component (blank-vector 1 'int64))
   (define why (blank-vector 1 'int64))
   (call-with-gaussians 'gaussians
-                       weights
+                       #f
                        means
                        covariances
                        (lambda (call gaussians)
@@ -113,13 +114,13 @@
                                                     (host-vector-memory component)
                                                     (host-vector-memory why))))
   (define (flaw text)
-    (format "covariances: component ~a is not ~a" (host-vector-ref component 0) text))
+    (format "covariances: ~a ~a is not ~a" noun (host-vector-ref component 0) text))
   (case (host-vector-ref why 0)
     [(0) #f]
     [(1) (flaw "symmetric")]
     [else (flaw "positive definite")]))
 
-(define (shape-problem covariances rows cols)
+(define (shape-problem covariances rows cols noun)
   (cond
     [(host-matrix? covariances)
      (define got-rows (host-matrix-rows covariances))
@@ -131,41 +132,53 @@
                   got-rows
                   got-cols))]
     [(not (= (length covariances) rows))
-     (format "covariances: expected ~a matrices, one for each component, got ~a"
+     (format "covariances: expected ~a matrices, one for each ~a, got ~a"
              rows
+             noun
              (length covariances))]
     [else
      (for/first ([c (in-list covariances)]
                  [i (in-naturals)]
                  #:unless (and (= (host-matrix-rows c) cols) (= (host-matrix-cols c) cols)))
-       (format "covariances: expected ~a by ~a for component ~a, got ~a by ~a"
+       (format "covariances: expected ~a by ~a for ~a ~a, got ~a by ~a"
                cols
                cols
+               noun
                i
                (host-matrix-rows c)
                (host-matrix-cols c)))]))
 
 (define weights-sum-tolerance 1e-8)
 
-;; What is wrong with a mixture's parameters, or #f. weights and means are float64 arrays.
-(define (gaussians-problem weights means covariances)
-  (define components (host-vector-length weights))
+;; What is wrong with count Gaussians, or #f. means is a float64 matrix, and the messages call
+;; a Gaussian by noun.
+(define (gaussians-problem count means covariances #:noun noun)
   (define rows (host-matrix-rows means))
   (define cols (host-matrix-cols means))
   (cond
-    [(not (covariances? covariances)) (string-append "covariances: expected " covariances-expected)]
-    [(zero? components) "weights: expected at least 1 element, got 0"]
-    [(shares-problem 'weights weights weights-sum-tolerance)]
-    [(not (= rows components))
-     (format "means: expected ~a rows, one for each component, got ~a" components rows)]
+    [(covariances-problem covariances)]
+    [(not (= rows count)) (format "means: expected ~a rows, one for each ~a, got ~a" count noun rows)]
     [(zero? cols) "means: expected at least 1 column, got 0"]
     [(not (all-finite? means)) "means: expected finite values"]
-    [(shape-problem covariances rows cols)]
+    [(shape-problem covariances rows cols noun)]
     [(not (if (host-matrix? covariances)
               (all-finite? covariances)
               (andmap all-finite? covariances)))
      "covariances: expected finite values"]
-    [else (flaw-problem weights means covariances)]))
+    [else (flaw-problem means covariances noun)]))
+
+(define (covariances-problem covariances)
+  (and (not (covariances? covariances))
+       (string-append "covariances: expected " covariances-expected)))
+
+;; The same of a mixture's parameters. weights and means are float64 arrays.
+(define (mixture-problem weights means covariances)
+  (define components (host-vector-length weights))
+  (cond
+    [(covariances-problem covariances)]
+    [(zero? components) "weights: expected at least 1 element, got 0"]
+    [(shares-problem 'weights weights weights-sum-tolerance)]
+    [else (gaussians-problem components means covariances #:noun "component")]))
 
 (define matrices-codec (list-of-codec float64-matrix-codec))
 

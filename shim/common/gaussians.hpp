@@ -10,6 +10,7 @@
 
 #include "checks.hpp"
 #include "guarded.hpp"
+#include "kmeans.hpp"
 #include "mlpackrkt.h"
 
 namespace mlpackrkt {
@@ -60,8 +61,8 @@ inline int64_t flaw_of(const mlpackrkt_gaussians& m, size_t component) {
   return factorises(covariance) ? 0 : MLPACKRKT_GAUSSIAN_NOT_DEFINITE;
 }
 
-// On one thread, since Armadillo and OpenBLAS add in an order that depends on
-// their number.
+// Does not read the weights. On one thread, since Armadillo and OpenBLAS add in
+// an order that depends on their number.
 template <class D>
 std::vector<D> distributions_of(const mlpackrkt_gaussians& m) {
   const thread_count alone(1);
@@ -91,8 +92,12 @@ void with_mixture(const mlpackrkt_gaussians& m, Body&& body) {
     body(weights, distributions_of<full>(m));
 }
 
+constexpr const char* kTooLittleVariance =
+    "X: a component has too little variance, even with reg-covar";
+
 template <class Covariance>
-void add_reg_covar(Covariance& covariance, double reg_covar) {
+void add_reg_covar(Covariance& covariance, double reg_covar,
+                   const std::string& refusal = kTooLittleVariance) {
   if constexpr (std::is_same_v<Covariance, arma::vec>) {
     covariance += reg_covar;
   } else {
@@ -101,42 +106,70 @@ void add_reg_covar(Covariance& covariance, double reg_covar) {
   }
   require(!covariance.has_inf(),
           "reg-covar: the value is too large for the variances of X");
-  require(factorises(covariance),
-          "X: a component has too little variance, even with reg-covar");
+  require(factorises(covariance), refusal);
 }
 
 // The policy that mlpack's EM applies to each new covariance: scikit-learn's
-// reg_covar, for mlpack's own, which caps the condition number. It also counts
-// the steps, which mlpack does not tell: a step asks once for each component of
-// a weight above 0, and changes the weights at its end.
+// reg_covar, for mlpack's own, which caps the condition number.
 class regularised {
  public:
-  regularised(double reg_covar, const arma::vec& weights, int64_t& steps)
-      : reg_covar_(reg_covar), weights_(&weights), steps_(&steps) {}
+  explicit regularised(double reg_covar,
+                       std::string refusal = kTooLittleVariance)
+      : reg_covar_(reg_covar), refusal_(std::move(refusal)) {}
 
-  void ApplyConstraint(arma::mat& covariance) {
-    count();
-    add_reg_covar(covariance, reg_covar_);
-  }
-  void ApplyConstraint(arma::vec& variances) {
-    count();
-    add_reg_covar(variances, reg_covar_);
+  template <class Covariance>
+  void ApplyConstraint(Covariance& covariance) {
+    add_reg_covar(covariance, reg_covar_, refusal_);
   }
 
  private:
-  void count() {
-    if (left_ == 0) {
-      ++*steps_;
-      left_ = arma::uvec(arma::find(*weights_ > 0)).n_elem;
-    }
-    if (left_ > 0)
-      --left_;
-  }
-
   double reg_covar_;
-  const arma::vec* weights_;
-  int64_t* steps_;
-  size_t left_ = 0;
+  std::string refusal_;
 };
+
+template <class D>
+struct mixture {
+  arma::vec weights;
+  std::vector<D> parts;
+};
+
+template <class D>
+covariance_of<D> spread_of(const arma::mat& members) {
+  if constexpr (std::is_same_v<D, diagonal>) {
+    if (members.n_cols < 2)
+      return arma::vec(members.n_rows, arma::fill::zeros);
+    return arma::var(members, 1, 1);
+  } else {
+    // Armadillo takes a single row for the values of a single column.
+    if (members.n_cols < 2)
+      return arma::mat(members.n_rows, members.n_rows, arma::fill::zeros);
+    return arma::cov(members.t(), 1);
+  }
+}
+
+// The share, mean and covariance of each cluster. One without rows has weight
+// 0, its centre and reg_covar alone. The caller chooses the threads, which can
+// change the last bits.
+template <class D>
+mixture<D> mixture_from_clusters(
+    const arma::mat& points, const kmeans_found& found, double reg_covar,
+    const std::string& refusal = kTooLittleVariance) {
+  const size_t clusters = found.centres.n_cols;
+  const arma::uvec labels = arma::conv_to<arma::uvec>::from(found.labels);
+  mixture<D> made;
+  made.weights.set_size(clusters);
+  for (size_t c = 0; c < clusters; ++c) {
+    const arma::mat members = points.cols(arma::find(labels == c));
+    made.weights[c] = static_cast<double>(members.n_cols) /
+                      static_cast<double>(points.n_cols);
+    covariance_of<D> covariance = spread_of<D>(members);
+    add_reg_covar(covariance, reg_covar, refusal);
+    made.parts.emplace_back(members.n_cols == 0
+                                ? arma::vec(found.centres.col(c))
+                                : arma::vec(arma::mean(members, 1)),
+                            covariance);
+  }
+  return made;
+}
 
 }  // namespace mlpackrkt

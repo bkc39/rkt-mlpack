@@ -34,7 +34,7 @@
                   block->covariances
                   call-with-gaussians
                   copied-block
-                  gaussians-problem))
+                  mixture-problem))
 
 (provide gaussian-mixture-fit
          gaussian-mixture-params
@@ -55,7 +55,7 @@
                (exact-integer? n-iter)
                (flonum? lower-bound)))
      "expected float64 arrays, a boolean, a count and a flonum"]
-    [(gaussians-problem weights means covariances)]
+    [(mixture-problem weights means covariances)]
     [(count-problem 'n-iter n-iter #:least 0)]
     [(nan? lower-bound) "lower-bound: expected a number, got +nan.0"]
     [else #f]))

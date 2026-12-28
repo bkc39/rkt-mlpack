@@ -7,10 +7,12 @@
 #include <mlpack/core.hpp>
 #include <mlpack/methods/gmm.hpp>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <vector>
 
+#include "gaussians.hpp"
 #include "guarded.hpp"
 #include "mlpackrkt.h"
 #include "seed.hpp"
@@ -370,7 +372,8 @@ TEST(Mixture, FindsTheFirstCovarianceThatCannotBeUsed) {
   using found = std::vector<int64_t>;
   const auto check = [](const values& covariances, bool diagonal) {
     const model m = {{0.5, 0.5}, values(4, 0.0), covariances, 2, diagonal};
-    const mlpackrkt_gaussians borrowed = m.borrowed();
+    mlpackrkt_gaussians borrowed = m.borrowed();
+    borrowed.weights = nullptr;
     found out = {-2, -2};
     mlpackrkt_call call = {1, {}};
     testing::internal::CaptureStderr();
@@ -390,6 +393,43 @@ TEST(Mixture, FindsTheFirstCovarianceThatCannotBeUsed) {
   EXPECT_EQ(check({1, 1, 1, 1}, true), (found{-1, 0}));
   EXPECT_EQ(check({1, 1, 1, 0}, true), (found{1, kIndefinite}));
   EXPECT_EQ(check({1, 1e-320, 0, 1}, true), (found{0, kIndefinite}));
+}
+
+template <class D>
+void expect_shares_to_count_as_rows() {
+  const arma::mat x = as_points(draw(40));
+  arma::vec shares(x.n_cols, arma::fill::ones);
+  shares.head(10).fill(3);
+  const arma::mat repeated =
+      arma::join_rows(x, x.head_cols(10), x.head_cols(10));
+  const auto step = [](const arma::mat& points, const arma::vec& weighed) {
+    std::vector<D> parts = {D(points.n_rows)};
+    arma::vec weights = {1};
+    mlpack::EMFit<mlpack::KMeans<>, mlpackrkt::regularised, D> em(
+        2, 0, mlpack::KMeans<>(), mlpackrkt::regularised(0.5));
+    em.Estimate(points, weighed, parts, weights, true);
+    return parts[0];
+  };
+  const D some = step(x, shares);
+  const D all = step(repeated, arma::vec(repeated.n_cols, arma::fill::ones));
+  EXPECT_LT(arma::abs(some.Mean() - all.Mean()).max(), 1e-14);
+  EXPECT_LT(arma::abs(some.Covariance() - all.Covariance()).max(), 1e-14);
+}
+
+TEST(Mixture, ItsPolicyServesRowsThatWeighDifferently) {
+  expect_shares_to_count_as_rows<mlpackrkt::full>();
+  expect_shares_to_count_as_rows<mlpackrkt::diagonal>();
+}
+
+TEST(Mixture, ItsPolicyRefusesInTheWordsOfItsCaller) {
+  mlpackrkt::regularised policy(0, "a state");
+  arma::mat covariance(2, 2, arma::fill::zeros);
+  try {
+    policy.ApplyConstraint(covariance);
+    FAIL();
+  } catch (const std::invalid_argument& refusal) {
+    EXPECT_STREQ(refusal.what(), "a state");
+  }
 }
 
 }  // namespace

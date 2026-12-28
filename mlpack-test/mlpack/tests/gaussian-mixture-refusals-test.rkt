@@ -4,6 +4,7 @@
          (only-in mlpack/core/private/array blank-matrix)
          (only-in mlpack/core/private/native most-threads)
          mlpack/mixture
+         (only-in mlpack/mixture/private/gaussians gaussians-problem)
          (only-in racket/list make-list)
          (only-in racket/match match-define)
          rackunit
@@ -190,3 +191,17 @@
    (list neither (made weights means (list means 5) converged n-iter lower-bound))
    (list "n-iter: expected an exact integer of at least 0, got -1"
          (made weights means covariances converged -1 lower-bound))))
+
+(test-case "the check of means and covariances calls a Gaussian what its caller does"
+  (define means (list*->host-matrix '((0.0 0.0) (1.0 1.0))))
+  (define unit (list*->host-matrix '((1.0 0.0) (0.0 1.0))))
+  (define (problem count covariances)
+    (gaussians-problem count means covariances #:noun "state"))
+  (check-false (problem 2 (list unit unit)))
+  (check-equal? (problem 3 (list unit unit)) "means: expected 3 rows, one for each state, got 2")
+  (check-equal? (problem 2 (list unit)) "covariances: expected 2 matrices, one for each state, got 1")
+  (check-equal? (problem 2 (list unit (column 1)))
+                "covariances: expected 2 by 2 for state 1, got 1 by 1")
+  (check-equal? (problem 2 (list unit means)) "covariances: state 1 is not symmetric")
+  (check-equal? (problem 2 (list*->host-matrix '((1.0 1.0) (0.0 1.0))))
+                "covariances: state 1 is not positive definite"))

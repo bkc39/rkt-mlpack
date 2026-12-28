@@ -56,7 +56,8 @@ MLPACKRKT_API int mlpackrkt_gaussian_mixture_sample(
     mlpackrkt_call* call, const mlpackrkt_gaussians* model,
     int64_t random_state, int64_t n, double* x, int64_t* components);
 
-// The first component whose covariance cannot be used, or -1, and why.
+// The first component whose covariance cannot be used, or -1, and why. Does not
+// read the weights, which may be null.
 #define MLPACKRKT_GAUSSIAN_NOT_SYMMETRIC 1
 #define MLPACKRKT_GAUSSIAN_NOT_DEFINITE 2
 MLPACKRKT_API int mlpackrkt_gaussians_check(mlpackrkt_call* call,
