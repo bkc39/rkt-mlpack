@@ -35,6 +35,7 @@
                   call-with-gaussians
                   check-covariance-type
                   copied-block
+                  covariance-cells
                   covariance-type-codes
                   mixture-problem
                   type-of))
@@ -165,10 +166,7 @@
       [#f
        (values (blank-vector n-components 'float64)
                (blank-matrix n-components cols)
-               (blank-matrix n-components
-                             (if diagonal?
-                                 cols
-                                 (* cols cols))))]))
+               (blank-matrix n-components (covariance-cells covariance-type cols)))]))
   (define lower-bound (blank-vector 1 'float64))
   (define steps+converged (blank-vector 2 'int64))
   (call-native who

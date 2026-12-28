@@ -34,12 +34,15 @@
                   check-nonnegative
                   check-width
                   count-problem)
-         (only-in racket/math nan?))
+         (only-in racket/math nan?)
+         (only-in "gaussians.rkt" covariance-cells))
 
 (provide (struct-out model)
          ask-model
          blank-chain
+         blank-gaussian-model
          chain-problem
+         check-as-start
          check-asked
          check-cells
          check-n-components
@@ -163,6 +166,18 @@
 (define (blank-chain n-components)
   (values (blank-vector n-components 'float64) (blank-matrix n-components n-components)))
 
+(define (blank-gaussian-model n-components covariance-type cols #:n-mix [n-mix #f])
+  (define-values (startprob transmat) (blank-chain n-components))
+  (define gaussians (* n-components (or n-mix 1)))
+  (model covariance-type
+         cols
+         startprob
+         transmat
+         (and n-mix (blank-matrix n-components n-mix))
+         (blank-matrix gaussians cols)
+         (blank-matrix gaussians (covariance-cells covariance-type cols))
+         #f))
+
 (define (copied-chain startprob transmat)
   (values (vector-prefix startprob (host-vector-length startprob)) (copy-matrix transmat)))
 
@@ -200,12 +215,11 @@
                   sum)))
 
 (define (check-n-components who n-components startprob)
-  (define states (host-vector-length startprob))
-  (unless (equal? n-components states)
-    (raise-mlpack who
-                  "n-components: expected ~a, the states of warm-start, got ~e"
-                  states
-                  n-components)))
+  (check-as-start who 'n-components n-components (host-vector-length startprob) "the states"))
+
+(define (check-as-start who key got want what)
+  (unless (equal? got want)
+    (raise-mlpack who "~a: expected ~a, ~a of warm-start, got ~e" key want what got)))
 
 ;; 1 GiB. The system may promise a table that it cannot give.
 (define most-cells (expt 2 27))
@@ -271,9 +285,9 @@
   (for ([state (in-range n-components)]
         #:unless (hash-has-key? counts state))
     (raise-mlpack who "states: no row is in state ~a" state))
-  (for* ([state (in-range n-components)]
-         [count (in-value (hash-ref counts state))]
-         #:when (< count least-rows))
+  (for ([state (in-range n-components)]
+        #:do [(define count (hash-ref counts state))]
+        #:when (< count least-rows))
     (raise-mlpack who
                   "states: expected at least ~a rows in state ~a, got ~a"
                   least-rows

@@ -14,6 +14,7 @@
          (only-in "hmm-model.rkt"
                   blank-chain
                   chain-problem
+                  check-as-start
                   check-cells
                   check-n-components
                   check-sequences
@@ -72,11 +73,8 @@
     [(categorical-hmm-result startprob _ emissionprob _ _ _)
      (check-n-components who n-components startprob)
      (define symbols (host-matrix-cols emissionprob))
-     (unless (or (not n-features) (equal? n-features symbols))
-       (raise-mlpack who
-                     "n-features: expected ~a, the symbols of warm-start, got ~e"
-                     symbols
-                     n-features))
+     (when n-features
+       (check-as-start who 'n-features n-features symbols "the symbols"))
      (check-symbols who X symbols)
      (values #t (lambda () (categorical-hmm-model warm-start)))]
     [_ (raise-mlpack who "warm-start: expected a categorical-hmm-result or #f, got ~e" warm-start)]))

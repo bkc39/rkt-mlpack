@@ -1,7 +1,6 @@
 #lang racket/base
 
 (require (only-in mlpack/core/private/array
-                  blank-matrix
                   copy-matrix
                   host-matrix-cols
                   host-matrix-rows
@@ -19,7 +18,7 @@
                   float64-vector?)
          (only-in racket/list append* first)
          (only-in racket/match match match-define match-lambda)
-         (only-in racket/sequence in-slice)
+         (only-in racket/sequence in-slice sequence->list)
          (only-in "gaussians.rkt"
                   block->matrices
                   check-covariance-type
@@ -30,8 +29,9 @@
                   packed
                   type-of)
          (only-in "hmm-model.rkt"
-                  blank-chain
+                  blank-gaussian-model
                   chain-problem
+                  check-as-start
                   check-cells
                   check-n-components
                   check-sequences
@@ -83,7 +83,7 @@
                           m
                           c
                           #:noun "component"
-                          #:of (format " of state ~a" state)))]))
+                          #:where (format " of state ~a" state)))]))
 
 (define (count-of-states-problem key of-states states)
   (define count (length of-states))
@@ -138,35 +138,18 @@
                   (* n-components n-mix)
                   (covariance-cells covariance-type (host-matrix-cols X))
                   #:what "covariances")
-     (values #f (lambda () (blank-model n-components n-mix covariance-type (host-matrix-cols X))))]
+     (values
+      #f
+      (lambda ()
+        (blank-gaussian-model n-components covariance-type (host-matrix-cols X) #:n-mix n-mix)))]
     [(gmm-hmm-result startprob _ weights means covariances _ _ _)
      (check-width who 'X X (host-matrix-cols (first means)))
      (check-n-components who n-components startprob)
-     (check-n-mix who n-mix weights)
+     (check-as-start who 'n-mix n-mix (host-matrix-cols weights) "the components of each state")
      (choice-code who 'covariance-type covariance-type-codes covariance-type)
      (check-covariance-type who covariance-type (first covariances))
      (values #t (lambda () (gmm-hmm-model warm-start)))]
     [_ (raise-mlpack who "warm-start: expected a gmm-hmm-result or #f, got ~e" warm-start)]))
-
-(define (check-n-mix who n-mix weights)
-  (define components (host-matrix-cols weights))
-  (unless (equal? n-mix components)
-    (raise-mlpack who
-                  "n-mix: expected ~a, the components of each state of warm-start, got ~e"
-                  components
-                  n-mix)))
-
-(define (blank-model n-components n-mix covariance-type cols)
-  (define-values (startprob transmat) (blank-chain n-components))
-  (define gaussians (* n-components n-mix))
-  (model covariance-type
-         cols
-         startprob
-         transmat
-         (blank-matrix n-components n-mix)
-         (blank-matrix gaussians cols)
-         (blank-matrix gaussians (covariance-cells covariance-type cols))
-         #f))
 
 ;; In arrays of its own.
 (define (gmm-hmm-model result)
@@ -184,12 +167,10 @@
                    [else (append* covariances)]))
          #f))
 
-(define (block->covariances block n-mix cols covariance-type)
+(define (block->state-covariances block n-mix cols covariance-type)
   (case covariance-type
     [(diag) (block->matrices block n-mix cols)]
-    [else
-     (for/list ([of-state (in-slice n-mix (block->matrices block cols cols))])
-       of-state)]))
+    [else (sequence->list (in-slice n-mix (block->matrices block cols cols)))]))
 
 (define/who (gmm-hmm-fit who
                          X
@@ -217,7 +198,7 @@
            transmat
            weights
            (block->matrices means n-mix cols)
-           (block->covariances block n-mix cols type)
+           (block->state-covariances block n-mix cols type)
            stopping))
   (apply check-fields who gmm-hmm-problem fields)
   (apply gmm-hmm-result fields))

@@ -129,7 +129,7 @@
                  (begin0 (entry call gaussians)
                    (void/reference-sink weights means block gaussians)))))
 
-(define (flaw-problem means covariances noun of)
+(define (flaw-problem means covariances noun where)
   (define component (blank-vector 1 'int64))
   (define why (blank-vector 1 'int64))
   (call-with-gaussians 'gaussians
@@ -142,13 +142,13 @@
                                                     (host-vector-memory component)
                                                     (host-vector-memory why))))
   (define (flaw text)
-    (format "covariances: ~a ~a~a is not ~a" noun (host-vector-ref component 0) of text))
+    (format "covariances: ~a ~a~a is not ~a" noun (host-vector-ref component 0) where text))
   (case (host-vector-ref why 0)
     [(0) #f]
     [(1) (flaw "symmetric")]
     [else (flaw "positive definite")]))
 
-(define (shape-problem covariances rows cols noun of)
+(define (shape-problem covariances rows cols noun where)
   (cond
     [(host-matrix? covariances)
      (define got-rows (host-matrix-rows covariances))
@@ -162,7 +162,7 @@
     [(not (= (length covariances) rows))
      (format "covariances: expected one matrix for each ~a~a, ~a in all, got ~a"
              noun
-             of
+             where
              rows
              (length covariances))]
     [else
@@ -174,14 +174,14 @@
                cols
                noun
                i
-               of
+               where
                (host-matrix-rows c)
                (host-matrix-cols c)))]))
 
 (define weights-sum-tolerance 1e-8)
 
-;; means is already a float64 matrix. of ends what a message says of one Gaussian.
-(define (gaussians-problem count means covariances #:noun noun #:of [of ""])
+;; means is already a float64 matrix.
+(define (gaussians-problem count means covariances #:noun noun #:where [where ""])
   (define rows (host-matrix-rows means))
   (define cols (host-matrix-cols means))
   (cond
@@ -189,12 +189,12 @@
     [(not (= rows count)) (format "means: expected ~a rows, one for each ~a, got ~a" count noun rows)]
     [(zero? cols) "means: expected at least 1 column, got 0"]
     [(not (all-finite? means)) "means: expected finite values"]
-    [(shape-problem covariances rows cols noun of)]
+    [(shape-problem covariances rows cols noun where)]
     [(not (if (host-matrix? covariances)
               (all-finite? covariances)
               (andmap all-finite? covariances)))
      "covariances: expected finite values"]
-    [else (flaw-problem means covariances noun of)]))
+    [else (flaw-problem means covariances noun where)]))
 
 (define (covariances-problem covariances)
   (and (not (covariances? covariances))
