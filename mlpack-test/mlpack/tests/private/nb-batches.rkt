@@ -6,14 +6,16 @@
          mlpack/extras
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model)
                   [gaussian-nb-result assembled])
-         (only-in racket/list drop last take)
+         (only-in racket/list first last remove-duplicates split-at)
          (only-in racket/match match match-define)
          (only-in racket/math sqr)
          rackunit
+         (only-in "laws.rkt" noise)
          (only-in "model-probes.rkt" ->data)
          (only-in "twin.rkt" check-relative))
 
 (provide batch-fits
+         check-exact
          check-same-fit
          column
          exact-statistics
@@ -21,7 +23,11 @@
          (struct-out fields)
          fields-of
          fit-batches
-         fit-rows)
+         fit-rows
+         noise-rows
+         random-ends
+         random-weights
+         seeded)
 
 (struct fields (classes counts theta theta-low raw-var epsilon var-smoothing priors) #:transparent)
 
@@ -45,22 +51,29 @@
                     #:weights [weights #f]
                     #:after [start #f]
                     #:var-smoothing [var-smoothing absent])
+  (define weighted? (and weights #t))
   (for/fold ([fits '()]
+             [rows rows]
+             [y y]
+             [weights (or weights '())]
              #:result (reverse fits))
             ([from (in-list (cons 0 ends))]
              [to (in-list ends)])
-    (define (cut xs)
-      (take (drop xs from) (- to from)))
+    (define size (- to from))
+    (define-values (batch-rows later-rows) (split-at rows size))
+    (define-values (batch-y later-y) (split-at y size))
+    (define-values (batch-weights later-weights) (split-at weights (if weighted? size 0)))
     (define previous
       (match fits
         ['() start]
         [(cons fit _) fit]))
-    (cons (gaussian-nb-partial-fit previous
-                                   (list*->host-matrix (cut rows))
-                                   (cut y)
-                                   #:sample-weight (and weights (list->host-vector (cut weights)))
-                                   #:var-smoothing var-smoothing)
-          fits)))
+    (define fitted
+      (gaussian-nb-partial-fit previous
+                               (list*->host-matrix batch-rows)
+                               batch-y
+                               #:sample-weight (and weighted? (list->host-vector batch-weights))
+                               #:var-smoothing var-smoothing))
+    (values (cons fitted fits) later-rows later-y later-weights)))
 
 (define (fit-batches rows y ends #:weights [weights #f] #:after [start #f])
   (last (batch-fits rows y ends #:weights weights #:after start)))
@@ -72,12 +85,14 @@
               #:when (positive? variance))
     (max largest (/ (abs mean) (sqrt variance)))))
 
-;; Rounding a mean costs a variance digits in proportion to the mean over the deviation.
+;; A fit in one call rounds its means, which costs a variance that builds on them digits in
+;; proportion to the mean over the deviation.
 (define (tolerance-for want)
   (match-define (fields _ _ theta _ raw-var _ _ _) (fields-of want))
-  (+ 1e-13 (* 1e-15 (largest-ratio theta raw-var))))
+  (+ 1e-13 (* 5e-17 (largest-ratio theta raw-var))))
 
-(define (check-same-fit got want #:tolerance [tolerance (tolerance-for want)])
+(define (check-same-fit got want)
+  (define tolerance (tolerance-for want))
   (match-define (fields classes counts theta _ raw-var epsilon _ _) (fields-of got))
   (match-define (fields want-classes want-counts want-theta _ want-raw-var want-epsilon _ _)
     (fields-of want))
@@ -97,10 +112,57 @@
   (define exact (map inexact->exact xs))
   (define exact-weights (map inexact->exact weights))
   (define total (apply + exact-weights))
-  (define shares (map (lambda (weight) (/ weight total)) exact-weights))
-  (define mean (apply + (map * shares exact)))
-  (values mean (apply + (map (lambda (share x) (* share (sqr (- x mean)))) shares exact))))
+  (define mean (/ (apply + (map * exact-weights exact)) total))
+  (define square (/ (apply + (map (lambda (weight x) (* weight x x)) exact-weights exact)) total))
+  (values mean (- square (sqr mean))))
 
 (define (exact-variance xs)
   (define-values (_ variance) (exact-statistics xs))
   variance)
+
+;; A mean is the sum of its two parts, and its error is in deviations. The variance's is a
+;; share of the exact one.
+(define (check-exact fitted rows y #:weights [weights #f] #:tolerance [tolerance 1e-13])
+  (match-define (fields classes _ theta theta-low raw-var _ _ _) (fields-of fitted))
+  (for* ([(class code) (in-parallel classes (in-naturals))]
+         [column (in-range (length (first rows)))])
+    (define (cell matrix)
+      (inexact->exact (list-ref (list-ref matrix code) column)))
+    (define (of-class values)
+      (for/list ([value (in-list values)]
+                 [label (in-list y)]
+                 #:when (equal? label class))
+        value))
+    (define xs (of-class (map (lambda (row) (list-ref row column)) rows)))
+    (define-values (mean variance)
+      (if weights
+          (exact-statistics xs (of-class weights))
+          (exact-statistics xs)))
+    (define mean-error (- (+ (cell theta) (cell theta-low)) mean))
+    (with-check-info (['class class] ['column column])
+                     (check-within (map real->double-flonum
+                                        (list (/ mean-error (sqrt (real->double-flonum variance)))
+                                              (/ (- (cell raw-var) variance) variance)))
+                                   '(0.0 0.0)
+                                   tolerance))))
+
+(define (seeded seed draw)
+  (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
+    (random-seed seed)
+    (draw)))
+
+(define (noise-rows rows cols #:seed [seed 1] #:offset [offset 0.0])
+  (for/list ([row (in-list (host-matrix->list* (noise rows cols #:seed seed)))])
+    (map (lambda (x) (+ offset x)) row)))
+
+(define (random-weights n seed)
+  (seeded seed
+          (lambda ()
+            (for/list ([_ (in-range n)])
+              (+ 0.1 (random))))))
+
+(define (random-ends rows seed)
+  (define (draw)
+    (for/list ([_ (in-range (add1 (random 40)))])
+      (+ 2 (random (- rows 2)))))
+  (append (sort (remove-duplicates (seeded seed draw)) <) (list rows)))

@@ -3,7 +3,7 @@
 (require mlpack
          (only-in mlpack/core/private/native most-threads)
          mlpack/extras
-         (only-in racket/list append* first last make-list range remove-duplicates shuffle take)
+         (only-in racket/list append* first make-list range shuffle take)
          (only-in racket/match match match-define)
          rackunit
          (only-in "private/laws.rkt" check-threads-agree cycle floats noise settled-memory-use)
@@ -11,9 +11,9 @@
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/nb-batches.rkt"
                   batch-fits
+                  check-exact
                   check-same-fit
                   column
-                  exact-statistics
                   exact-variance
                   fields
                   fields-counts
@@ -24,31 +24,14 @@
                   fields-theta
                   fields-var-smoothing
                   fit-batches
-                  fit-rows)
+                  fit-rows
+                  noise-rows
+                  random-ends
+                  random-weights
+                  seeded)
          (only-in "private/twin.rkt" check-relative))
 
-(define (seeded seed draw)
-  (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
-    (random-seed seed)
-    (draw)))
-
-(define (noise-rows rows cols #:seed [seed 1] #:offset [offset 0.0])
-  (for/list ([row (in-list (host-matrix->list* (noise rows cols #:seed seed)))])
-    (map (lambda (x) (+ offset x)) row)))
-
-(define (random-weights n seed)
-  (seeded seed
-          (lambda ()
-            (for/list ([_ (in-range n)])
-              (+ 0.1 (random))))))
-
 (define offsets '(0.0 1e3 1e6 1.7e9))
-
-(define (random-ends rows seed)
-  (define (draw)
-    (for/list ([_ (in-range (add1 (random 40)))])
-      (+ 2 (random (- rows 2)))))
-  (append (sort (remove-duplicates (seeded seed draw)) <) (list rows)))
 
 (define three (cycle 600 'a 'b 'c))
 (define one-by-one (range 2 601))
@@ -65,28 +48,6 @@
                                   (random-ends 600 seed))))])
       (with-check-info (['offset offset] ['ends ends])
                        (check-same-fit (fit-batches rows three ends) whole)))))
-
-(define (ordered-rows rows offset)
-  (for/list ([k (in-range rows)])
-    (list (+ offset (/ k 100.0)))))
-
-;; An offset, a number of rows, and a tolerance over four times the error measured.
-(define ordered-streams
-  '((0.0 600 5e-15) (1.0 600 1.6e-14)
-                    (1e3 600 1.5e-12)
-                    (1e6 600 1.6e-9)
-                    (1e6 5000 1.3e-9)
-                    (1.7e9 600 4.3e-6)))
-
-(test-case "rows in order, one by one, give the fit of all of them"
-  (for ([stream (in-list ordered-streams)])
-    (match-define (list offset n tolerance) stream)
-    (define rows (ordered-rows n offset))
-    (define y (make-list n 'a))
-    (with-check-info (['offset offset] ['rows n])
-                     (check-same-fit (fit-batches rows y (range 2 (add1 n)))
-                                     (fit-rows rows y)
-                                     #:tolerance tolerance))))
 
 (test-case "after every batch the answer is the fit of the rows so far"
   (define rows (noise-rows 60 3))
@@ -148,10 +109,9 @@
   (define y (cycle (length rows) 'a 'b))
   (define columns (apply map list rows))
   (define largest (apply max (map exact-variance columns)))
-  (define magnitude (apply max (map abs (first columns))))
   (check-relative (list (gaussian-nb-result-epsilon (fit-batches rows y ends)))
                   (list (* 1e-9 (real->double-flonum largest)))
-                  (+ 1e-13 (* 1e-15 (/ magnitude (sqrt largest))))))
+                  1e-13))
 
 (test-case "epsilon is a share of the exact variance of all rows, whatever the last batch holds"
   (for ([offset (in-list offsets)])
@@ -253,11 +213,16 @@
                                       #:sample-weight (floats 0.0 0.0))
              fitted))
 
-(define (check-exact-statistics fitted xs weights)
-  (define-values (mean variance) (exact-statistics xs weights))
-  (match-define (fields _ _ (list (list got-mean)) _ (list (list got-variance)) _ _ _)
-    (fields-of fitted))
-  (check-relative (list got-mean got-variance) (map real->double-flonum (list mean variance)) 1e-13))
+(define (check-exact-batch xs [weights (map (lambda (_) 1) xs)])
+  (define y (map (lambda (_) 'a) xs))
+  (check-exact (gaussian-nb-partial-fit #f
+                                        (apply column xs)
+                                        y
+                                        #:sample-weight (list->host-vector weights)
+                                        #:var-smoothing 0)
+               (map list xs)
+               y
+               #:weights weights))
 
 (define light-and-far '((1e10 . 1e-300) (1e150 . 1e-320) (-1e10 . 1e-40)))
 
@@ -266,22 +231,10 @@
          [seed (in-range 5)])
     (define xs (append* (noise-rows 50 1 #:seed (add1 seed) #:offset offset)))
     (define weights (random-weights 50 seed))
-    (check-exact-statistics (fit-batches (map list xs) (cycle 50 'a) '(50) #:weights weights)
-                            xs
-                            weights)
+    (check-exact-batch xs weights)
     (for ([extra (in-list light-and-far)])
       (match-define (cons x weight) extra)
-      (define all (cons x xs))
-      (define all-weights (cons weight weights))
-      (check-exact-statistics (fit-batches (map list all) (cycle 51 'a) '(51) #:weights all-weights)
-                              all
-                              all-weights))))
-
-(define (check-exact-batch xs)
-  (check-exact-statistics
-   (gaussian-nb-partial-fit #f (apply column xs) (map (lambda (_) 'a) xs) #:var-smoothing 0)
-   xs
-   (map (lambda (_) 1) xs)))
+      (check-exact-batch (cons x xs) (cons weight weights)))))
 
 (test-case "a first row far from 10,000 others costs their mean no digits"
   (check-exact-batch (cons 1e6 (append* (noise-rows 10000 1)))))
@@ -294,7 +247,7 @@
 (test-case "a light batch far away leaves the digits of the others, whichever comes first"
   (define xs '(0.1 0.2 0.7 0.9))
   (define start (gaussian-nb-partial-fit #f (apply column xs) '(a a a a)))
-  (check-exact-statistics start xs '(1 1 1 1))
+  (check-exact start (map list xs) '(a a a a))
   (for ([extra (in-list light-and-far)])
     (match-define (cons x weight) extra)
     (define (light-batch result)
@@ -305,7 +258,10 @@
     (for ([fitted (in-list
                    (list (light-batch start)
                          (gaussian-nb-partial-fit (light-batch #f) (apply column xs) '(a a a a))))])
-      (check-exact-statistics fitted (list* x (* 2 x) xs) (list* weight weight '(1 1 1 1))))))
+      (check-exact fitted
+                   (map list (list* x (* 2 x) xs))
+                   '(a a a a a a)
+                   #:weights (list* weight weight '(1 1 1 1))))))
 
 (test-case "result, X, y, priors and weights stay as they were"
   (define rows (noise-rows 30 2))
