@@ -15,18 +15,14 @@
                   flvector->host-matrix
                   host-matrix->flvector
                   host-matrix-cols
-                  host-matrix-dtype
                   host-matrix-memory
                   host-matrix-ref
                   host-matrix-rows
-                  host-matrix?
                   host-vector->float64
                   host-vector->list
-                  host-vector-dtype
                   host-vector-length
                   host-vector-memory
                   host-vector-ref
-                  host-vector?
                   list->host-vector)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
@@ -40,11 +36,15 @@
                   labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/scalars
+                  all-finite?
                   check-length
                   check-matrix
                   check-nonnegative
                   check-result
                   check-width
+                  float64-matrix?
+                  float64-vector?
+                  shares-problem
                   shown)
          (only-in racket/flonum fl+ fl< fl<= flvector-length for/flvector in-flvector)
          (only-in racket/match match-define))
@@ -109,21 +109,10 @@
 (define priors-sum-tolerance (+ 1e-5 1e-8))
 
 (define (priors-problem priors classes)
-  (define each (host-vector->list priors))
-  (define (problem-where wrong? expected)
-    (for/first ([p (in-list each)]
-                [place (in-naturals)]
-                #:when (wrong? p))
-      (format "priors: expected ~a, got ~a at element ~a" expected p place)))
-  (cond
-    [(not (= (length each) classes))
-     (format "priors: expected ~a elements, got ~a" classes (length each))]
-    [(problem-where (lambda (p) (not (rational? p))) "finite values")]
-    [(problem-where negative? "values of at least 0")]
-    [else
-     (define sum (apply + each))
-     (and (> (abs (- sum 1.0)) priors-sum-tolerance)
-          (format "priors: expected a sum of 1, got ~a" sum))]))
+  (define given (host-vector-length priors))
+  (if (= given classes)
+      (shares-problem 'priors priors priors-sum-tolerance)
+      (format "priors: expected ~a elements, got ~a" classes given)))
 
 (define (check-priors who priors classes)
   (check-length who 'priors priors classes)
@@ -152,11 +141,6 @@
 (define (size m)
   (* (host-matrix-rows m) (host-matrix-cols m)))
 
-(define (all-finite? m)
-  (define memory (host-matrix-memory m))
-  (for/and ([i (in-range (size m))])
-    (finite? (ptr-ref memory _double i))))
-
 (define (variance-flaw raw-var epsilon)
   (define memory (host-matrix-memory raw-var))
   (for/fold ([flaw #f]) ([i (in-range (size raw-var))])
@@ -177,12 +161,6 @@
     [(eq? flaw 'small) "raw-var: too little variance, even with epsilon"]
     [(eq? flaw 'infinite) "raw-var: a variance with epsilon is not finite"]
     [else #f]))
-
-(define (float64-vector? v)
-  (and (host-vector? v) (eq? (host-vector-dtype v) 'float64)))
-
-(define (float64-matrix? v)
-  (and (host-matrix? v) (eq? (host-matrix-dtype v) 'float64)))
 
 (define (types-problem labels class-count theta raw-var epsilon var-smoothing priors)
   (cond

@@ -1,6 +1,7 @@
 #lang racket/base
 
 (require mlpack/core
+         (only-in mlpack/core/private/array blank-matrix)
          (only-in mlpack/core/private/native most-threads)
          mlpack/mixture
          (only-in racket/list make-list)
@@ -30,7 +31,7 @@
    ["gaussian-mixture-fit: X: expected a host-matrix, got '((0.0))" (gaussian-mixture-fit '((0.0)))]
    ["gaussian-mixture-fit: X: expected at least 2 rows, got 1" (gaussian-mixture-fit (column 1))]
    ["gaussian-mixture-fit: X: expected at least 1 column, got 0"
-    (gaussian-mixture-fit (list*->host-matrix '(() ())))]
+    (gaussian-mixture-fit (blank-matrix 2 0))]
    ["gaussian-mixture-fit: warm-start: expected a gaussian-mixture-result or #f, got \"xxx\""
     (gaussian-mixture-fit X #:warm-start short)]
    ["gaussian-mixture-fit: X: expected 2 columns, got 1"
@@ -41,7 +42,7 @@
     (gaussian-mixture-fit X #:n-components 11)]
    ["gaussian-mixture-fit: n-components: expected an exact integer from 1 to 10, got 0"
     (gaussian-mixture-fit X #:n-components 0)]
-   ["gaussian-mixture-fit: covariance-type: expected one of diag, full, got tied"
+   ["gaussian-mixture-fit: covariance-type: expected one of diag, full, got 'tied"
     (gaussian-mixture-fit X #:covariance-type 'tied)]
    ["gaussian-mixture-fit: covariance-type: expected diag, the type of warm-start, got full"
     (gaussian-mixture-fit X #:warm-start start #:covariance-type 'full)]
@@ -85,7 +86,7 @@
     (check-true (gaussian-mixture-result? (fit repeats 2 1e-6)))
     (check-true (gaussian-mixture-result? (fit constant 1 1e-6)))
     (check-refusals ["gaussian-mixture-fit: reg-covar: the value is too large for the variances of X"
-                     (fit (column 0 1e154) 1 1.7e308)])))
+                     (fit (column 0 1e153) 1 1.797e308)])))
 
 (test-case "a component left without variance by a step is refused"
   (for ([covariance-type (in-list both-types)]
@@ -174,7 +175,7 @@
 (test-case "a result made by hand with a field of another kind is refused where it is made"
   (define mistyped "expected float64 arrays, a boolean, a count and a flonum")
   (define neither "covariances: expected a float64 host-matrix, or a list of them")
-  (define whole-numbers (list*->host-matrix '((0 0) (3 3)) #:dtype 'int64))
+  (define whole-numbers (blank-matrix 2 2 'int64))
   (match-define (list weights means covariances converged n-iter lower-bound) (fields-with '()))
   (define ((made . given))
     (apply gaussian-mixture-result given))

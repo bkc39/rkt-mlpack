@@ -78,9 +78,9 @@
 (define full-covariances '(((2 1/2) (1/2 1)) ((1 -3/4) (-3/4 3)) ((1/2 1/4) (1/4 4))))
 (define variances (map diagonal-of full-covariances))
 
-(define (log-density x mean covariance)
+(define (log-density x centre covariance)
   (match-define (list (list a b) (list _ c)) covariance)
-  (match-define (list dx dy) (map - x mean))
+  (match-define (list dx dy) (map - x centre))
   (define determinant (- (* a c) (sqr b)))
   (define distance (/ (+ (* c (sqr dx)) (* -2 b dx dy) (* a (sqr dy))) determinant))
   (* -0.5 (+ distance (log determinant) (* 2 (log (* 2 pi))))))
@@ -100,9 +100,9 @@
     (define shares
       (for/list ([x (in-list (host-matrix->list* X))])
         (for/list ([w (in-list weights)]
-                   [mean (in-list means)]
+                   [centre (in-list means)]
                    [covariance (in-list matrices)])
-          (* w (flexp (log-density x mean covariance))))))
+          (* w (flexp (log-density x centre covariance))))))
     (match-define (list _ probabilities log-densities) (predictions mixture X))
     (check-within log-densities
                   (for/list ([row (in-list shares)])

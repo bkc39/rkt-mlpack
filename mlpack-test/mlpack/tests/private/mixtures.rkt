@@ -1,12 +1,13 @@
 #lang racket/base
 
 (require (only-in mlpack/core list*->host-matrix list->host-vector)
+         (only-in mlpack/core/private/array blank-matrix)
          (only-in mlpack/mixture
                   gaussian-mixture-predict
                   gaussian-mixture-predict-proba
                   gaussian-mixture-result
                   gaussian-mixture-score-samples)
-         (only-in racket/match match match-define)
+         (only-in racket/match match match-define match-lambda)
          (only-in "model-bytes.rkt" setting)
          (only-in "model-probes.rkt" ->data))
 
@@ -24,25 +25,24 @@
 
 (define two-groups (column 0 1 2 10 11 12))
 
+;; list*->host-matrix refuses rows without a column.
+(define matrix
+  (match-lambda
+    [(and rows (cons '() _)) (blank-matrix (length rows) 0)]
+    [rows (list*->host-matrix rows)]))
+
 ;; The fields of a correct result, but for the overrides.
 (define (fields-with overrides)
-  (define (field key
-                 default)
+  (define (value-of key default)
     (setting overrides key default))
-  (list (list->host-vector (field 'weights
-                                  '(0.25 0.75)))
-        (list*->host-matrix (field 'means
-                                   '((0.0 0.0) (3.0 3.0))))
-        (match (field 'covariances
-                      '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))
-          [(list 'full matrices ...) (map list*->host-matrix matrices)]
-          [(list 'diag rows ...) (list*->host-matrix rows)])
-        (field 'converged
-               #t)
-        (field 'n-iter
-               2)
-        (field 'lower-bound
-               -1.0)))
+  (list (list->host-vector (value-of 'weights '(0.25 0.75)))
+        (matrix (value-of 'means '((0.0 0.0) (3.0 3.0))))
+        (match (value-of 'covariances '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))
+          [(cons 'full matrices) (map list*->host-matrix matrices)]
+          [(cons 'diag rows) (list*->host-matrix rows)])
+        (value-of 'converged #t)
+        (value-of 'n-iter 2)
+        (value-of 'lower-bound -1.0)))
 
 (define unit '((1.0 0.0) (0.0 1.0)))
 

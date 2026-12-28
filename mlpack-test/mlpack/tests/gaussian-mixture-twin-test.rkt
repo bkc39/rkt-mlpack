@@ -89,7 +89,7 @@
 
 (define first-mean
   (match-lambda
-    [(list _ (list mean _ ...) _) mean]))
+    [(list _ (cons mean _) _) mean]))
 
 (define (by-first-mean . parameters)
   (apply map list (sort (apply map list parameters) < #:key first-mean)))

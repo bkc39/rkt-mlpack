@@ -23,14 +23,21 @@ def rows(request):
     return {"rows": samples(request["data"]).tolist()}
 
 
+def symmetric(matrices):
+    return (matrices + matrices.transpose(0, 2, 1)) / 2
+
+
 def started(request):
-    """The model that scikit-learn's own k-means start gives."""
+    """The model that scikit-learn's own k-means start gives. scikit-learn leaves its
+    covariances asymmetric in their last bits, which a gaussian-mixture-result refuses."""
     x = samples(request["data"])
-    k = request["n-components"]
+    k, kind = request["n-components"], request["covariance-type"]
     labels = KMeans(k, n_init=1, random_state=0).fit(x).labels_
     counts, means, covariances = _estimate_gaussian_parameters(
-        x, numpy.eye(k)[labels], 1e-6, request["covariance-type"]
+        x, numpy.eye(k)[labels], 1e-6, kind
     )
+    if kind == "full":
+        covariances = symmetric(covariances)
     return {
         "weights": (counts / len(x)).tolist(),
         "means": means.tolist(),
@@ -41,8 +48,7 @@ def started(request):
 def precisions(covariances, kind):
     if kind == "diag":
         return 1 / covariances
-    inverses = numpy.linalg.inv(covariances)
-    return (inverses + inverses.transpose(0, 2, 1)) / 2
+    return symmetric(numpy.linalg.inv(covariances))
 
 
 def parameters(model, x):

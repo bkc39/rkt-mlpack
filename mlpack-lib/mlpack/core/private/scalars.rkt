@@ -1,20 +1,26 @@
 #lang racket/base
 
-(require (only-in racket/string string-join)
+(require (only-in ffi/unsafe _double ptr-ref)
+         (only-in racket/flonum fl<)
+         (only-in racket/string string-join)
          (only-in racket/symbol symbol->immutable-string)
          (only-in "array.rkt"
                   check-float64
                   host-matrix-cols
+                  host-matrix-dtype
+                  host-matrix-memory
                   host-matrix-ref
                   host-matrix-rows
                   host-matrix?
+                  host-vector->list
                   host-vector-dtype
                   host-vector-length
                   host-vector?)
          (only-in "bounded-format.rkt" bounded-format)
          (only-in "exn.rkt" raise-mlpack))
 
-(provide check-boolean
+(provide all-finite?
+         check-boolean
          check-bytes
          check-columns
          check-count
@@ -32,7 +38,10 @@
          choice-code
          choice-problem
          count-problem
+         float64-matrix?
+         float64-vector?
          flonum-problem
+         shares-problem
          shown)
 
 (define int64-max (sub1 (expt 2 63)))
@@ -91,8 +100,33 @@
                   kind
                   v)))
 
+(define (float64-vector? v)
+  (and (host-vector? v) (eq? (host-vector-dtype v) 'float64)))
+
+(define (float64-matrix? v)
+  (and (host-matrix? v) (eq? (host-matrix-dtype v) 'float64)))
+
+(define (all-finite? m)
+  (define memory (host-matrix-memory m))
+  (for/and ([i (in-range (* (host-matrix-rows m) (host-matrix-cols m)))])
+    (fl< -inf.0 (ptr-ref memory _double i) +inf.0)))
+
+(define (shares-problem key v tolerance)
+  (define shares (host-vector->list v))
+  (define (problem-where wrong? expected)
+    (for/first ([share (in-list shares)]
+                [place (in-naturals)]
+                #:when (wrong? share))
+      (format "~a: expected ~a, got ~a at element ~a" key expected share place)))
+  (cond
+    [(problem-where (lambda (share) (not (rational? share))) "finite values")]
+    [(problem-where negative? "values of at least 0")]
+    [else
+     (define sum (apply + shares))
+     (and (> (abs (- sum 1.0)) tolerance) (format "~a: expected a sum of 1, got ~a" key sum))]))
+
 (define (check-float64-vector who key v)
-  (unless (and (host-vector? v) (eq? (host-vector-dtype v) 'float64))
+  (unless (float64-vector? v)
     (raise-mlpack who "~a: expected a float64 host-vector, got ~e" key v)))
 
 (define (check-length who key v n)

@@ -55,10 +55,9 @@
 (test-case "a fit continued twice is the fit of as many steps, to the bit"
   (for* ([X (in-list (list (load-iris) (load-wine)))]
          [covariance-type (in-list both-types)])
-    (define params (gaussian-mixture-params #:tol 0))
     (define start (start-of X covariance-type))
     (define (continue fitted steps)
-      (gaussian-mixture-fit X #:params params #:warm-start fitted #:max-iter steps))
+      (gaussian-mixture-fit X #:warm-start fitted #:tol 0 #:max-iter steps))
     (define whole (continue start 12))
     (define in-parts
       (for/fold ([fitted start]) ([_ (in-range 3)])

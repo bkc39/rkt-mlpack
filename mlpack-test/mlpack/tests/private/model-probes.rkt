@@ -266,6 +266,19 @@
                                         adaboost-classifier-result-estimator-weights)
                       #:predictions (list adaboost-classifier-predict)
                       #:close-predictions (list adaboost-classifier-predict-proba)))
+   (probe "gaussian-mixture-result"
+          (lambda () (gaussian-mixture-fit six3 #:n-components 2 #:reg-covar 1.0))
+          (lambda (m)
+            (append ((stored gaussian-mixture-result-weights
+                             gaussian-mixture-result-means
+                             gaussian-mixture-result-covariances
+                             gaussian-mixture-result-converged
+                             gaussian-mixture-result-n-iter
+                             gaussian-mixture-result-lower-bound)
+                     m)
+                    (list (computed 'exact gaussian-mixture-predict m six3-query)
+                          (computed 'close gaussian-mixture-predict-proba m six3-query)
+                          (computed 'close gaussian-mixture-score-samples m six3-query)))))
    (probe "gaussian-nb-result"
           (lambda () (gaussian-nb-fit six3 six3-classes))
           (lambda (m)
