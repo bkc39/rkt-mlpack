@@ -1,0 +1,77 @@
+#lang scribble/manual
+@(require scribble/example
+          "evaluator.rkt"
+          (for-label mlpack
+                     mlpack/extras
+                     racket/base
+                     racket/contract/base))
+
+@title[#:tag "extras"]{Written in Racket}
+
+@defmodule[mlpack/extras]
+
+What this library adds to mlpack, in Racket alone. @racketmodname[mlpack] does not provide
+it, so require it too. Its package, @tt{mlpack-extras}, comes with @tt{mlpack}.
+
+@(define ev (make-mlpack-eval '(require mlpack/extras)))
+
+@defproc[(gaussian-nb-partial-fit [result (or/c #f gaussian-nb-result?)]
+                                  [X host-matrix?]
+                                  [y (or/c host-vector?
+                                           (listof exact-integer?)
+                                           (listof string?)
+                                           (listof symbol?))]
+                                  [#:sample-weight sample-weight (or/c #f host-vector?) #f]
+                                  [#:priors priors (or/c #f host-vector?) @#,elem{@racket[result]'s}]
+                                  [#:var-smoothing var-smoothing (and/c (>=/c 0) (</c +inf.0))
+                                   @#,elem{@racket[result]'s}])
+         gaussian-nb-result?]{
+
+Adds the rows of @racket[X], whose classes are @racket[y], to @racket[result], a fit of
+earlier rows. With @racket[#f] the rows are the first. The answer is the fit that
+@racket[gaussian-nb-fit] makes of all the rows so far, but for rounding, and
+@racket[result] stays as it was. Only @racket[X] has to be in memory:
+
+@examples[#:eval ev #:label #f
+(define monday
+  (gaussian-nb-partial-fit #f
+                           (list*->host-matrix '((1) (2) (3) (9)))
+                           '(calm calm calm windy)))
+(define tuesday (gaussian-nb-partial-fit monday (list*->host-matrix '((7))) '(windy)))
+(host-matrix->list* (gaussian-nb-result-theta tuesday))
+(gaussian-nb-predict tuesday (list*->host-matrix '((4) (5))))
+]
+
+A class can appear in any batch, and takes its place among the others:
+
+@examples[#:eval ev #:label #f
+(define wednesday
+  (gaussian-nb-partial-fit tuesday (list*->host-matrix '((30) (34))) '(storm storm)))
+(gaussian-nb-result-classes wednesday)
+]
+
+A row counts @racket[sample-weight] times, which need not be a whole number, and
+@racket[gaussian-nb-result-class-count] then holds sums of weights:
+
+@examples[#:eval ev #:label #f
+(host-vector->list
+ (gaussian-nb-result-class-count
+  (gaussian-nb-partial-fit #f
+                           (list*->host-matrix '((1) (3) (9)))
+                           '(calm calm windy)
+                           #:sample-weight (list->host-vector '(2 1 0.5)))))
+]
+
+The first batch takes @racket[priors] and @racket[var-smoothing] as
+@racket[gaussian-nb-fit] does, and the later ones keep them unless they are given again.
+Given @racket[priors] need one for each class so far. As in a fit of the same rows, a
+variance that is still 0 is refused, so the first batch needs rows that differ:
+
+@examples[#:eval ev #:label #f
+(eval:error (gaussian-nb-partial-fit #f (list*->host-matrix '((1))) '(calm)))
+]
+
+Where a column's values are far from 0 and close together, a merged variance has fewer
+right digits: at a mean of a million deviations, about 10 of 16.}
+
+@(close-eval ev)

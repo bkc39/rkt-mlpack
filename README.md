@@ -11,7 +11,7 @@ Racket bindings to the classical machine learning algorithms of
 - **Trees:** decision trees, random forests and extra trees for classes and
   targets, and AdaBoost for two classes.
 - **Mixtures:** Gaussian, with full or diagonal covariances.
-- **Naive Bayes:** Gaussian.
+- **Naive Bayes:** Gaussian, from all rows at once or batch by batch.
 - **Also:** scalers, matrices from tables, and saving and loading models.
 
 Hidden Markov models, linear models, metric learning and recommenders are
@@ -20,7 +20,7 @@ planned.
 ## Install
 
 ```bash
-raco pkg install mlpack        # the library and its manual
+raco pkg install mlpack        # the library, mlpack/extras and the manual
 raco pkg install mlpack-lib    # the library alone
 ```
 
@@ -69,7 +69,7 @@ The manual is at [docs.racket-lang.org/mlpack](https://docs.racket-lang.org/mlpa
 nix develop                               # Racket, mlpack, a C++ toolchain, scikit-learn and SciPy
 nix fmt                                   # format everything
 nix run .#copy-native-libs                # build libmlpackrkt and stage it
-raco pkg install --auto --link --no-docs ./mlpack-{lib,test,x86_64-linux}   # or aarch64-macosx
+raco pkg install --auto --link --no-docs ./mlpack-{lib,extras,test,x86_64-linux}   # or aarch64-macosx
 raco test mlpack-test
 nix build .#docs                          # the manual, in result/mlpack/
 nix flake check --max-jobs 1 --cores 4    # what CI runs

@@ -3,6 +3,7 @@
           "defpattern.rkt"
           "evaluator.rkt"
           (for-label mlpack
+                     mlpack/extras
                      racket/base
                      racket/contract/base
                      racket/match))
@@ -30,7 +31,7 @@ normally distributed in every class. A host-vector of classes holds @racket['int
 
 The @racket[priors] are the classes' probabilities before a row is seen, one for each
 class in increasing order, with a sum of 1. By default they are the classes' shares of
-the rows.
+the rows. @racket[gaussian-nb-partial-fit] adds rows to a fit.
 
 The largest variance of a column of @racket[X], times @racket[var-smoothing], is added
 to every variance. A fit in which a variance is still 0, or too small to divide by,

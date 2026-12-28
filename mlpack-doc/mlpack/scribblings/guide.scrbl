@@ -3,6 +3,7 @@
           "evaluator.rkt"
           (for-label datasets/core
                      mlpack
+                     mlpack/extras
                      plot
                      racket/base
                      racket/contract/base
@@ -439,6 +440,8 @@ it gets most of the held-out wines right:
 (held-out gaussian-nb-fit gaussian-nb-predict)
 (gaussian-nb-predict-proba (gaussian-nb-fit wines cultivars) new-wine)
 ]
+
+A fit so small can also grow as rows arrive: see @racket[gaussian-nb-partial-fit].
 
 @include-section["guide-density.scrbl"]
 
