@@ -314,34 +314,50 @@
                      (lambda ()
                        ((fit-like m) X #:warm-start m #:lengths lengths #:n-iter n-iter))))))))
 
+;; The wrong tol is a later fault: without its check on a table, a fit refuses that instead of
+;; asking the system for the table.
 (test-case "a symbol, count or length far too large is refused at no cost that grows with it"
   (define enormous (expt 10 200000))
   (define many (blank-matrix 100000 1))
+  (define few-and-wide (blank-matrix 129 1024))
+  (define square (blank-matrix 1024 129))
   (check-cheap-refusals
    [(string-append "categorical-hmm-fit: X: a table of 2 by 1000000000001 probabilities, for the "
                    "symbol at element 1, is too large, expected at most 134217728")
-    (categorical-hmm-fit (symbols 0 1000000000000 1) #:n-components 2)]
+    (categorical-hmm-fit (symbols 0 1000000000000 1) #:n-components 2 #:tol -1)]
    [(string-append "categorical-hmm-fit: X: a table of 1 by 9223372036854775808 probabilities, for "
                    "the symbol at element 2, is too large, expected at most 134217728")
-    (categorical-hmm-fit (symbols 0 7 (sub1 (expt 2 63))))]
+    (categorical-hmm-fit (symbols 0 7 (sub1 (expt 2 63))) #:tol -1)]
    [(string-append "categorical-hmm-fit: n-features: a table of 1 by 9223372036854775807 "
                    "probabilities is too large, expected at most 134217728")
-    (categorical-hmm-fit (symbols 0) #:n-features (sub1 (expt 2 63)))]
+    (categorical-hmm-fit (symbols 0) #:n-features (sub1 (expt 2 63)) #:tol -1)]
    [(string-append "categorical-hmm-fit: n-components: a table of 100000 by 100000 probabilities "
                    "is too large, expected at most 134217728")
-    (categorical-hmm-fit (symbols 0) #:n-components 100000)]
+    (categorical-hmm-fit (symbols 0) #:n-components 100000 #:tol -1)]
    [(string-append "categorical-hmm-fit: n-components: a table of 1000000000 by 1000000000 "
                    "probabilities is too large, expected at most 134217728")
-    (categorical-hmm-fit (symbols 0 1) #:n-components 1000000000)]
+    (categorical-hmm-fit (symbols 0 1) #:n-components 1000000000 #:tol -1)]
    [(string-append "gmm-hmm-fit: n-components: a table of 100000 by 100000 probabilities is too "
                    "large, expected at most 134217728")
-    (gmm-hmm-fit many #:n-components 100000)]
+    (gmm-hmm-fit many #:n-components 100000 #:tol -1)]
    [(string-append "gmm-hmm-fit: n-mix: a table of 10000 by 100000 probabilities is too large, "
                    "expected at most 134217728")
-    (gmm-hmm-fit many #:n-components 10000 #:n-mix 100000)]
+    (gmm-hmm-fit many #:n-components 10000 #:n-mix 100000 #:tol -1)]
+   [(string-append "gmm-hmm-fit: n-mix: a table of 129 by 1048576 covariances is too large, "
+                   "expected at most 134217728")
+    (gmm-hmm-fit few-and-wide #:n-components 3 #:n-mix 43 #:covariance-type 'full #:tol -1)]
+   [(string-append "gmm-hmm-fit: n-mix: a table of 1048576 by 129 covariances is too large, "
+                   "expected at most 134217728")
+    (gmm-hmm-fit square #:n-components 1024 #:n-mix 1024 #:tol -1)]
    [(string-append "gaussian-hmm-fit: lengths: expected a sum of 2, the rows of X, got "
                    "#<exact number of more than 1024 bits>")
     (gaussian-hmm-fit (column 0 1) #:lengths (list enormous))]))
+
+(test-case "a table of covariances may have 134,217,728 cells, and no more"
+  (define later-fault "gmm-hmm-fit: tol: expected a finite real of at least 0, got -1")
+  (check-refusals
+   [later-fault (gmm-hmm-fit (blank-matrix 128 1024) #:n-mix 128 #:covariance-type 'full #:tol -1)]
+   [later-fault (gmm-hmm-fit (blank-matrix 1024 128) #:n-components 1024 #:n-mix 1024 #:tol -1)]))
 
 ;; types is what a value of the wrong type should have been.
 (define (check-problems name result fields-with problems #:types [types "float64 arrays"])

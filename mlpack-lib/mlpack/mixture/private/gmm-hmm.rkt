@@ -23,6 +23,7 @@
          (only-in "gaussians.rkt"
                   block->matrices
                   check-covariance-type
+                  covariance-cells
                   covariance-type-codes
                   covariances?
                   gaussians-problem
@@ -132,6 +133,11 @@
      (choice-code who 'covariance-type covariance-type-codes covariance-type)
      (check-cells who 'n-components n-components n-components)
      (check-cells who 'n-mix n-components n-mix)
+     (check-cells who
+                  'n-mix
+                  (* n-components n-mix)
+                  (covariance-cells covariance-type (host-matrix-cols X))
+                  #:what "covariances")
      (values #f (lambda () (blank-model n-components n-mix covariance-type (host-matrix-cols X))))]
     [(gmm-hmm-result startprob _ weights means covariances _ _ _)
      (check-width who 'X X (host-matrix-cols (first means)))
@@ -152,10 +158,6 @@
 
 (define (blank-model n-components n-mix covariance-type cols)
   (define-values (startprob transmat) (blank-chain n-components))
-  (define cells
-    (case covariance-type
-      [(diag) cols]
-      [else (* cols cols)]))
   (define gaussians (* n-components n-mix))
   (model covariance-type
          cols
@@ -163,7 +165,7 @@
          transmat
          (blank-matrix n-components n-mix)
          (blank-matrix gaussians cols)
-         (blank-matrix gaussians cells)
+         (blank-matrix gaussians (covariance-cells covariance-type cols))
          #f))
 
 ;; In arrays of its own.

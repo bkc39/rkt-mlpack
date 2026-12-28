@@ -210,13 +210,14 @@
 ;; 1 GiB. The system may promise a table that it cannot give.
 (define most-cells (expt 2 27))
 
-(define (check-cells who key rows cols #:for [cause ""])
+(define (check-cells who key rows cols #:what [what "probabilities"] #:for [cause ""])
   (unless (<= (* rows cols) most-cells)
     (raise-mlpack who
-                  "~a: a table of ~a by ~a probabilities~a is too large, expected at most ~a"
+                  "~a: a table of ~a by ~a ~a~a is too large, expected at most ~a"
                   key
                   rows
                   cols
+                  what
                   cause
                   most-cells)))
 

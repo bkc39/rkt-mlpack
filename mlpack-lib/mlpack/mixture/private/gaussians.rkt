@@ -40,6 +40,7 @@
          call-with-gaussians
          check-covariance-type
          copied-block
+         covariance-cells
          covariance-type-codes
          covariances-codec
          covariances?
@@ -72,6 +73,11 @@
                   "covariance-type: expected ~a, the type of warm-start, got ~a"
                   type
                   covariance-type)))
+
+(define (covariance-cells covariance-type cols)
+  (case covariance-type
+    [(diag) cols]
+    [else (* cols cols)]))
 
 (define covariances-expected "a float64 host-matrix, or a list of them")
 
