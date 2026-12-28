@@ -1,6 +1,17 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _intptr _list _pointer _size _ssize cast ffi-lib get-ffi-obj)
+(require (only-in ffi/unsafe
+                  _double
+                  _fun
+                  _int
+                  _intptr
+                  _pointer
+                  _size
+                  _void
+                  cast
+                  function-ptr
+                  get-ffi-obj
+                  ptr-set!)
          mlpack/core
          (only-in mlpack/core/private/array
                   blank-matrix
@@ -8,10 +19,8 @@
                   host-matrix-memory
                   host-vector-memory)
          (only-in racket/flonum flvector make-flvector)
-         (only-in racket/match match-define)
          (only-in racket/math nan?)
-         rackunit
-         (only-in "private/laws.rkt" wait-for))
+         rackunit)
 
 (define (refused message thunk)
   (check-exn (lambda (e) (and (exn:fail:mlpack? e) (equal? (exn-message e) message))) thunk message))
@@ -101,54 +110,22 @@
                                            host-matrix-memory)
                 '()))
 
-(define libc (ffi-lib #f))
-(define AF_UNIX 1)
-(define SOCK_STREAM 1)
-(define MSG_WAITALL
-  (case (system-type 'os*)
-    [(macosx) #x40]
-    [else #x100]))
-(define socketpair
-  (get-ffi-obj "socketpair"
-               libc
-               (_fun (_int = AF_UNIX) (_int = SOCK_STREAM) (_int = 0) (ends : (_list o _int 2))
-                     -> (status : _int)
-                     -> (and (zero? status) ends))))
-(define receive-all-while-racket-runs
-  (get-ffi-obj "recv" libc (_fun #:blocking? #t _int _pointer _size (_int = MSG_WAITALL) -> _ssize)))
-(define write-now (get-ffi-obj "write" libc (_fun _int _pointer _size -> _ssize)))
-(define close (get-ffi-obj "close" libc (_fun _int -> _int)))
+;; Made before the test's matrix: a callback made after it would also stop it from moving.
+(define collect-then-put-second-first
+  (function-ptr (lambda (_first _second)
+                  (collect-garbage 'minor)
+                  1)
+                (_fun _pointer _pointer -> _int)))
+(define sort-doubles (get-ffi-obj "qsort" #f (_fun _pointer _size (_size = 8) _pointer -> _void)))
 
-(define (send x out)
-  (write-now out (real->floating-point-bytes x 8) 8))
-
-;; The call asks for more than it is sent, so it returns only once `out` is closed.
-(define (call-while-receiving memory size proc)
-  (match-define (list in out) (socketpair))
-  (define receiver
-    (thread #:pool 'own #:keep 'results (lambda () (receive-all-while-racket-runs in memory size))))
-  (dynamic-wind void
-                (lambda () (proc out))
-                (lambda ()
-                  (close out)
-                  (thread-wait receiver)
-                  (close in)))
-  (thread-wait receiver))
-
-(test-case "what a foreign call writes into a fresh large matrix during a collection arrives"
-  (define elements 300000)
-  (for ([sent (in-list '(1.5 2.5 3.5 4.5 5.5))])
-    (collect-garbage 'minor)
-    (define m (blank-matrix elements 1))
-    (define (collect-between-sends out)
-      (send sent out)
-      (check-true (wait-for (lambda () (= (host-matrix-ref m 0 0) sent)) #:collect? #f)
-                  "the call has started")
-      (collect-garbage 'minor)
-      (send (- sent) out))
-    (check-equal? (call-while-receiving (host-matrix-memory m) (* 8 elements) collect-between-sends)
-                  16)
-    (check-equal? (list (host-matrix-ref m 0 0) (host-matrix-ref m 1 0)) (list sent (- sent)))))
+(test-case "a foreign call that holds a fresh large matrix's address writes into it after a collection"
+  (collect-garbage 'minor)
+  (define m (blank-matrix 300000 1))
+  (define memory (host-matrix-memory m))
+  (ptr-set! memory _double 0 1.5)
+  (ptr-set! memory _double 1 2.5)
+  (sort-doubles memory 2 collect-then-put-second-first)
+  (check-equal? (list (host-matrix-ref m 0 0) (host-matrix-ref m 1 0)) '(2.5 1.5)))
 
 (test-case "a blank array holds zeros"
   (for ([_ (in-range 100)])
