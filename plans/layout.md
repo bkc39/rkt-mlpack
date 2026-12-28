@@ -228,34 +228,46 @@ Each is a rule for the shim, with a test.
   two differed by up to 6e-6 of it at a deviation of 1e-3, and 1e-2 at 1e-6. On a
   draw at 1e-3 the labels were the same and the probabilities within 1.1e-12.
 
-- **Naive Bayes in batches:** a merged variance has fewer right digits as κ grows, a
-  column's mean over its deviation, since each merge rounds the mean to its last bit.
-  Rows that arrive in order lose more, because their roundings add up instead of
-  cancelling. The largest relative error of a variance over ten streams of 20,000 rows
-  of one class, against exact arithmetic, with scikit-learn's `partial_fit` on the
-  same rows:
+- **Naive Bayes in batches:** a result holds each mean as two doubles, `theta` and
+  the part of the mean that it rounds off, in a private field. A merge moves the
+  mean and the variance from the heavier side, by the lighter one's share of the
+  distance between the two means, so the roundings of a mean do not add up over the
+  batches (#141). The largest relative error of a variance over ten streams of
+  20,000 rows of one class, against exact arithmetic, beside scikit-learn's
+  `partial_fit` on the same rows:
 
-  | Rows | κ | One by one | scikit-learn | In tens | scikit-learn |
-  |---|---|---|---|---|---|
-  | Normal noise | 10⁶ | 1.1e-10 | 6.7e-11 | 7.6e-11 | 2.0e-11 |
-  | In order | 10⁶ | 1.4e-8 | 1.3e-9 | 3.5e-9 | 3.9e-10 |
-  | Normal noise | 1.7 × 10⁹ | 2.9e-7 | 2.4e-7 | 8.7e-8 | 9.6e-8 |
-  | In order | 1.7 × 10⁹ | 2.4e-5 | 1.1e-5 | 8.6e-6 | 1.7e-6 |
+  | Rows | κ | Batches of | Ours | scikit-learn |
+  |---|---|---|---|---|
+  | Normal noise | 10⁶ | 1 | 1.2e-14 | 6.7e-11 |
+  | Normal noise | 10⁶ | 10 | 3.2e-15 | 2.0e-11 |
+  | In order | 10⁶ | 1 | 5.3e-16 | 1.3e-9 |
+  | In order | 10⁶ | 10 | 4.7e-16 | 3.9e-10 |
+  | Normal noise | 1.7 × 10⁹ | 1 | 8.9e-15 | 2.4e-7 |
+  | Normal noise | 1.7 × 10⁹ | 10 | 1.7e-15 | 9.6e-8 |
+  | In order | 1.7 × 10⁹ | 1 | 2.3e-16 | 1.1e-5 |
+  | In order | 1.7 × 10⁹ | 10 | 3.4e-16 | 1.7e-6 |
 
-  In hundreds, rows in order were up to 1.1e-9 and 1.8e-6 off. A million rows in order,
-  one by one at a κ of 10⁶, were 4.4e-8 off, and a million of noise at a mean of 0
-  6e-14. Over 100 random splits each of 30 and of 300 normal rows the error was up to
-  4.2e-10 at 10⁶ and 6.8e-7 at 1.7 × 10⁹, where scikit-learn's was 2.4e-10 and 3.8e-7.
-  scikit-learn divides the sum of rows times means by the rows; ours adds the means'
-  shares, since weights of 1e300 would overflow that sum. Where the rows so far weigh
-  1e10 to 1.8e16 times a batch, the larger share rounds the same way at every batch and
-  the mean drifts: after four rows of weight 3e15 at a κ of 1.7 × 10⁹, 20,000 single
-  rows of weight 1 left it 0.0077 deviations off and 200,000 left it 0.077, with the
-  variance still right. scikit-learn's form drifts there too, by 0.016 to 0.023 in a
-  simulation of 200,000 rows. Rows without weights would need about 1e10 before the
-  batch. A column of two neighbouring doubles, whose exact variance is about a last
-  place squared, came out 3,913 times that at 0.3 after 20,000 single rows. A
-  correction beside each mean would end all of these (#141).
+  κ is a column's mean over its deviation. A million rows in order, one by one at a κ
+  of 10⁶, were 7.3e-16 off, and a million of noise at a mean of 0 9.2e-15. A column of
+  two neighbouring doubles keeps its variance to 4.5e-15 over 20,000 single rows.
+
+  Four things cost digits:
+
+  - **Large batches:** the squares of a batch are a plain sum, as in
+    `gaussian-nb-fit`, and equal terms round the same way. A million rows of 0 and 1
+    were 2.1e-11 off in one batch or one fit, and under 2e-15 in batches of 1,000.
+  - **Fractional weights:** a class's count is a plain sum of its weights. 500,000
+    single rows in order, each of weight 0.1, left the variance 1.4e-12 off and the
+    mean 4.6e-12 deviations.
+  - **Heavy rows first:** the variance is one double, so where the rows so far weigh
+    1e14 or more times a batch, every batch can round it by half a last place the
+    same way. The loss is in proportion to the batches, at most about 1.1e-16 for
+    each: 20,000 single rows after four of weight 3e15 left up to 7.9e-13, with the
+    mean within 1e-20 deviations.
+  - **A start from `gaussian-nb-fit`:** it gives a mean as one double, and a fit that
+    goes on from its result keeps that rounding. 1,000 rows in one call and 1,000 one
+    by one, the second thousand a deviation higher, left a variance up to 5.4e-10 off
+    at 10⁶ and 9.0e-7 at 1.7 × 10⁹, where from `#f` they left 7.0e-15 at most.
 
 - **Naive Bayes on values a few last places apart:** `gaussian-nb-fit` gives the
   variance of mlpack's one pass, and scikit-learn's `fit` the same: 1, 1 and 1 + 2⁻⁵¹
