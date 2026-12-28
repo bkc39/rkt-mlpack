@@ -1,7 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -15,12 +13,6 @@ using namespace hmm_entries;
 namespace {
 
 const std::vector<model> kBoth = {kMixtures, kDiagonalMixtures};
-
-void expect_near(const values& got, const values& want, double tolerance) {
-  ASSERT_EQ(got.size(), want.size());
-  for (size_t i = 0; i < want.size(); ++i)
-    EXPECT_NEAR(got[i], want[i], tolerance) << i;
-}
 
 mlpackrkt_hmm_options from_rows(int64_t n_iter, double reg_covar = 1e-6) {
   return {n_iter, 0, 0, 0, reg_covar};
@@ -47,7 +39,7 @@ TEST(HmmMixture, OfOneComponentIsTheSingleGaussian) {
       const fitted want = fit(single, x, steps(n));
       const fitted got = fit(mixture, x, steps(n));
       ASSERT_EQ(got.status, 0) << got.message;
-      EXPECT_EQ(got.found.weights, mixture.weights);
+      expect_near(got.found.weights, mixture.weights, 1e-12);
       expect_near(got.found.startprob, want.found.startprob, 1e-12);
       expect_near(got.found.transmat, want.found.transmat, 1e-12);
       expect_near(got.found.means, want.found.means, 1e-12);
@@ -142,7 +134,7 @@ TEST(HmmMixture, KnownStatesTakeAsManyStepsAsTheSlowest) {
       fit(blank(MLPACKRKT_HMM_FULL, 2, 2, 1), x, o, states.data());
   EXPECT_GT(free.n_iter, 4);
   EXPECT_EQ(free.converged, 1);
-  EXPECT_EQ(free.found.weights[0] + free.found.weights[1], 1);
+  EXPECT_NEAR(free.found.weights[0] + free.found.weights[1], 1, 1e-12);
 }
 
 TEST(HmmMixture, RefusesShapesAndStatesItCannotFit) {

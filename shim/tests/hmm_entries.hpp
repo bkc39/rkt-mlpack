@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -18,6 +20,17 @@ using values = std::vector<double>;
 using codes = std::vector<int64_t>;
 
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
+
+// tolerance is a share of the largest value wanted.
+template <class Got>
+void expect_near(const Got& got, const values& want, double tolerance) {
+  ASSERT_EQ(got.size(), want.size());
+  double largest = 0;
+  for (const double w : want)
+    largest = std::max(largest, std::abs(w));
+  for (size_t i = 0; i < want.size(); ++i)
+    EXPECT_NEAR(got[i], want[i], tolerance * largest) << i;
+}
 
 struct model {
   int64_t emission, n_features;

@@ -33,7 +33,6 @@ struct training_clock {
   }
 };
 
-// One step of mlpack's EM for a mixture, on rows that count by their shares.
 template <class D>
 void em_step(const arma::mat& x, const arma::vec& shares, std::vector<D>& parts,
              arma::vec& weights, const regularised& policy) {

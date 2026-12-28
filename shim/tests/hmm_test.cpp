@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -49,18 +48,9 @@ void take_one_step(mlpack::HMM<D>& hmm, const std::vector<arma::mat>& x) {
   hmm.Train(x);
 }
 
-template <class Got>
-void expect_near(const Got& got, const values& want, double tolerance) {
-  ASSERT_EQ(got.n_elem, want.size());
-  double largest = 0;
-  for (const double w : want)
-    largest = std::max(largest, std::abs(w));
-  for (size_t i = 0; i < want.size(); ++i)
-    EXPECT_NEAR(got[i], want[i], tolerance * largest) << i;
-}
-
 template <class D>
-void expect_near(const mlpack::HMM<D>& hmm, const model& m, double tolerance) {
+void expect_model_near(const mlpack::HMM<D>& hmm, const model& m,
+                       double tolerance) {
   expect_near(hmm.Initial(), m.startprob, tolerance);
   expect_near(hmm.Transition(), m.transmat, tolerance);
   const auto d = static_cast<size_t>(m.n_features);
@@ -92,7 +82,7 @@ void expect_mlpacks_steps(const model& from, int64_t most, double tolerance) {
       ASSERT_EQ(got.status, 0) << got.message;
       EXPECT_EQ(got.n_iter, n);
       EXPECT_EQ(got.converged, 0);
-      expect_near(std::as_const(direct), got.found, tolerance);
+      expect_model_near(std::as_const(direct), got.found, tolerance);
       take_one_step(direct, sequences);
     }
   }

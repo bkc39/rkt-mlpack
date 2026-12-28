@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <mlpack/core.hpp>
@@ -46,13 +45,8 @@ struct mixture_emission {
   }
 
   void LogProbability(const arma::mat& x, arma::vec& densities) const {
-    arma::mat joint(x.n_cols, model.parts.size());
-    for (size_t c = 0; c < joint.n_cols; ++c) {
-      arma::vec part = joint.unsafe_col(c);
-      model.parts[c].LogProbability(x, part);
-      part += std::log(model.weights[c]);
-    }
-    mlpack::LogSumExp(joint, densities);
+    mlpack::LogSumExp(joint_of_all_rows(x, model.weights, model.parts),
+                      densities);
   }
 
   // Once keep_below_1 has scaled the weights.
@@ -69,7 +63,7 @@ struct mixture_emission {
                                " rows in each state");
     options.rows = static_cast<int64_t>(x.n_cols);
     arma::vec weights(k);
-    arma::mat means(x.n_rows, k), covariances(cells(x.n_rows), k);
+    arma::mat means(x.n_rows, k), covariances(cells<D>(x.n_rows), k);
     auto found = fit_mixture<D>(
         x, options, {weights.memptr(), means.memptr(), covariances.memptr()});
     model = std::move(found.model);
@@ -84,10 +78,6 @@ struct mixture_emission {
     }
     if (clock)
       clock->tick();
-  }
-
-  static size_t cells(size_t cols) {
-    return std::is_same_v<D, diagonal> ? cols : cols * cols;
   }
 };
 
@@ -131,10 +121,10 @@ struct arrays_of<mixture_emission<D>> {
 
   static mixture_arrays at(const mlpackrkt_hmm& m, int64_t state) {
     const int64_t first = state * m.n_mix;
-    const auto cells = static_cast<int64_t>(
-        mixture_emission<D>::cells(static_cast<size_t>(m.n_features)));
+    const auto each =
+        static_cast<int64_t>(cells<D>(static_cast<size_t>(m.n_features)));
     return {m.weights + first, m.means + first * m.n_features,
-            m.covariances + first * cells};
+            m.covariances + first * each};
   }
 
   static emissions read(const mlpackrkt_hmm& m, double reg_covar) {
@@ -160,11 +150,13 @@ struct arrays_of<mixture_emission<D>> {
                          const mlpackrkt_hmm_options& o) {
     mixture_emission<D> state;
     state.model.parts.emplace_back(static_cast<size_t>(m.n_features));
-    state.options = {0,          m.n_features,
-                     m.n_mix,    m.emission == MLPACKRKT_HMM_DIAGONAL,
-                     o.n_iter,   o.random_state,
-                     0,          o.tol,
-                     o.reg_covar};
+    state.options.cols = m.n_features;
+    state.options.n_components = m.n_mix;
+    state.options.diagonal = m.emission == MLPACKRKT_HMM_DIAGONAL;
+    state.options.max_iter = o.n_iter;
+    state.options.random_state = o.random_state;
+    state.options.tol = o.tol;
+    state.options.reg_covar = o.reg_covar;
     return emissions(static_cast<size_t>(m.n_components), state);
   }
 

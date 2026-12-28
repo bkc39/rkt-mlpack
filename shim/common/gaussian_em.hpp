@@ -34,6 +34,20 @@ arma::mat joint_log_densities(const arma::mat& points, const arma::vec& weights,
   return joint;
 }
 
+// The same for all rows at once, as EM asks: mlpack's density of a single row
+// overflows elsewhere.
+template <class D>
+arma::mat joint_of_all_rows(const arma::mat& points, const arma::vec& weights,
+                            const std::vector<D>& parts) {
+  arma::mat joint(points.n_cols, parts.size());
+  for (size_t c = 0; c < parts.size(); ++c) {
+    arma::vec densities = joint.unsafe_col(c);
+    parts[c].LogProbability(points, densities);
+    densities += std::log(weights[c]);
+  }
+  return joint;
+}
+
 // Counts the steps of EM, which mlpack does not tell: a step asks for a
 // covariance once for each component of a weight above 0, and changes the
 // weights at its end. Only for rows that weigh the same.
@@ -62,16 +76,10 @@ class counted_steps {
 };
 
 // mlpack's first step takes the weight from a component that reaches no row,
-// which counted_steps must know before. Asks for all rows at once, as EM does:
-// mlpack's density of a single row overflows elsewhere.
+// which counted_steps must know before.
 template <class D>
 void require_reached(const arma::mat& points, mixture<D>& m) {
-  arma::mat joint(points.n_cols, m.parts.size());
-  for (size_t c = 0; c < m.parts.size(); ++c) {
-    arma::vec densities;
-    m.parts[c].LogProbability(points, densities);
-    joint.col(c) = densities + std::log(m.weights[c]);
-  }
+  const arma::mat joint = joint_of_all_rows(points, m.weights, m.parts);
   const arma::vec best = arma::max(joint, 1);
   for (size_t row = 0; row < best.n_elem; ++row)
     require(best[row] > -kInfinity,

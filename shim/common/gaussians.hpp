@@ -46,6 +46,12 @@ template <class D>
 using covariance_of =
     std::decay_t<decltype(std::declval<const D&>().Covariance())>;
 
+// Of one covariance.
+template <class D>
+constexpr size_t cells(size_t cols) {
+  return std::is_same_v<D, diagonal> ? cols : cols * cols;
+}
+
 template <class D>
 covariance_of<D> covariance_at(const double* covariances, size_t component,
                                size_t cols) {
