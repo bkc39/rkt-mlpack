@@ -21,13 +21,10 @@
                   noise)
          (only-in "private/model-bytes.rkt" invalid mlpack-u16s sealed setting two-classes)
          (only-in "private/model-laws.rkt" check-reloaded reloaded)
-         (only-in "private/model-probes.rkt" ->data))
+         (only-in "private/model-probes.rkt" ->data)
+         (only-in "private/nb-batches.rkt" fit-rows noise-rows))
 
 (define queries (noise 50 3 #:seed 5))
-
-(define (shifted offset)
-  (list*->host-matrix (for/list ([row (in-list (host-matrix->list* (noise 60 3 #:seed 4)))])
-                        (map (lambda (x) (+ offset x)) row))))
 
 (define (observed m)
   (append (map (lambda (part) (->data (part m)))
@@ -57,7 +54,7 @@
 
 (test-case "a fit in one call has zeros in theta-low"
   (for ([offset (in-list '(0.0 1e6 1.7e9))])
-    (define fitted (gaussian-nb-fit (shifted offset) (cycle 60 'a 'b 'c)))
+    (define fitted (fit-rows (noise-rows 60 3 #:seed 4 #:offset offset) (cycle 60 'a 'b 'c)))
     (check-equal? (->data (gaussian-nb-result-theta-low fitted))
                   '((0.0 0.0 0.0) (0.0 0.0 0.0) (0.0 0.0 0.0)))))
 

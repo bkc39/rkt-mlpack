@@ -6,9 +6,10 @@
          mlpack/extras
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model)
                   [gaussian-nb-result assembled])
-         (only-in racket/list first last remove-duplicates split-at)
+         (only-in racket/list first last remove-duplicates)
          (only-in racket/match match match-define)
          (only-in racket/math sqr)
+         (only-in racket/vector vector-copy)
          rackunit
          (only-in "laws.rkt" noise)
          (only-in "model-probes.rkt" ->data)
@@ -51,29 +52,26 @@
                     #:weights [weights #f]
                     #:after [start #f]
                     #:var-smoothing [var-smoothing absent])
-  (define weighted? (and weights #t))
+  (define all-rows (list->vector rows))
+  (define all-y (list->vector y))
+  (define all-weights (and weights (list->vector weights)))
   (for/fold ([fits '()]
-             [rows rows]
-             [y y]
-             [weights (or weights '())]
              #:result (reverse fits))
             ([from (in-list (cons 0 ends))]
              [to (in-list ends)])
-    (define size (- to from))
-    (define-values (batch-rows later-rows) (split-at rows size))
-    (define-values (batch-y later-y) (split-at y size))
-    (define-values (batch-weights later-weights) (split-at weights (if weighted? size 0)))
+    (define (cut values)
+      (vector->list (vector-copy values from to)))
     (define previous
       (match fits
         ['() start]
         [(cons fit _) fit]))
     (define fitted
       (gaussian-nb-partial-fit previous
-                               (list*->host-matrix batch-rows)
-                               batch-y
-                               #:sample-weight (and weighted? (list->host-vector batch-weights))
+                               (list*->host-matrix (cut all-rows))
+                               (cut all-y)
+                               #:sample-weight (and weights (list->host-vector (cut all-weights)))
                                #:var-smoothing var-smoothing))
-    (values (cons fitted fits) later-rows later-y later-weights)))
+    (cons fitted fits)))
 
 (define (fit-batches rows y ends #:weights [weights #f] #:after [start #f])
   (last (batch-fits rows y ends #:weights weights #:after start)))
@@ -113,8 +111,9 @@
   (define exact-weights (map inexact->exact weights))
   (define total (apply + exact-weights))
   (define mean (/ (apply + (map * exact-weights exact)) total))
-  (define square (/ (apply + (map (lambda (weight x) (* weight x x)) exact-weights exact)) total))
-  (values mean (- square (sqr mean))))
+  (define mean-square
+    (/ (apply + (map (lambda (weight x) (* weight x x)) exact-weights exact)) total))
+  (values mean (- mean-square (sqr mean))))
 
 (define (exact-variance xs)
   (define-values (_ variance) (exact-statistics xs))
@@ -125,21 +124,21 @@
 (define (check-exact fitted rows y #:weights [weights #f] #:tolerance [tolerance 1e-13])
   (match-define (fields classes _ theta theta-low raw-var _ _ _) (fields-of fitted))
   (for* ([(class code) (in-parallel classes (in-naturals))]
-         [column (in-range (length (first rows)))])
+         [j (in-range (length (first rows)))])
     (define (cell matrix)
-      (inexact->exact (list-ref (list-ref matrix code) column)))
+      (inexact->exact (list-ref (list-ref matrix code) j)))
     (define (of-class values)
       (for/list ([value (in-list values)]
                  [label (in-list y)]
                  #:when (equal? label class))
         value))
-    (define xs (of-class (map (lambda (row) (list-ref row column)) rows)))
+    (define xs (of-class (map (lambda (row) (list-ref row j)) rows)))
     (define-values (mean variance)
       (if weights
           (exact-statistics xs (of-class weights))
           (exact-statistics xs)))
     (define mean-error (- (+ (cell theta) (cell theta-low)) mean))
-    (with-check-info (['class class] ['column column])
+    (with-check-info (['class class] ['column j])
                      (check-within (map real->double-flonum
                                         (list (/ mean-error (sqrt (real->double-flonum variance)))
                                               (/ (- (cell raw-var) variance) variance)))
