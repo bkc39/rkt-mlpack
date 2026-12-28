@@ -68,6 +68,28 @@
       (with-check-info (['offset offset] ['ends ends])
                        (check-same-fit (fit-batches rows three ends) whole)))))
 
+(define (ordered-rows rows offset)
+  (for/list ([k (in-range rows)])
+    (list (+ offset (/ k 100.0)))))
+
+;; An offset, a number of rows, and a tolerance over four times the error measured.
+(define ordered-streams
+  '((0.0 600 5e-15) (1.0 600 1.6e-14)
+                    (1e3 600 1.5e-12)
+                    (1e6 600 1.6e-9)
+                    (1e6 5000 1.3e-9)
+                    (1.7e9 600 4.3e-6)))
+
+(test-case "rows in order, one by one, give the fit of all of them"
+  (for ([stream (in-list ordered-streams)])
+    (match-define (list offset n tolerance) stream)
+    (define rows (ordered-rows n offset))
+    (define y (make-list n 'a))
+    (with-check-info (['offset offset] ['rows n])
+                     (check-same-fit (fit-batches rows y (range 2 (add1 n)))
+                                     (fit-rows rows y)
+                                     #:tolerance tolerance))))
+
 (test-case "after every batch the answer is the fit of the rows so far"
   (define rows (noise-rows 60 3))
   (for ([y (in-list (list (append (make-list 20 'pear) (make-list 20 'fig) (make-list 20 'lime))

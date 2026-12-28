@@ -75,11 +75,14 @@
     (max largest (/ (abs mean) (sqrt variance)))))
 
 ;; Rounding a mean costs a variance digits in proportion to the mean over the deviation.
-(define (check-same-fit got want)
+(define (tolerance-for want)
+  (match-define (fields _ _ theta raw-var _ _ _) (fields-of want))
+  (+ 1e-13 (* 1e-15 (largest-ratio theta raw-var))))
+
+(define (check-same-fit got want #:tolerance [tolerance (tolerance-for want)])
   (match-define (fields classes counts theta raw-var epsilon _ _) (fields-of got))
   (match-define (fields want-classes want-counts want-theta want-raw-var want-epsilon _ _)
     (fields-of want))
-  (define tolerance (+ 1e-13 (* 1e-15 (largest-ratio want-theta want-raw-var))))
   (check-equal? classes want-classes)
   (check-equal? counts want-counts)
   (for ([means (in-list theta)]

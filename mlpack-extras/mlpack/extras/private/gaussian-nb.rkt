@@ -34,6 +34,7 @@
                   fl-
                   fl/
                   fl<
+                  fl=
                   flmax
                   flvector-length
                   flvector-ref
@@ -193,8 +194,8 @@
                            squares
                            corrections)))
 
-;; Adds a class of from to the rows of one of into. The mean moves from that of the more
-;; rows by the difference, and the variances meet as shares: a sum of squares overflows.
+;; Shares of two equal means can round to another, which would give a constant column a
+;; variance. The variances meet as shares because a sum of squares overflows.
 (define (add-class! into class from from-class cols)
   (match-define (statistics counts means variances) into)
   (match-define (statistics from-counts from-means from-variances) from)
@@ -212,9 +213,9 @@
     (define apart (fl- mean-b mean-a))
     (flvector-set! means
                    cell
-                   (if (fl< n-a n-b)
-                       (fl- mean-b (fl* apart share-a))
-                       (fl+ mean-a (fl* apart share-b))))
+                   (if (fl= apart 0.0)
+                       mean-a
+                       (fl+ (fl* share-a mean-a) (fl* share-b mean-b))))
     (flvector-set! variances
                    cell
                    (fl+ (fl+ (fl* share-a (flvector-ref variances cell))
