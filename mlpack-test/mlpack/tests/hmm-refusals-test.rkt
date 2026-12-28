@@ -33,9 +33,15 @@
                  (map (lambda (key) (hash-ref arguments key)) keywords)
                  (list (hash-ref arguments '#:X))))
 
-(define (disjoint? one other)
-  (not (for/or ([key (in-hash-keys one)])
-         (hash-has-key? other key))))
+(define asked-of-a-start '(#:n-components #:n-features #:covariance-type))
+
+;; Whether the second fault can be made beside the first without changing its message.
+(define (joins? arguments other)
+  (define (gives? keys)
+    (for/or ([key (in-list keys)])
+      (hash-has-key? arguments key)))
+  (not (or (gives? (hash-keys other))
+           (and (hash-has-key? other '#:warm-start) (gives? asked-of-a-start)))))
 
 (define (merged one other)
   (for/fold ([both one]) ([(key value) (in-hash other)])
@@ -50,7 +56,7 @@
         [(cons (cons message arguments) later)
          (define next
            (for/first ([fault (in-list later)]
-                       #:when (disjoint? arguments (cdr fault)))
+                       #:when (joins? arguments (cdr fault)))
              (cdr fault)))
          (define rest (loop later))
          (if next
@@ -97,7 +103,7 @@
 
 (define (states-faults)
   `(("states: expected an int64 host-vector or #f, got '(0 0 1 1)" . ,(hash '#:states '(0 0 1 1)))
-    ("states: expected an int64 host-vector or #f, got (host-vector 'float64 4)"
+    ("states: expected an int64 host-vector or #f, got #<host-vector float64[4] [0.0 0.0 0.0 0.0]>"
      . ,(hash '#:states (floats 0.0 0.0 0.0 0.0)))
     ("states: expected 4 elements, got 3" . ,(hash '#:states (symbols 0 0 0)))
     ("states: expected values from 0 to 0, got 1 at element 2" . ,(hash '#:states (symbols 0 0 1 -1)))
@@ -107,7 +113,8 @@
 
 (define (categorical-faults start)
   `(("X: expected an int64 host-vector, got 7" . ,(hash '#:X 7))
-    ("X: expected an int64 host-vector, got (host-vector 'float64 1)" . ,(hash '#:X (floats 0.0)))
+    ("X: expected an int64 host-vector, got #<host-vector float64[1] [0.0]>"
+     . ,(hash '#:X (floats 0.0)))
     ("X: expected at least 1 element, got 0" . ,(hash '#:X (symbols)))
     ("lengths: expected a list of positive integers or #f, got '(3 1.0)" .
                                                                          ,(hash '#:lengths '(3 1.0)))
@@ -119,7 +126,8 @@
     ("n-features: expected 2, the symbols of warm-start, got 3" . ,(hash '#:warm-start start
                                                                          '#:n-features 3))
     ("n-features: expected an exact integer of at least 1, got 0" . ,(hash '#:n-features 0))
-    ("X: expected symbols from 0 to 0, got 1 at element 1" . ,(hash '#:n-features 1))
+    ("X: expected symbols from 0 to 0, got 1 at element 1" . ,(hash '#:n-features 1
+                                                                    '#:X (symbols 0 1 1 0)))
     ("X: expected symbols from 0 to 1, got -1 at element 1" . ,(hash '#:X (symbols 0 -1 1 -2)))
     ("X: expected symbols from 0 to 1, got 2 at element 3" . ,(hash '#:warm-start start
                                                                     '#:X (symbols 0 1 1 2)))

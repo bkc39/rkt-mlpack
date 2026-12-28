@@ -1,6 +1,6 @@
 #lang racket/base
 
-(require (only-in mlpack/core exn:fail:mlpack?)
+(require (only-in mlpack/core exn:fail:mlpack? list->host-vector)
          (only-in mlpack/mixture categorical-hmm-fit gaussian-hmm-fit gaussian-mixture-fit)
          (only-in racket/list append-map filter-map remove-duplicates)
          (only-in racket/match == match match-define match-lambda)
@@ -129,7 +129,9 @@
 (test-case "the table holds every result type that mlpack exports, and all its accessors"
   (define-values (variables syntaxes) (module->exports 'mlpack))
   (define values-exported (exports-at-phase-0 variables))
-  (check-equal? (matching-names #rx"-result[?]$" values-exported) (sorted (map predicate names)))
+  ;; hmm-result? holds for each of several types.
+  (check-equal? (matching-names #rx"-result[?]$" (remq 'hmm-result? values-exported))
+                (sorted (map predicate names)))
   (check-equal? (matching-names #rx"-result$" (exports-at-phase-0 syntaxes))
                 (sorted (cons 'let-result names)))
   (check-false (memq 'prop:accessors values-exported))

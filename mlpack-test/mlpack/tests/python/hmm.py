@@ -95,6 +95,8 @@ def started(request):
 
 def model_of(request, start, tol, steps):
     kind, states = request["kind"], request["n-components"]
+    # At 0 it still stops where rounding lowers the likelihood.
+    tol = tol or -numpy.inf
     common = {"n_iter": steps, "tol": tol, "init_params": ""}
     if kind == "categorical":
         model = CategoricalHMM(states, n_features=request["n-features"], **common)

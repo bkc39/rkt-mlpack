@@ -1,0 +1,404 @@
+#lang racket/base
+
+(require (only-in ffi/unsafe
+                  _double
+                  _fun
+                  _int
+                  _int64
+                  _pointer
+                  define-cstruct
+                  ptr-ref
+                  void/reference-sink)
+         (only-in mlpack/core/private/array
+                  blank-matrix
+                  blank-vector
+                  copy-matrix
+                  host-matrix-cols
+                  host-matrix-memory
+                  host-matrix-rows
+                  host-matrix?
+                  host-vector->list
+                  host-vector-dtype
+                  host-vector-length
+                  host-vector-memory
+                  host-vector-ref
+                  host-vector?
+                  list->host-vector
+                  vector-prefix)
+         (only-in mlpack/core/private/exn raise-mlpack)
+         (only-in mlpack/core/private/native call-native define-native)
+         (only-in mlpack/core/private/scalars
+                  check-count
+                  check-length
+                  check-matrix
+                  check-nonnegative
+                  check-width
+                  count-problem)
+         (only-in racket/math nan?))
+
+(provide (struct-out model)
+         ask-model
+         blank-chain
+         chain-problem
+         check-asked
+         check-cells
+         check-n-components
+         check-sequences
+         check-symbols
+         check-training
+         copied-chain
+         fit-model
+         largest-symbol
+         sample-model
+         shares-table-problem
+         stopping-problem)
+
+;; The arrays that the shim reads, and a fit writes. means and block are #f for symbols,
+;; and emissionprob for Gaussians. block is laid out as C reads the covariances.
+(struct model (kind n-features startprob transmat means block emissionprob))
+
+(define-cstruct _sequences
+  ([rows _pointer]
+   [symbols _pointer]
+   [lengths _pointer]
+   [n-rows _int64]
+   [n-features _int64]
+   [n-sequences _int64])
+  #:malloc-mode 'atomic-interior)
+
+(define-cstruct _hmm
+  ([startprob _pointer]
+   [transmat _pointer]
+   [weights _pointer]
+   [means _pointer]
+   [covariances _pointer]
+   [emissionprob _pointer]
+   [emission _int64]
+   [n-components _int64]
+   [n-mix _int64]
+   [n-features _int64])
+  #:malloc-mode 'atomic-interior)
+
+(define-cstruct _options
+  ([n-iter _int64]
+   [random-state _int64]
+   [given _int64]
+   [tol _double]
+   [reg-covar _double])
+  #:malloc-mode 'atomic-interior)
+
+(define-native mlpackrkt-hmm-fit
+               (_fun #:blocking?
+                     #t
+                     _pointer
+                     _options-pointer
+                     _sequences-pointer
+                     _pointer
+                     _hmm-pointer
+                     _pointer
+                     _pointer
+                     _pointer
+                     -> _int))
+
+(define-native
+ mlpackrkt-hmm-predict
+ (_fun #:blocking? #t _pointer _hmm-pointer _sequences-pointer _pointer _pointer _pointer _pointer
+       -> _int))
+
+(define-native mlpackrkt-hmm-sample
+               (_fun #:blocking? #t _pointer _hmm-pointer _int64 _int64 _pointer _pointer _pointer
+                     -> _int))
+
+(define kind-codes (hasheq 'full 0 'diag 1 'categorical 2))
+
+(define (matrix-memory m)
+  (and m (host-matrix-memory m)))
+
+(define (states-of m)
+  (host-vector-length (model-startprob m)))
+
+(define (call-with-model who m entry)
+  (define hmm
+    (make-hmm (host-vector-memory (model-startprob m))
+              (host-matrix-memory (model-transmat m))
+              #f
+              (matrix-memory (model-means m))
+              (matrix-memory (model-block m))
+              (matrix-memory (model-emissionprob m))
+              (hash-ref kind-codes (model-kind m))
+              (states-of m)
+              1
+              (model-n-features m)))
+  (call-native who
+               (lambda (call)
+                 (begin0 (entry call hmm)
+                   (void/reference-sink m hmm)))))
+
+(define (call-with-sequences who m X lengths entry)
+  (define rows (rows-of X))
+  (define each (list->host-vector (or lengths (list rows)) #:dtype 'int64))
+  (define matrix? (host-matrix? X))
+  (define sequences
+    (make-sequences (and matrix? (host-matrix-memory X))
+                    (and (not matrix?) (host-vector-memory X))
+                    (host-vector-memory each)
+                    rows
+                    (model-n-features m)
+                    (host-vector-length each)))
+  (call-with-model who
+                   m
+                   (lambda (call hmm)
+                     (begin0 (entry call hmm sequences)
+                       (void/reference-sink X each sequences)))))
+
+(define (rows-of X)
+  (if (host-matrix? X)
+      (host-matrix-rows X)
+      (host-vector-length X)))
+
+(define (blank-chain n-components)
+  (values (blank-vector n-components 'float64) (blank-matrix n-components n-components)))
+
+(define (copied-chain startprob transmat)
+  (values (vector-prefix startprob (host-vector-length startprob)) (copy-matrix transmat)))
+
+(define (check-sequences who kind X lengths)
+  (check-rows who kind X)
+  (when lengths
+    (check-lengths who X lengths)))
+
+(define (check-rows who kind X)
+  (cond
+    [(eq? kind 'categorical)
+     (unless (int64-vector? X)
+       (raise-mlpack who "X: expected an int64 host-vector, got ~e" X))
+     (when (zero? (host-vector-length X))
+       (raise-mlpack who "X: expected at least 1 element, got 0"))]
+    [else
+     (check-matrix who 'X X)
+     (when (zero? (host-matrix-rows X))
+       (raise-mlpack who "X: expected at least 1 row, got 0"))
+     (when (zero? (host-matrix-cols X))
+       (raise-mlpack who "X: expected at least 1 column, got 0"))]))
+
+(define (int64-vector? v)
+  (and (host-vector? v) (eq? (host-vector-dtype v) 'int64)))
+
+(define (check-lengths who X lengths)
+  (unless (and (list? lengths) (andmap exact-positive-integer? lengths))
+    (raise-mlpack who "lengths: expected a list of positive integers or #f, got ~e" lengths))
+  (define rows (rows-of X))
+  (define sum (apply + lengths))
+  (unless (= sum rows)
+    (raise-mlpack who
+                  "lengths: expected a sum of ~a, the ~a of X, got ~a"
+                  rows
+                  (if (host-matrix? X) "rows" "elements")
+                  sum)))
+
+;; That n-components is the number of states of a start with this startprob.
+(define (check-n-components who n-components startprob)
+  (define states (host-vector-length startprob))
+  (unless (equal? n-components states)
+    (raise-mlpack who
+                  "n-components: expected ~a, the states of warm-start, got ~e"
+                  states
+                  n-components)))
+
+;; 1 GiB. The system may promise a table that it cannot give.
+(define most-cells (expt 2 27))
+
+(define (check-cells who key rows cols)
+  (unless (<= (* rows cols) most-cells)
+    (raise-mlpack who
+                  "~a: a table of ~a by ~a probabilities is too large, expected at most ~a"
+                  key
+                  rows
+                  cols
+                  most-cells)))
+
+(define (largest-symbol X)
+  (define memory (host-vector-memory X))
+  (for/fold ([largest 0]) ([i (in-range (host-vector-length X))])
+    (max largest (ptr-ref memory _int64 i))))
+
+(define (check-integers who key what v most)
+  (define memory (host-vector-memory v))
+  (for ([i (in-range (host-vector-length v))])
+    (define n (ptr-ref memory _int64 i))
+    (unless (<= 0 n most)
+      (raise-mlpack who "~a: expected ~a from 0 to ~a, got ~a at element ~a" key what most n i))))
+
+(define (check-symbols who X n-features)
+  (check-integers who 'X "symbols" X (sub1 n-features)))
+
+(define (check-training who
+                        X
+                        #:warm-start warm-start
+                        #:states states
+                        #:n-components n-components
+                        #:tol tol
+                        #:reg-covar [reg-covar 0]
+                        #:n-iter n-iter
+                        #:random-state random-state)
+  (check-nonnegative who 'tol tol)
+  (check-nonnegative who 'reg-covar reg-covar)
+  (check-count who 'n-iter n-iter #:least 0)
+  (check-count who 'random-state random-state #:least 0)
+  (when states
+    (when warm-start
+      (raise-mlpack who "states: expected #f with a warm-start"))
+    (check-states who states (rows-of X) n-components))
+  (check-cells who 'n-components n-components n-components))
+
+(define (check-states who states rows n-components)
+  (unless (int64-vector? states)
+    (raise-mlpack who "states: expected an int64 host-vector or #f, got ~e" states))
+  (check-length who 'states states rows)
+  (check-integers who 'states "values" states (sub1 n-components))
+  (define found (host-vector->list states))
+  (define seen (make-hasheqv (map (lambda (state) (cons state #t)) found)))
+  (for ([state (in-range n-components)]
+        #:unless (hash-has-key? seen state))
+    (raise-mlpack who "states: no row is in state ~a" state)))
+
+;; Fits m, whose arrays hold the start if given? is true and the fitted model afterwards.
+;; Gives the last fields of a result: converged, n-iter and log-likelihood.
+(define (fit-model who
+                   m
+                   X
+                   #:lengths lengths
+                   #:states states
+                   #:given? given?
+                   #:tol tol
+                   #:reg-covar [reg-covar 0]
+                   #:n-iter n-iter
+                   #:random-state random-state)
+  (define options
+    (make-options n-iter
+                  random-state
+                  (if given? 1 0)
+                  (real->double-flonum tol)
+                  (real->double-flonum reg-covar)))
+  (define log-likelihood (blank-vector 1 'float64))
+  (define steps (blank-vector 1 'int64))
+  (define converged (blank-vector 1 'int64))
+  (call-with-sequences who
+                       m
+                       X
+                       lengths
+                       (lambda (call hmm sequences)
+                         (mlpackrkt-hmm-fit call
+                                            options
+                                            sequences
+                                            (and states (host-vector-memory states))
+                                            hmm
+                                            (host-vector-memory log-likelihood)
+                                            (host-vector-memory steps)
+                                            (host-vector-memory converged))))
+  (list (= (host-vector-ref converged 0) 1)
+        (host-vector-ref steps 0)
+        (host-vector-ref log-likelihood 0)))
+
+(define (check-asked who m X lengths)
+  (define n-features (model-n-features m))
+  (check-rows who (model-kind m) X)
+  (if (host-matrix? X)
+      (check-width who 'X X n-features)
+      (check-symbols who X n-features))
+  (when lengths
+    (check-lengths who X lengths)))
+
+;; Fills the arrays that are given: the likeliest path, its log-probability, the
+;; probabilities of the states and the log-likelihood.
+(define (ask-model who
+                   m
+                   X
+                   lengths
+                   #:path [path #f]
+                   #:log-probability [log-probability #f]
+                   #:probabilities [probabilities #f]
+                   #:log-likelihood [log-likelihood #f])
+  (call-with-sequences who
+                       m
+                       X
+                       lengths
+                       (lambda (call hmm sequences)
+                         (mlpackrkt-hmm-predict
+                          call
+                          hmm
+                          sequences
+                          (and path (host-vector-memory path))
+                          (and log-probability (host-vector-memory log-probability))
+                          (matrix-memory probabilities)
+                          (and log-likelihood (host-vector-memory log-likelihood))))))
+
+(define (sample-model who m n-samples random-state)
+  (define symbols? (eq? (model-kind m) 'categorical))
+  (define drawn
+    (if symbols?
+        (blank-vector n-samples 'int64)
+        (blank-matrix n-samples (model-n-features m))))
+  (define states (blank-vector n-samples 'int64))
+  (call-with-model who
+                   m
+                   (lambda (call hmm)
+                     (mlpackrkt-hmm-sample call
+                                           hmm
+                                           random-state
+                                           n-samples
+                                           (and (not symbols?) (host-matrix-memory drawn))
+                                           (and symbols? (host-vector-memory drawn))
+                                           (host-vector-memory states))))
+  (values drawn states))
+
+(define sum-tolerance 1e-8)
+
+;; What keeps rows by cols numbers from being probabilities whose rows add up to 1, or #f.
+(define (rows-problem key memory rows cols #:where [where (lambda (_) "")])
+  (define (every? ok?)
+    (for/and ([i (in-range (* rows cols))])
+      (ok? (ptr-ref memory _double i))))
+  (cond
+    [(not (every? rational?)) (format "~a: expected finite values" key)]
+    [(not (every? (lambda (p) (>= p 0.0)))) (format "~a: expected values of at least 0" key)]
+    [else
+     (for*/first ([row (in-range rows)]
+                  [sum (in-value (for/fold ([sum 0.0]) ([col (in-range cols)])
+                                   (+ sum (ptr-ref memory _double (+ (* row cols) col)))))]
+                  #:when (> (abs (- sum 1.0)) sum-tolerance))
+       (format "~a: expected a sum of 1~a, got ~a" key (where row) sum))]))
+
+(define (table-problem key m)
+  (rows-problem key
+                (host-matrix-memory m)
+                (host-matrix-rows m)
+                (host-matrix-cols m)
+                #:where (lambda (row) (format " in row ~a" row))))
+
+;; What is wrong with the probabilities of the states, or #f, once both are float64 arrays.
+(define (chain-problem startprob transmat)
+  (define states (host-vector-length startprob))
+  (define rows (host-matrix-rows transmat))
+  (define cols (host-matrix-cols transmat))
+  (cond
+    [(zero? states) "startprob: expected at least 1 element, got 0"]
+    [(rows-problem 'startprob (host-vector-memory startprob) 1 states)]
+    [(not (= rows cols states))
+     (format "transmat: expected ~a by ~a, got ~a by ~a" states states rows cols)]
+    [else (table-problem 'transmat transmat)]))
+
+;; The same of a matrix with a row of probabilities for each state.
+(define (shares-table-problem key m states)
+  (define rows (host-matrix-rows m))
+  (cond
+    [(not (= rows states))
+     (format "~a: expected ~a rows, one for each state, got ~a" key states rows)]
+    [(zero? (host-matrix-cols m)) (format "~a: expected at least 1 column, got 0" key)]
+    [else (table-problem key m)]))
+
+(define (stopping-problem n-iter log-likelihood)
+  (cond
+    [(count-problem 'n-iter n-iter #:least 0)]
+    [(nan? log-likelihood) "log-likelihood: expected a number, got +nan.0"]
+    [else #f]))

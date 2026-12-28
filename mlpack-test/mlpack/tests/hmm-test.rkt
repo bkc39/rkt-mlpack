@@ -213,7 +213,7 @@
       (check-within (sum row) 1.0 1e-10))))
 
 (define (counted transitions)
-  (map (lambda (row) (map (lambda (n) (/ n (exact->inexact (sum row)))) row)) transitions))
+  (map (lambda (row) (map (lambda (n) (exact->inexact (/ n (sum row)))) row)) transitions))
 
 (test-case "a fit to known states counts them, and measures each state's rows"
   (define X (load-iris))
@@ -320,6 +320,33 @@
              #:when (= s state))
     row))
 
+(define (check-moments-of centre spread drawn)
+  (define count (length drawn))
+  (define variances (diagonal-of spread))
+  (for ([middle (in-list centre)]
+        [xs (in-list (apply map list drawn))]
+        [variance (in-list variances)])
+    (check-standard-error (mean xs) middle (sqrt variance) count))
+  (for ([got-row (in-list (covariance-of drawn))]
+        [row (in-list spread)]
+        [a (in-list variances)])
+    (for ([got (in-list got-row)]
+          [covariance (in-list row)]
+          [b (in-list variances)])
+      (check-standard-error got covariance (sqrt (+ (* a b) (sqr covariance))) count))))
+
+(define (check-emission m state drawn)
+  (match (parameters m)
+    [(list _ _ emissionprob)
+     (for ([(share symbol) (in-indexed (list-ref emissionprob state))])
+       (check-share (share-of (lambda (x) (= x symbol)) drawn) share (length drawn)))]
+    [(list _ _ means covariances)
+     (define spread
+       (match (list-ref covariances state)
+         [(list (? list? rows) ...) rows]
+         [(list a b) (list (list a 0) (list 0 b))]))
+     (check-moments-of (list-ref means state) spread drawn)]))
+
 (test-case "a long sample has the model's transitions, means, covariances and shares"
   (define transmat '((0.9 0.1) (0.2 0.8)))
   (for ([m (in-list (two-states '(0.5 0.5) transmat))])
@@ -335,45 +362,20 @@
       (check-share (share-of (lambda (n) (= n 1)) next) chance (length next))
       (check-emission m state (drawn-in state drawn states)))))
 
-(define check-emission
-  (let ()
-    (define (check-moments-of centre spread drawn)
-      (define count (length drawn))
-      (define got (covariance-of drawn))
-      (for ([middle (in-list centre)]
-            [xs (in-list (apply map list drawn))]
-            [variance (in-list (diagonal-of spread))])
-        (check-standard-error (mean xs) middle (sqrt variance) count))
-      (for ([got-row (in-list got)]
-            [row (in-list spread)]
-            [a (in-list (diagonal-of spread))])
-        (for ([v (in-list got-row)]
-              [covariance (in-list row)]
-              [c (in-list (diagonal-of spread))])
-          (check-standard-error v covariance (sqrt (+ (* a c) (sqr covariance))) count))))
-    (lambda (m state drawn)
-      (match (parameters m)
-        [(list _ _ emissionprob)
-         (for ([(share symbol) (in-indexed (list-ref emissionprob state))])
-           (check-share (share-of (lambda (x) (= x symbol)) drawn) share (length drawn)))]
-        [(list _ _ means covariances)
-         (define spread
-           (match (list-ref covariances state)
-             [(list (? list? rows) ...) rows]
-             [(list a c) (list (list a 0) (list 0 c))]))
-         (check-moments-of (list-ref means state) spread drawn)]))))
+(define pair-code
+  (match-lambda
+    [(list a b) (+ (* 3 a) b)]))
 
 (test-case "a transition of probability 0 is never taken"
   (define m (categorical-by-hand '(0 1 0) '((0 1 0) (0.5 0 0.5) (0.7 0.3 0)) '((1) (1) (1))))
   (match-define (list _ states) (sampled m 10000 0))
-  (match-define (cons _ after) states)
-  (check-equal? (list-ref states 0) 1)
-  (check-equal? (sort (remove-duplicates (map list states after)) < #:key pair-code)
-                '((0 1) (1 0) (1 2) (2 0) (2 1))))
-
-(define pair-code
-  (match-lambda
-    [(list a b) (+ (* 3 a) b)]))
+  (match-define (cons first after) states)
+  (check-equal? first 1)
+  (define taken
+    (for/list ([from (in-list states)]
+               [to (in-list after)])
+      (list from to)))
+  (check-equal? (sort (remove-duplicates taken) < #:key pair-code) '((0 1) (1 0) (1 2) (2 0) (2 1))))
 
 (test-case "a symbol or first state of probability 0 is never drawn, though the others add up to more"
   (define over '(0.5 0.500000001 0))

@@ -53,7 +53,8 @@
     (for*/list ([phase+names (in-list variables)]
                 #:when (eqv? (car phase+names) 0)
                 [entry (in-list (cdr phase+names))]
-                #:when (string-suffix? (symbol->string (car entry)) "-result?"))
+                #:when (string-suffix? (symbol->string (car entry)) "-result?")
+                #:unless (eq? (car entry) 'hmm-result?))
       (car entry)))
   (check-equal? (length predicates) (length probes))
   (define kind-predicates (map model-kind-predicate kinds))

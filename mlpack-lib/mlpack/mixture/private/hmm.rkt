@@ -1,9 +1,18 @@
 #lang racket/base
 
-(require (only-in mlpack/core/private/define-who define/who)
+(require (only-in mlpack/core/private/array
+                  blank-matrix
+                  blank-vector
+                  host-matrix-rows
+                  host-matrix?
+                  host-vector-length
+                  host-vector-ref)
+         (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
-         (only-in "categorical-hmm.rkt" categorical-hmm-result?)
-         (only-in "gaussian-hmm.rkt" gaussian-hmm-result?))
+         (only-in mlpack/core/private/scalars check-count)
+         (only-in "categorical-hmm.rkt" categorical-hmm-model categorical-hmm-result?)
+         (only-in "gaussian-hmm.rkt" gaussian-hmm-model gaussian-hmm-result?)
+         (only-in "hmm-model.rkt" ask-model check-asked model-startprob sample-model))
 
 (provide hmm-decode
          hmm-predict
@@ -15,14 +24,49 @@
 (define (hmm-result? v)
   (or (gaussian-hmm-result? v) (categorical-hmm-result? v)))
 
-(define/who (hmm-predict who result X #:lengths [lengths #f]) (raise-mlpack who "not written yet"))
+(define (checked-model who result)
+  (cond
+    [(gaussian-hmm-result? result) (gaussian-hmm-model result)]
+    [(categorical-hmm-result? result) (categorical-hmm-model result)]
+    [else (raise-mlpack who "result: expected a hidden Markov model, got ~e" result)]))
+
+(define (asked-model who result X lengths)
+  (define m (checked-model who result))
+  (check-asked who m X lengths)
+  m)
+
+(define (rows-of X)
+  (if (host-matrix? X)
+      (host-matrix-rows X)
+      (host-vector-length X)))
+
+(define/who (hmm-predict who result X #:lengths [lengths #f])
+  (define m (asked-model who result X lengths))
+  (define path (blank-vector (rows-of X) 'int64))
+  (ask-model who m X lengths #:path path)
+  path)
 
 (define/who (hmm-predict-proba who result X #:lengths [lengths #f])
-  (raise-mlpack who "not written yet"))
+  (define m (asked-model who result X lengths))
+  (define probabilities (blank-matrix (rows-of X) (host-vector-length (model-startprob m))))
+  (ask-model who m X lengths #:probabilities probabilities)
+  probabilities)
 
-(define/who (hmm-decode who result X #:lengths [lengths #f]) (raise-mlpack who "not written yet"))
+(define/who (hmm-decode who result X #:lengths [lengths #f])
+  (define m (asked-model who result X lengths))
+  (define path (blank-vector (rows-of X) 'int64))
+  (define log-probability (blank-vector 1 'float64))
+  (ask-model who m X lengths #:path path #:log-probability log-probability)
+  (values (host-vector-ref log-probability 0) path))
 
-(define/who (hmm-score who result X #:lengths [lengths #f]) (raise-mlpack who "not written yet"))
+(define/who (hmm-score who result X #:lengths [lengths #f])
+  (define m (asked-model who result X lengths))
+  (define log-likelihood (blank-vector 1 'float64))
+  (ask-model who m X lengths #:log-likelihood log-likelihood)
+  (host-vector-ref log-likelihood 0))
 
 (define/who (hmm-sample who result [n-samples 1] #:random-state [random-state 0])
-  (raise-mlpack who "not written yet"))
+  (define m (checked-model who result))
+  (check-count who 'n-samples n-samples)
+  (check-count who 'random-state random-state #:least 0)
+  (sample-model who m n-samples random-state))

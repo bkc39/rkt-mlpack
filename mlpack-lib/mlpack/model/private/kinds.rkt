@@ -11,6 +11,8 @@
          (only-in (submod mlpack/decomposition/private/radical model) radical-kind)
          (only-in (submod mlpack/decomposition/private/tsvd model) tsvd-kind)
          (only-in (submod mlpack/density/private/kernel-density model) kernel-density-kind)
+         (only-in (submod mlpack/mixture/private/categorical-hmm model) categorical-hmm-kind)
+         (only-in (submod mlpack/mixture/private/gaussian-hmm model) gaussian-hmm-kind)
          (only-in (submod mlpack/mixture/private/gaussian-mixture model) gaussian-mixture-kind)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-kind)
          (only-in (submod mlpack/neighbors/private/kneighbors-classifier model)
@@ -55,6 +57,8 @@
         random-forest-regressor-kind
         extra-trees-regressor-kind
         adaboost-classifier-kind
+        categorical-hmm-kind
+        gaussian-hmm-kind
         gaussian-mixture-kind
         gaussian-nb-kind
         nearest-neighbors-kind
