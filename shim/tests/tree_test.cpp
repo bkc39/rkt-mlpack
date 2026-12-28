@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "mlpackrkt.h"
@@ -43,9 +45,10 @@ mlpackrkt_tree_options options(int64_t rows, int64_t cols,
           cols, 0,    1,         0,         rows, MLPACKRKT_BEST};
 }
 
-tree copied(mlpackrkt_trees* grown, int64_t nodes, int64_t width) {
+tree copied(mlpackrkt_trees* grown, int64_t nodes, int64_t width,
+            int64_t n_trees) {
   tree out;
-  out.starts.resize(2);
+  out.starts.resize(n_trees + 1);
   for (auto* v : {&out.feature, &out.left, &out.right, &out.n_node_samples})
     v->resize(nodes);
   for (auto* v : {&out.threshold, &out.weighted_n_node_samples, &out.impurity})
@@ -70,19 +73,21 @@ tree classify(const mlpackrkt_tree_options& o, const std::vector<double>& x,
       &grown, &nodes);
   if (status != 0)
     return refused(status, call.message);
-  return copied(grown, nodes, o.n_classes);
+  return copied(grown, nodes, o.n_classes, o.n_estimators);
 }
 
 tree regress(const mlpackrkt_tree_options& o, const std::vector<double>& x,
-             const std::vector<double>& y) {
+             const std::vector<double>& y,
+             const std::vector<double>& weights = {}) {
   mlpackrkt_call call = {1, {}};
   mlpackrkt_trees* grown = nullptr;
   int64_t nodes = 0;
-  const int status = mlpackrkt_tree_regressor_fit(&call, &o, x.data(), y.data(),
-                                                  nullptr, &grown, &nodes);
+  const int status = mlpackrkt_tree_regressor_fit(
+      &call, &o, x.data(), y.data(), weights.empty() ? nullptr : weights.data(),
+      &grown, &nodes);
   if (status != 0)
     return refused(status, call.message);
-  return copied(grown, nodes, 1);
+  return copied(grown, nodes, 1, o.n_estimators);
 }
 
 std::vector<double> predict(tree& t, int64_t n_trees, int64_t width,
@@ -97,6 +102,31 @@ std::vector<double> predict(tree& t, int64_t n_trees, int64_t width,
             0)
       << call.message;
   return out;
+}
+
+std::vector<double> weights_on_last_rows(size_t rows, size_t weighted,
+                                         double unit) {
+  std::vector<double> weights(rows);
+  for (size_t i = 0; i < weighted; ++i)
+    weights[rows - weighted + i] = static_cast<double>(i + 1) * unit;
+  return weights;
+}
+
+void expect_scaled(const tree& found, const tree& of_ones, double unit) {
+  ASSERT_EQ(found.status, 0) << found.message;
+  ASSERT_EQ(of_ones.status, 0) << of_ones.message;
+  EXPECT_EQ(found.starts, of_ones.starts);
+  EXPECT_EQ(found.feature, of_ones.feature);
+  EXPECT_EQ(found.left, of_ones.left);
+  EXPECT_EQ(found.right, of_ones.right);
+  EXPECT_EQ(found.n_node_samples, of_ones.n_node_samples);
+  EXPECT_EQ(found.threshold, of_ones.threshold);
+  EXPECT_EQ(found.impurity, of_ones.impurity);
+  EXPECT_EQ(found.value, of_ones.value);
+  std::vector<double> weights = of_ones.weighted_n_node_samples;
+  for (double& w : weights)
+    w *= unit;
+  EXPECT_EQ(found.weighted_n_node_samples, weights);
 }
 
 const std::vector<double> kXor = {0, 0, 0, 1, 1, 0, 1, 1};
@@ -164,6 +194,40 @@ TEST(Tree, ForestsPredictTheMeanOfTheirTrees) {
   EXPECT_EQ(predict(both, 2, 2, many, 1, 1), predict(both, 2, 2, many, 1, 4));
 }
 
+TEST(Tree, WeightsWhoseMeanRoundsToZeroGrowTheTreesOfTheirMultiples) {
+  const double least = std::numeric_limits<double>::denorm_min();
+  for (const auto& [rows, weighted] :
+       {std::pair<int64_t, size_t>{3, 1}, {200, 1}, {200, 3}}) {
+    std::vector<double> x(rows), targets(rows);
+    std::vector<int64_t> classes(rows);
+    for (int64_t row = 0; row < rows; ++row) {
+      x[row] = static_cast<double>(row);
+      classes[row] = row % 2;
+      targets[row] = static_cast<double>(row % 5);
+    }
+    const auto tiny = weights_on_last_rows(rows, weighted, least);
+    const auto ones = weights_on_last_rows(rows, weighted, 1);
+    ASSERT_EQ(std::accumulate(tiny.begin(), tiny.end(), 0.0) /
+                  static_cast<double>(rows),
+              0);
+    for (int64_t splitter : {MLPACKRKT_BEST, MLPACKRKT_RANDOM}) {
+      for (int64_t bootstrap : {0, 1}) {
+        SCOPED_TRACE(testing::Message()
+                     << rows << " rows, " << weighted << " weighted, splitter "
+                     << splitter << ", bootstrap " << bootstrap);
+        mlpackrkt_tree_options o = options(rows, 1);
+        o.n_estimators = 5;
+        o.splitter = splitter;
+        o.bootstrap = bootstrap;
+        expect_scaled(classify(o, x, classes, tiny),
+                      classify(o, x, classes, ones), least);
+        expect_scaled(regress(o, x, targets, tiny),
+                      regress(o, x, targets, ones), least);
+      }
+    }
+  }
+}
+
 TEST(Tree, FreeingNoTreesDoesNothing) {
   mlpackrkt_trees_free(nullptr);
 }
@@ -176,6 +240,16 @@ TEST(Tree, RefusalsNameTheirArgument) {
             "y: expected finite values, got -inf.0 at row 2, column 0");
   EXPECT_EQ(regress(options(2, 1), {0, 1}, {0, 1e154}).message,
             "y: the values are too large for their squares");
+  EXPECT_EQ(classify(options(0, 1), {}, {}).message,
+            "X: expected at least 1 row");
+  for (const std::vector<double>& weights :
+       {std::vector<double>{0, 0}, {-1, 2}}) {
+    const char* message =
+        "sample-weight: expected values of at least 0, not all 0";
+    EXPECT_EQ(classify(options(2, 1), {0, 1}, {0, 1}, weights).message,
+              message);
+    EXPECT_EQ(regress(options(2, 1), {0, 1}, {0, 1}, weights).message, message);
+  }
   tree t = classify(options(2, 1), {0, 1}, {0, 1});
   mlpackrkt_call call = {1, {}};
   std::vector<double> out(2);
