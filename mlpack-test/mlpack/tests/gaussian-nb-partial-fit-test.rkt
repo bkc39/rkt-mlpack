@@ -256,6 +256,20 @@
                               all
                               all-weights))))
 
+(define (check-exact-batch xs)
+  (check-exact-statistics
+   (gaussian-nb-partial-fit #f (apply column xs) (map (lambda (_) 'a) xs) #:var-smoothing 0)
+   xs
+   (map (lambda (_) 1) xs)))
+
+(test-case "a first row far from 10,000 others costs their mean no digits"
+  (check-exact-batch (cons 1e6 (append* (noise-rows 10000 1)))))
+
+(test-case "values a few last places apart have their exact variance about a mean that is rounded"
+  (for* ([base (in-list '(0.1 1.0 1.7e9))]
+         [steps (in-list '((0 0 1) (0 1 1 3) (0 1 2 4 8 9 9)))])
+    (check-exact-batch (map (lambda (step) (* base (+ 1.0 (* step (expt 2.0 -51))))) steps))))
+
 (test-case "a light batch far away leaves the digits of the others, whichever comes first"
   (define xs '(0.1 0.2 0.7 0.9))
   (define start (gaussian-nb-partial-fit #f (apply column xs) '(a a a a)))
