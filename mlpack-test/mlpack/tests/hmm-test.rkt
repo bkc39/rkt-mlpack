@@ -3,52 +3,49 @@
 (require (only-in datasets/core dataset-table-column load-dataset-table)
          mlpack/core
          mlpack/mixture
-         (only-in racket/list index-of remove-duplicates)
+         (only-in racket/list argmax index-of remove-duplicates)
          (only-in racket/match match match-define match-lambda)
          (only-in racket/math pi sqr)
          rackunit
+         (only-in "private/gaussian-fields.rkt" both-types column unit-spreads)
          (only-in "private/hmms.rkt"
                   answers
-                  both-types
                   categorical-by-hand
-                  column
                   dice
+                  fit-like
+                  for-each-start
                   gaussian-by-hand
                   load-iris
                   log-likelihood-of
                   n-iter-of
                   parameters
-                  starts
+                  permuted
                   steps
                   symbols
                   throws)
-         (only-in "private/laws.rkt" noise)
+         (only-in "private/laws.rkt" mean noise)
          (only-in "private/model-probes.rkt" ->data)
+         (only-in "private/moments.rkt" check-standard-error covariance-of diagonal-of with-reg-covar)
          (only-in "private/twin.rkt" check-near-largest check-relative))
 
 (define (sum xs)
   (apply + xs))
 
-;; Every path through the rows, with its probability together with them. densities holds,
-;; for each row, its density in each state.
+;; densities holds, for each row, its density in each state.
 (define (weighed-paths startprob transmat densities)
+  (define leaving (list->vector transmat))
   (define (extended weighed row)
     (for*/list ([(path weight) (in-hash weighed)]
-                [(density state) (in-indexed row)])
-      (match-define (cons before _) path)
-      (define chance (list-ref (list-ref transmat before) state))
-      (cons (cons state path) (* weight chance density))))
+                #:do [(match-define (cons before _) path)]
+                [(step state) (in-indexed (map * (vector-ref leaving before) row))])
+      (cons (cons state path) (* weight step))))
   (match-define (cons first-row later) densities)
-  (for/fold ([weighed (for/hash ([chance (in-list startprob)]
-                                 [(density state) (in-indexed first-row)])
-                        (values (list state) (* chance density)))]
-             #:result (for/list ([(path weight) (in-hash weighed)])
-                        (cons (reverse path) weight)))
+  (for/fold ([weighed (for/hash ([(step state) (in-indexed (map * startprob first-row))])
+                        (values (list state) step))]
+             #:result (for/hash ([(path weight) (in-hash weighed)])
+                        (values (reverse path) weight)))
             ([row (in-list later)])
     (make-immutable-hash (extended weighed row))))
-
-(define (in-indexed xs)
-  (in-parallel xs (in-naturals)))
 
 (define (normal-density x mean)
   (/ (exp (/ (sqr (- x mean)) -2.0)) (sqrt (* 2 pi))))
@@ -57,8 +54,8 @@
   (match-define (list* startprob transmat _) (parameters m))
   (match-define (list path probabilities best decoded score) (answers m X))
   (define weighed (weighed-paths startprob transmat densities))
-  (define total (sum (map cdr weighed)))
-  (match-define (cons likeliest most) (argmax-weight weighed))
+  (define total (sum (hash-values weighed)))
+  (match-define (cons likeliest most) (argmax cdr (hash->list weighed)))
   (check-within score (log total) 1e-10)
   (check-within best (log most) 1e-10)
   (check-equal? path likeliest)
@@ -67,7 +64,7 @@
         [t (in-naturals)])
     (define by-state
       (for/list ([state (in-range (length startprob))])
-        (/ (sum (for/list ([(path weight) (in-pairs weighed)]
+        (/ (sum (for/list ([(path weight) (in-hash weighed)]
                            #:when (= (list-ref path t) state))
                   weight))
            total)))
@@ -88,7 +85,7 @@
                       (map (lambda (row) (list-ref row throw)) emissionprob)))
   (define rows '(0 0.5 5 2.5 6))
   (for ([covariance-type (in-list both-types)]
-        [covariances (in-list '(((1) (1)) (((1)) ((1)))))])
+        [covariances (in-list unit-spreads)])
     (check-every-path
      (gaussian-by-hand covariance-type '(0.5 0.5) '((0.9 0.1) (0.2 0.8)) '((0) (5)) covariances)
      (apply column rows)
@@ -100,7 +97,6 @@
   (check-equal? path (->data throws))
   (check-within (list score best) '(-8.7518523693 -10.0524248999) 1e-9))
 
-;; The parameters, with the states in the order of their means.
 (define (by-mean m)
   (match-define (list startprob transmat means variances) (parameters m))
   (define order
@@ -110,7 +106,7 @@
            '(0 1)
            '(1 0))]))
   (define (ordered xs)
-    (map (lambda (i) (list-ref xs i)) order))
+    (permuted order xs))
   (list (ordered startprob) (ordered (map ordered transmat)) (ordered means) (ordered variances)))
 
 (test-case "the manual's fit of ten steps has the values worked out before"
@@ -128,31 +124,6 @@
     (by-mean (gaussian-hmm-fit steps #:n-components 2 #:lengths '(6 4))))
   (check-within (list lower upper) '(2/3 1) 1e-9))
 
-(define (mean xs)
-  (/ (sum xs) (length xs)))
-
-(define (covariance-of rows)
-  (define columns (apply map list rows))
-  (define centred
-    (for/list ([xs (in-list columns)])
-      (define middle (mean xs))
-      (map (lambda (x) (- x middle)) xs)))
-  (for/list ([xs (in-list centred)])
-    (for/list ([ys (in-list centred)])
-      (mean (map * xs ys)))))
-
-(define (diagonal-of matrix)
-  (for/list ([(row i) (in-indexed matrix)])
-    (list-ref row i)))
-
-(define (with-reg-covar matrix)
-  (for/list ([(row i) (in-indexed matrix)])
-    (for/list ([(v j) (in-indexed row)])
-      (if (= i j)
-          (+ v 1e-6)
-          v))))
-
-;; What a fit of covariance-type should answer for groups of rows, one for each state.
 (define (check-moments covariance-type m groups)
   (match-define (list _ _ means covariances) (parameters m))
   (check-near-largest means
@@ -179,13 +150,15 @@
   (check-within shares '(0.4 0.0 0.6) 1e-15))
 
 (test-case "reg-covar adds itself to every variance and to nothing else"
+  (define X (load-iris))
   (for ([covariance-type (in-list both-types)]
-        [spec (in-list (starts))])
-    (match-define (list start X lengths) spec)
+        [wanted (in-list
+                 '(((0.25 0.0 0.0 0.0) (0.0 0.25 0.0 0.0) (0.0 0.0 0.25 0.0) (0.0 0.0 0.0 0.25))
+                   (0.25 0.25 0.25 0.25)))])
+    (define start (gaussian-hmm-fit X #:n-components 3 #:covariance-type covariance-type #:n-iter 0))
     (define (covariances reg-covar)
       (match-define (list _ _ _ covariances)
-        (parameters
-         (gaussian-hmm-fit X #:lengths lengths #:warm-start start #:n-iter 1 #:reg-covar reg-covar)))
+        (parameters (gaussian-hmm-fit X #:warm-start start #:n-iter 1 #:reg-covar reg-covar)))
       covariances)
     (define added
       (for/list ([with (in-list (covariances 0.25))]
@@ -193,23 +166,14 @@
         (case covariance-type
           [(diag) (map - with without)]
           [else (map (lambda (a b) (map - a b)) with without)])))
-    (define quarters '(0.25 0.25 0.25 0.25))
-    (define wanted
-      (case covariance-type
-        [(diag) quarters]
-        [else
-         (for/list ([i (in-range 4)])
-           (for/list ([j (in-range 4)])
-             (if (= i j) 0.25 0.0)))]))
     (for ([got (in-list added)])
       (check-within got wanted 1e-12))))
 
 (test-case "a row's probabilities are from 0 to 1 and add up to 1"
-  (for ([start+X (in-list (starts))])
-    (match-define (list start X lengths) start+X)
-    (for* ([row (in-list (->data (hmm-predict-proba start X #:lengths lengths)))])
-      (check-true (andmap (lambda (p) (<= 0.0 p 1.0)) row))
-      (check-within (sum row) 1.0 1e-10))))
+  (for-each-start (lambda (start X lengths)
+                    (for ([row (in-list (->data (hmm-predict-proba start X #:lengths lengths)))])
+                      (check-true (andmap (lambda (p) (<= 0.0 p 1.0)) row))
+                      (check-within (sum row) 1.0 1e-10)))))
 
 (define (counted transitions)
   (map (lambda (row) (map (lambda (n) (exact->inexact (/ n (sum row)))) row)) transitions))
@@ -265,19 +229,16 @@
   (check-equal? (fit 10 0 1e-2) (fit 0 7 1.0)))
 
 (test-case "the log-likelihood of a fit is its score of the fitted rows"
-  (for ([start+X (in-list (starts))])
-    (match-define (list start X lengths) start+X)
-    (define fit (if (gaussian-hmm-result? start) gaussian-hmm-fit categorical-hmm-fit))
-    (define states (hmm-predict start X #:lengths lengths))
-    (for ([m (in-list (list start
-                            (fit X #:lengths lengths #:warm-start start #:n-iter 3)
-                            (fit X #:lengths lengths #:warm-start start #:n-iter 100 #:tol 0.1)
-                            (fit X #:lengths lengths #:states states #:n-components 3)))])
-      (define scored
-        (if (eq? m start)
-            (hmm-score m X)
-            (hmm-score m X #:lengths lengths)))
-      (check-relative (list (log-likelihood-of m)) (list scored) 1e-12))))
+  (define (check-scored m X lengths)
+    (check-relative (list (log-likelihood-of m)) (list (hmm-score m X #:lengths lengths)) 1e-12))
+  (for-each-start
+   (lambda (start X lengths)
+     (define fit (fit-like start))
+     (define states (hmm-predict start X #:lengths lengths))
+     (check-scored start X #f)
+     (check-scored (fit X #:lengths lengths #:warm-start start #:n-iter 3) X lengths)
+     (check-scored (fit X #:lengths lengths #:warm-start start #:n-iter 100 #:tol 0.1) X lengths)
+     (check-scored (fit X #:lengths lengths #:states states #:n-components 3) X lengths))))
 
 (define (sampled m count seed)
   (define-values (drawn states) (hmm-sample m count #:random-state seed))
@@ -295,9 +256,6 @@
     (check-not-equal? (sampled m 50 0) (sampled m 50 1))
     (define-values (drawn states) (hmm-sample m))
     (check-equal? (list (->data drawn) (->data states)) (sampled m 1 0))))
-
-(define (check-standard-error got want deviation count)
-  (check-within got want (* 5 (/ deviation (sqrt count)))))
 
 (define (share-of wanted? xs)
   (exact->inexact (mean (map (lambda (x) (if (wanted? x) 1 0)) xs))))

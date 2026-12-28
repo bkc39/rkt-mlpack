@@ -4,7 +4,7 @@
          mlpack/mixture
          (only-in mlpack/model bytes->model model->bytes)
          (only-in racket/list append*)
-         (only-in racket/match match match-define)
+         (only-in racket/match match match-define match-lambda)
          rackunit
          (only-in "private/hmms.rkt"
                   answers
@@ -81,7 +81,9 @@
 
 ;; A count of -1 cannot be written.
 (define (in-files problems)
-  (filter (lambda (problem) (not (assq 'n-iter (cdr problem)))) problems))
+  (filter (match-lambda
+            [(cons _ overrides) (not (assq 'n-iter overrides))])
+          problems))
 
 (test-case "each forged problem is refused with its message on loading"
   (define (refusals name problems fields-with)

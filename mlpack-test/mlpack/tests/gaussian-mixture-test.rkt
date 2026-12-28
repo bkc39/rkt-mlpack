@@ -8,23 +8,17 @@
          (only-in racket/math nan? pi sqr)
          rackunit
          (only-in "private/laws.rkt" mean noise)
+         (only-in "private/gaussian-fields.rkt" both-types column unit-spreads)
          (only-in "private/mixtures.rkt"
-                  both-types
                   by-hand
-                  column
                   fields
                   parameters
                   predictions
                   two-groups
-                  unit-spreads
                   with-correlated)
          (only-in "private/model-probes.rkt" ->data)
+         (only-in "private/moments.rkt" check-standard-error covariance-of diagonal-of with-reg-covar)
          (only-in "private/twin.rkt" check-near-largest))
-
-(define (diagonal-of covariance)
-  (for/list ([row (in-list covariance)]
-             [i (in-naturals)])
-    (list-ref row i)))
 
 (define (variances-of m)
   (match-define (list _ _ covariances) (parameters m))
@@ -47,28 +41,10 @@
     (define labels (->data (gaussian-mixture-predict fitted two-groups)))
     (check-equal? (order (remove-duplicates labels)) '(0 1))))
 
-(define (covariance-of rows)
-  (define columns (apply map list rows))
-  (define centred
-    (for/list ([xs (in-list columns)])
-      (define middle (mean xs))
-      (for/list ([x (in-list xs)])
-        (- x middle))))
-  (for/list ([xs (in-list centred)])
-    (for/list ([ys (in-list centred)])
-      (mean (map * xs ys)))))
-
 (test-case "one component has the columns' means and their covariance, divided by the number of rows"
   (define X (noise 40 3))
   (define rows (host-matrix->list* X))
-  (define covariance
-    (for/list ([row (in-list (covariance-of rows))]
-               [i (in-naturals)])
-      (for/list ([v (in-list row)]
-                 [j (in-naturals)])
-        (if (= i j)
-            (+ v 1e-6)
-            v))))
+  (define covariance (with-reg-covar (covariance-of rows)))
   (for ([covariance-type (in-list both-types)]
         [want (in-list (list covariance (diagonal-of covariance)))])
     (define fitted (gaussian-mixture-fit X #:covariance-type covariance-type))
@@ -254,9 +230,6 @@
     (check-not-equal? (sampled mixture 50 0) (sampled mixture 50 1))
     (define-values (rows components) (gaussian-mixture-sample mixture))
     (check-equal? (list (->data rows) (->data components)) (sampled mixture 1 0))))
-
-(define (check-standard-error got want deviation count)
-  (check-within got want (* 5 (/ deviation (sqrt count)))))
 
 (test-case "samples have the mixture's shares, means and covariances"
   (define draws 100000)

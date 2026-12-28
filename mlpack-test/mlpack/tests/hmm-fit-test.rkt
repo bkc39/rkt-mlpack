@@ -5,42 +5,28 @@
          (only-in racket/list append* drop take)
          (only-in racket/match match match-define)
          rackunit
+         (only-in "private/gaussian-fields.rkt" both-types)
          (only-in "private/hmms.rkt"
                   answers
-                  both-types
                   categorical-by-hand
                   check-converged-as
                   check-parameters-near
+                  continued
                   drawn-symbols
                   fields
                   fit-like
+                  for-each-start
                   gaussian-by-hand
                   load-iris
                   log-likelihood-of
                   n-iter-of
                   parameters
-                  starts
+                  permuted
                   steps
                   symbols)
          (only-in "private/laws.rkt" check-threads-agree noise)
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/twin.rkt" check-near-largest check-relative))
-
-;; Gaussian fits take reg-covar 0, so that a step is the maximum.
-(define (continued start X lengths n-iter #:tol [tol 0])
-  (if (gaussian-hmm-result? start)
-      (gaussian-hmm-fit X
-                        #:warm-start start
-                        #:lengths lengths
-                        #:n-iter n-iter
-                        #:tol tol
-                        #:reg-covar 0)
-      (categorical-hmm-fit X #:warm-start start #:lengths lengths #:n-iter n-iter #:tol tol)))
-
-(define (for-each-start check)
-  (for ([start+X (in-list (starts))])
-    (match-define (list start X lengths) start+X)
-    (check start X lengths)))
 
 (test-case "the log-likelihood never falls from step to step"
   (for-each-start (lambda (start X lengths)
@@ -82,9 +68,6 @@
     (for/fold ([m start]) ([_ (in-range 15)])
       (continued m X #f 100)))
   (check-parameters-near whole in-parts 1e-9))
-
-(define (permuted order xs)
-  (map (lambda (i) (list-ref xs i)) order))
 
 (define (with-states-in order m)
   (match (parameters m)
@@ -128,7 +111,7 @@
                        wanted
                        1e-11)))))
 
-(test-case "a probability of 0 in a start stays 0"
+(test-case "a probability of 0 in a start stays 0 where rows leave the state"
   (define rows (list*->host-matrix (map list '(0 1 0 5 6 5 10 11 10))))
   (define m
     (gaussian-by-hand 'diag
@@ -136,7 +119,7 @@
                       '((0.5 0.5 0) (0 0.5 0.5) (0 0 1))
                       '((0) (5) (10))
                       '((4) (4) (4))))
-  (match-define (list startprob transmat _ _) (parameters (continued m rows #f 20)))
+  (match-define (list startprob transmat _ _) (parameters (continued m rows #f 100)))
   (check-equal? startprob '(1.0 0.0 0.0))
   (match-define (list (list _ _ first->last)
                       (list second->first _ _)
@@ -144,6 +127,16 @@
     transmat)
   (check-equal? (list first->last second->first last->first last->second last->last)
                 '(0.0 0.0 0.0 0.0 1.0)))
+
+(test-case "a state that no row leaves is followed by every state alike, whatever its start says"
+  (define start
+    (categorical-by-hand '(1 0 0) '((0.5 0.5 0) (0 0.5 0.5) (0 0 1)) '((1 0 0) (0 1 0) (0 0 1))))
+  (define third '(1/3 1/3 1/3))
+  (for ([n-iter (in-list '(1 10))])
+    (define left (parameters (continued start (symbols 0 0 1 1 2 2) #f n-iter)))
+    (check-equal? left (parameters start))
+    (match-define (list _ transmat _) (parameters (continued start (symbols 0 0 1 1 2) #f n-iter)))
+    (check-within transmat (list '(0.5 0.5 0.0) '(0.0 0.5 0.5) third) 1e-15)))
 
 (test-case "rows 128 times as large give means 128 times as large, and covariances 16,384 times"
   (define (scaled k v)

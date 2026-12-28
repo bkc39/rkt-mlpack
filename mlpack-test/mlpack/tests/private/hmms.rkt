@@ -2,7 +2,7 @@
 
 (require (only-in datasets/core dataset-table-names load-dataset-table)
          (only-in mlpack/core list*->host-matrix list->host-vector)
-         (only-in mlpack/core/private/array blank-matrix blank-vector)
+         (only-in mlpack/core/private/array blank-vector)
          (only-in mlpack/mixture
                   categorical-hmm-fit
                   categorical-hmm-result
@@ -14,25 +14,26 @@
                   hmm-predict-proba
                   hmm-score)
          (only-in mlpack/table table->host-matrix)
-         (only-in racket/match match match-define match-lambda)
+         (only-in racket/match match-define match-lambda)
          (only-in rackunit check-equal?)
+         (only-in "gaussian-fields.rkt" both-types column covariances->host matrix unit)
          (only-in "model-bytes.rkt" setting)
          (only-in "model-probes.rkt" ->data)
          (only-in "twin.rkt" check-near-largest))
 
 (provide answers
-         both-types
          categorical-by-hand
          categorical-fields-with
          categorical-problems
          check-converged-as
          check-parameters-near
-         column
+         continued
          correlated-far
          dice
          drawn-symbols
          fields
          fit-like
+         for-each-start
          gaussian-by-hand
          gaussian-fields-with
          gaussian-problems
@@ -40,15 +41,11 @@
          load-iris
          n-iter-of
          parameters
+         permuted
          starts
          steps
          symbols
          throws)
-
-(define both-types '(diag full))
-
-(define (column . values)
-  (list*->host-matrix (map list values)))
 
 (define (symbols . values)
   (list->host-vector values #:dtype 'int64))
@@ -65,9 +62,7 @@
   (gaussian-hmm-result (floats startprob)
                        (list*->host-matrix transmat)
                        (list*->host-matrix means)
-                       (case covariance-type
-                         [(diag) (list*->host-matrix covariances)]
-                         [else (map list*->host-matrix covariances)])
+                       (covariances->host (cons covariance-type covariances))
                        #f
                        0
                        -inf.0))
@@ -118,6 +113,21 @@
 (define (fit-like m)
   (if (gaussian-hmm-result? m) gaussian-hmm-fit categorical-hmm-fit))
 
+;; Gaussian fits take reg-covar 0, so that a step is the maximum.
+(define (continued start X lengths n-iter #:tol [tol 0])
+  (define-values (keywords given)
+    (if (gaussian-hmm-result? start)
+        (values '(#:reg-covar) '(0))
+        (values '() '())))
+  (keyword-apply (fit-like start)
+                 keywords
+                 given
+                 (list X)
+                 #:warm-start start
+                 #:lengths lengths
+                 #:n-iter n-iter
+                 #:tol tol))
+
 (define (check-converged-as m converged n-iter)
   (match-define (list our-converged our-n-iter _) (stopping m))
   (check-equal? (list our-converged our-n-iter) (list converged n-iter)))
@@ -139,7 +149,6 @@
   (define table (load-dataset-table 'iris))
   (table->host-matrix table #:columns (remove "species" (dataset-table-names table))))
 
-;; Two kinds of stretch, one with low symbols and one with any.
 (define (drawn-symbols count n #:seed [seed 1])
   (define generator (make-pseudo-random-generator))
   (parameterize ([current-pseudo-random-generator generator])
@@ -157,7 +166,6 @@
                     low?))))
     (apply symbols drawn)))
 
-;; A start of three states for each kind of emission, its rows and their sequences.
 (define (starts)
   (define iris (load-iris))
   (append
@@ -168,11 +176,15 @@
    (let ([X (drawn-symbols 400 6)])
      (list (list (categorical-hmm-fit X #:n-components 3 #:n-iter 0) X '(150 1 249))))))
 
-;; list*->host-matrix refuses rows without a column.
-(define matrix
-  (match-lambda
-    [(and rows (cons '() _)) (blank-matrix (length rows) 0)]
-    [rows (list*->host-matrix rows)]))
+(define (for-each-start check)
+  (for ([start+X (in-list (starts))])
+    (match-define (list start X lengths) start+X)
+    (check start X lengths)))
+
+(define (permuted order xs)
+  (define v (list->vector xs))
+  (for/list ([i (in-list order)])
+    (vector-ref v i)))
 
 (define vector-of
   (match-lambda
@@ -189,13 +201,12 @@
         (setting overrides 'log-likelihood -1.0)))
 
 (define (gaussian-fields-with overrides)
-  (append
-   (common-fields overrides)
-   (list (matrix (setting overrides 'means '((0.0 0.0) (3.0 3.0))))
-         (match (setting overrides 'covariances '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))
-           [(cons 'full matrices) (map list*->host-matrix matrices)]
-           [(cons 'diag rows) (list*->host-matrix rows)]))
-   (stopping-fields overrides)))
+  (append (common-fields overrides)
+          (list (matrix (setting overrides 'means '((0.0 0.0) (3.0 3.0))))
+                (covariances->host (setting overrides
+                                            'covariances
+                                            '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))))
+          (stopping-fields overrides)))
 
 (define (categorical-fields-with overrides)
   (append (common-fields overrides)
@@ -217,15 +228,13 @@
     ("n-iter: expected an exact integer of at least 0, got -1" (n-iter -1))
     ("log-likelihood: expected a number, got +nan.0" (log-likelihood +nan.0))))
 
-(define unit '((1.0 0.0) (0.0 1.0)))
-
 ;; A message, and the overrides that it refuses.
 (define gaussian-problems
   `(,@common-problems
     ("means: expected 2 rows, one for each state, got 1" (means ((0.0 0.0))))
     ("means: expected at least 1 column, got 0" (means (() ())))
     ("means: expected finite values" (means ((0.0 0.0) (0.0 -inf.0))))
-    ("covariances: expected 2 matrices, one for each state, got 1" (covariances (full ,unit)))
+    ("covariances: expected one matrix for each state, 2 in all, got 1" (covariances (full ,unit)))
     ("covariances: expected 2 by 2 for state 1, got 1 by 1" (covariances (full ,unit ((1.0)))))
     ("covariances: expected the shape of means, 2 by 2, got 2 by 1" (covariances (diag (1.0) (1.0))))
     ("covariances: expected finite values" (covariances (diag (1.0 1.0) (+inf.0 1.0))))

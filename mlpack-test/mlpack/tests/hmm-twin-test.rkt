@@ -12,6 +12,7 @@
                   answers
                   categorical-by-hand
                   check-converged-as
+                  continued
                   gaussian-by-hand
                   parameters
                   symbols)
@@ -68,17 +69,6 @@
       (apply symbols (append* rows))
       (list*->host-matrix rows)))
 
-(define (fit-ours start X lengths limit)
-  (match-define (list tol n-iter) limit)
-  (if (gaussian-hmm-result? start)
-      (gaussian-hmm-fit X
-                        #:warm-start start
-                        #:lengths lengths
-                        #:tol tol
-                        #:n-iter n-iter
-                        #:reg-covar 0)
-      (categorical-hmm-fit X #:warm-start start #:lengths lengths #:tol tol #:n-iter n-iter)))
-
 (define (with-ask ask asked key values)
   (for/list ([request (in-list asked)]
              [value (in-list values)])
@@ -101,7 +91,8 @@
       (define ours (model-of kind start))
       (define fits
         (for/list ([limit (in-list limits)])
-          (fit-ours ours X lengths limit)))
+          (match-define (list tol n-iter) limit)
+          (continued ours X lengths n-iter #:tol tol)))
       (answered request X ours fits theirs))))
 
 (define (check-fits check)

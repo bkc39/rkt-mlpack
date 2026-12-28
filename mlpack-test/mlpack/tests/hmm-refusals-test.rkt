@@ -6,13 +6,13 @@
          (only-in racket/list append*)
          (only-in racket/match match match-define)
          rackunit
+         (only-in "private/gaussian-fields.rkt" both-types column unit-spreads)
          (only-in "private/hmms.rkt"
-                  both-types
                   categorical-by-hand
                   categorical-fields-with
                   categorical-problems
-                  column
                   dice
+                  fit-like
                   gaussian-by-hand
                   gaussian-fields-with
                   gaussian-problems
@@ -47,7 +47,6 @@
   (for/fold ([both one]) ([(key value) (in-hash other)])
     (hash-set both key value)))
 
-;; Every fault alone, and with the next one that can be made beside it.
 (define (check-faults name fit base faults)
   (define paired
     (let loop ([faults faults])
@@ -56,8 +55,9 @@
         [(cons (cons message arguments) later)
          (define next
            (for/first ([fault (in-list later)]
-                       #:when (joins? arguments (cdr fault)))
-             (cdr fault)))
+                       #:do [(match-define (cons _ other) fault)]
+                       #:when (joins? arguments other))
+             other))
          (define rest (loop later))
          (if next
              (cons (cons message (merged arguments next)) rest)
@@ -159,7 +159,8 @@
 
 (test-case "a state without variance is refused, and a larger reg-covar accepts it"
   (define message "gaussian-hmm-fit: X: a state has too little variance, even with reg-covar")
-  (for ([covariance-type (in-list both-types)])
+  (for ([covariance-type (in-list both-types)]
+        [spreads (in-list unit-spreads)])
     (define (fit reg-covar #:states [states #f] #:warm-start [start #f] #:X [X (column 0 0 0 5)])
       (gaussian-hmm-fit X
                         #:n-components 2
@@ -168,13 +169,7 @@
                         #:warm-start start
                         #:reg-covar reg-covar))
     (define start
-      (gaussian-by-hand covariance-type
-                        '(0.5 0.5)
-                        '((0.5 0.5) (0.5 0.5))
-                        '((0) (1000))
-                        (case covariance-type
-                          [(diag) '((1) (1))]
-                          [else '(((1)) ((1)))])))
+      (gaussian-by-hand covariance-type '(0.5 0.5) '((0.5 0.5) (0.5 0.5)) '((0) (1000)) spreads))
     (check-refusals [message (fit 0)]
                     [message (fit 0 #:states (symbols 0 0 0 1))]
                     [message (fit 0 #:warm-start start #:X (column 0 1 2 1000))])
@@ -240,32 +235,42 @@
                         (,held ,(symbols 0 0 1 0) (2 2) 2)
                         (,far ,(column 0 1 1e10) #f 2)))])
     (match-define (list m X lengths impossible) row)
-    (define fit (if (gaussian-hmm-result? m) gaussian-hmm-fit categorical-hmm-fit))
     (define name (if (gaussian-hmm-result? m) "gaussian-hmm-fit" "categorical-hmm-fit"))
     (define (message under)
       (format "X: row ~a is impossible under ~a" impossible under))
     (check-equal? (hmm-score m X #:lengths lengths) -inf.0)
     (check-all-refusals
      (append (for/list ([ask (in-list asks)]
-                        #:unless (eq? (cdr ask) hmm-score))
-               (match-define (cons name answer) ask)
+                        #:do [(match-define (cons name answer) ask)]
+                        #:unless (eq? answer hmm-score))
                (cons (string-append name ": " (message "the model"))
                      (lambda () (answer m X #:lengths lengths))))
              (for/list ([n-iter (in-list '(0 5))])
                (cons (string-append name ": " (message "warm-start"))
-                     (lambda () (fit X #:warm-start m #:lengths lengths #:n-iter n-iter))))))))
+                     (lambda ()
+                       ((fit-like m) X #:warm-start m #:lengths lengths #:n-iter n-iter))))))))
 
-(test-case "a symbol far too large is refused at no cost that grows with it"
+(test-case "a symbol, count or length far too large is refused at no cost that grows with it"
+  (define enormous (expt 10 200000))
   (check-cheap-refusals
-   [(string-append "categorical-hmm-fit: n-features: a table of 2 by 1000000000001 probabilities "
-                   "is too large, expected at most 134217728")
+   [(string-append "categorical-hmm-fit: X: a table of 2 by 1000000000001 probabilities, for the "
+                   "symbol at element 1, is too large, expected at most 134217728")
     (categorical-hmm-fit (symbols 0 1000000000000 1) #:n-components 2)]
+   [(string-append "categorical-hmm-fit: X: a table of 1 by 9223372036854775808 probabilities, for "
+                   "the symbol at element 2, is too large, expected at most 134217728")
+    (categorical-hmm-fit (symbols 0 7 (sub1 (expt 2 63))))]
    [(string-append "categorical-hmm-fit: n-features: a table of 1 by 9223372036854775807 "
                    "probabilities is too large, expected at most 134217728")
     (categorical-hmm-fit (symbols 0) #:n-features (sub1 (expt 2 63)))]
    [(string-append "categorical-hmm-fit: n-components: a table of 100000 by 100000 probabilities "
                    "is too large, expected at most 134217728")
-    (categorical-hmm-fit (symbols 0) #:n-components 100000)]))
+    (categorical-hmm-fit (symbols 0) #:n-components 100000)]
+   [(string-append "categorical-hmm-fit: n-components: a table of 1000000000 by 1000000000 "
+                   "probabilities is too large, expected at most 134217728")
+    (categorical-hmm-fit (symbols 0 1) #:n-components 1000000000)]
+   [(string-append "gaussian-hmm-fit: lengths: expected a sum of 2, the rows of X, got "
+                   "#<exact number of more than 1024 bits>")
+    (gaussian-hmm-fit (column 0 1) #:lengths (list enormous))]))
 
 (define (check-problems name result fields-with problems)
   (check-all-refusals

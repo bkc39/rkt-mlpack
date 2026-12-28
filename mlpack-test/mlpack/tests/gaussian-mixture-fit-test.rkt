@@ -10,14 +10,8 @@
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-threads-agree noise)
-         (only-in "private/mixtures.rkt"
-                  both-types
-                  by-hand
-                  far-starts
-                  fields
-                  parameters
-                  predictions
-                  two-groups)
+         (only-in "private/gaussian-fields.rkt" both-types)
+         (only-in "private/mixtures.rkt" by-hand far-starts fields parameters predictions two-groups)
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/twin.rkt" check-near-largest))
 
