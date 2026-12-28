@@ -110,7 +110,7 @@
                                            host-matrix-memory)
                 '()))
 
-;; Made before any matrix: a callback made after one also stops it from moving.
+;; Made before the test's matrix: a callback made after it would also stop it from moving.
 (define collect-then-put-second-first
   (function-ptr (lambda (_first _second)
                   (collect-garbage 'minor)
