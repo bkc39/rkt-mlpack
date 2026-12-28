@@ -163,7 +163,7 @@ Each is a rule for the shim, with a test.
 | It holds the tolerance against the total log-likelihood | Multiply `tol` by the rows |
 | A diagonal fit goes to Armadillo's, which ignores the tolerance, hides failures and depends on the threads | Call the overload that weighs rows, with ones |
 | Its shares of a row do not add up to 1 where the row's log density is so large that it rounds by about 1, nor then do a step's weights | Divide the fitted weights by their sum, and a prediction's shares by theirs. From such a far start a fit can still take one step more than scikit-learn's |
-| The density of a full Gaussian is NaN where terms of both signs overflow, which hides every other component and stops EM before its first step | Take a NaN for a density of 0, inside EM too |
+| The density of a full Gaussian is NaN where terms of both signs overflow, or infinite where BLAS fuses a product with its sum. One such component hides every other, and stops EM before its first step | Take either for a density of 0, inside EM too |
 | It caps a covariance's condition number at 1e5 | A policy of ours that adds `reg-covar` |
 | `Classify` gives ties to the last component, and underflows for diagonal covariances | Take the first largest of the log densities |
 | `DiscreteDistribution` draws its last value, however unlikely, where the running sum of its probabilities rounds to more than 1: with 0.3, 0.1, 0.6 and 0 the component of weight 0 was drawn most often | Scale the weights just below a sum of 1 before drawing |

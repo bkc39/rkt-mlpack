@@ -238,26 +238,30 @@ TEST(Mixture, PredictsMlpacksLogDensitiesAcrossBlocks) {
 
 TEST(Mixture, AComponentWhoseDensityOverflowsHidesNoOther) {
   const values x = {0, 0, 1, 2, 2, 1, 3, 3, 4, 1, 1, 5};
-  const auto start = [](double correlation, const values& weights) {
+  const auto start = [](double correlation, const values& weights,
+                        const values& far = {1e200, 5e199}) {
     return model{weights,
-                 {1, 1, 1e200, 5e199},
+                 {1, 1, far[0], far[1]},
                  {9, 0, 0, 9, 1, correlation, correlation, 1},
                  2,
                  false};
   };
   const predicted plain = predict(start(0, {0.5, 0.5}), x, 2);
-  const predicted correlated = predict(start(0.9, {0.5, 0.5}), x, 2);
-  ASSERT_EQ(correlated.status, 0) << correlated.message;
-  EXPECT_EQ(correlated.log_densities, plain.log_densities);
-  EXPECT_EQ(correlated.probabilities, plain.probabilities);
-  EXPECT_EQ(correlated.labels, codes(6, 0));
-  for (const values& weights : {values{0.5, 0.5}, values{1, 0}}) {
-    const model from = start(0.9, weights);
-    const fitted got = fit(x, from, options_for(x, from));
-    ASSERT_EQ(got.status, 0) << got.message;
-    EXPECT_EQ(got.found.weights, (values{1, 0}));
-    EXPECT_EQ(got.n_iter, (codes{3, 1}));
-    EXPECT_GT(got.lower_bound, -kInfinity);
+  for (const values& far : {values{1e200, 5e199}, values{5e199, 1e200},
+                            values{-1e200, -5e199}, values{-5e199, -1e200}}) {
+    const predicted correlated = predict(start(0.9, {0.5, 0.5}, far), x, 2);
+    ASSERT_EQ(correlated.status, 0) << correlated.message;
+    EXPECT_EQ(correlated.log_densities, plain.log_densities);
+    EXPECT_EQ(correlated.probabilities, plain.probabilities);
+    EXPECT_EQ(correlated.labels, codes(6, 0));
+    for (const values& weights : {values{0.5, 0.5}, values{1, 0}}) {
+      const model from = start(0.9, weights, far);
+      const fitted got = fit(x, from, options_for(x, from));
+      ASSERT_EQ(got.status, 0) << got.message;
+      EXPECT_EQ(got.found.weights, (values{1, 0}));
+      EXPECT_EQ(got.n_iter, (codes{3, 1}));
+      EXPECT_GT(got.lower_bound, -kInfinity);
+    }
   }
 }
 

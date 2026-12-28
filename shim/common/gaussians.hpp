@@ -19,19 +19,24 @@ namespace mlpackrkt {
 
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
-// mlpack answers NaN for a row so far away that terms of both signs overflow.
+// For a row so far away that terms of both signs overflow, mlpack answers NaN,
+// or an infinite density where BLAS fuses a product with its sum.
 class full : public mlpack::GaussianDistribution<> {
  public:
   using mlpack::GaussianDistribution<>::GaussianDistribution;
 
   double LogProbability(const arma::vec& row) const {
-    const double density = mlpack::GaussianDistribution<>::LogProbability(row);
-    return std::isnan(density) ? -kInfinity : density;
+    return finite(mlpack::GaussianDistribution<>::LogProbability(row));
   }
 
   void LogProbability(const arma::mat& rows, arma::vec& densities) const {
     mlpack::GaussianDistribution<>::LogProbability(rows, densities);
-    densities.replace(arma::datum::nan, -kInfinity);
+    densities.transform(finite);
+  }
+
+ private:
+  static double finite(double density) {
+    return std::isfinite(density) ? density : -kInfinity;
   }
 };
 
