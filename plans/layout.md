@@ -219,7 +219,14 @@ Each is a rule for the shim, with a test.
   6.5 s with full ones against 3.6. A fit of 100 full components of 500 columns
   held 0.9 GB. Probabilities at that size, the least of 25 runs, took 56 ms with
   diagonal covariances against 29 on one thread and 20 against 24 on eight, and
-  with full ones 166 against 199 and 43 against 143.
+  with full ones 166 against 199 and 43 against 143. A component whose weight
+  falls to 0 in a step keeps what mlpack's M-step gave it, which can be a mean far
+  outside the rows: 36 for rows of 0 to 12, from a start at 1e10. Nothing reads it
+  again. A diagonal start of variance 1e300 and mean 1e200 is refused as too far
+  by a fit, though the predictions accept its rows: mlpack squares the distance
+  before it divides. A covariance made by hand within a few rounding steps of
+  singular, such as a correlation of 1 − 2⁻⁵², gives densities that mean nothing;
+  only those that are not finite are caught.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).

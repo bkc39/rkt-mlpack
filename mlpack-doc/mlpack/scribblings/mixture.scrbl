@@ -74,6 +74,10 @@ With @racket[warm-start] the fit continues from another one instead:
 (gaussian-mixture-result-converged (gaussian-mixture-fit X #:warm-start early))
 ]
 
+A @racket[warm-start] is refused where a row of @racket[X] is too far from every one of its
+components. A component that reaches no row ends with a weight of 0, and its mean and
+covariance then mean nothing; scikit-learn's can come back in a later step.
+
 A fit runs on one thread. Ten steps of 10 components on 20,000 rows of 50 columns take 5.6
 seconds with @racket['diag], against scikit-learn's 0.36, and 6.5 with @racket['full],
 against 3.6. A fit of 100 full components of 500 columns holds 0.9 GB. There are no tied or
