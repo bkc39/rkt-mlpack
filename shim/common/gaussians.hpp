@@ -148,8 +148,7 @@ covariance_of<D> spread_of(const arma::mat& members) {
 }
 
 // The share, mean and covariance of each cluster. One without rows has weight
-// 0, its centre and reg_covar alone. The caller chooses the threads, which can
-// change the last bits.
+// 0, its centre and reg_covar alone.
 template <class D>
 mixture<D> mixture_from_clusters(
     const arma::mat& points, const kmeans_found& found, double reg_covar,
