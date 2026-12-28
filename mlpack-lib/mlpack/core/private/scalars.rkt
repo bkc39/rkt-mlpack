@@ -31,17 +31,29 @@
          check-width
          choice-code
          choice-problem
+         count-problem
+         flonum-problem
          shown)
 
 (define int64-max (sub1 (expt 2 63)))
 
+(define (count-problem key v #:least [least 1] #:most [most int64-max])
+  (cond
+    [(and (exact-integer? v) (<= least v most)) #f]
+    [else
+     (define range
+       (if (= most int64-max)
+           (format "of at least ~a" least)
+           (format "from ~a to ~a" least most)))
+     (bounded-format "~a: expected an exact integer ~a, got ~e" key range v)]))
+
 (define (check-count who key v #:least [least 1] #:most [most int64-max])
-  (unless (and (exact-integer? v) (<= least v most))
-    (define range
-      (if (= most int64-max)
-          (format "of at least ~a" least)
-          (format "from ~a to ~a" least most)))
-    (raise-mlpack who "~a: expected an exact integer ~a, got ~e" key range v)))
+  (define problem (count-problem key v #:least least #:most most))
+  (when problem
+    (raise-mlpack who "~a" problem)))
+
+(define (flonum-problem key v)
+  (and (not (flonum? v)) (bounded-format "~a: expected a flonum, got ~e" key v)))
 
 (define (check-boolean who key v)
   (unless (boolean? v)

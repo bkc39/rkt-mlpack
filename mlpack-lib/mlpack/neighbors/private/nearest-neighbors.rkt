@@ -6,13 +6,22 @@
                   host-vector-memory
                   host-vector-ref
                   vector-slice)
+         (only-in mlpack/core/private/bounded-format bounded-format)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
+         (only-in mlpack/core/private/exn check-fields)
          (only-in mlpack/core/private/hyperparameters define-hyperparameters)
          (only-in mlpack/core/private/native define-native)
-         (only-in mlpack/core/private/scalars check-count check-matrix check-nonnegative check-result)
+         (only-in mlpack/core/private/scalars
+                  check-count
+                  check-matrix
+                  check-nonnegative
+                  check-result
+                  count-problem
+                  flonum-problem)
          (only-in "search.rkt"
                   fit-search-tree
+                  fitted-shape-problem
                   query-count
                   ranked
                   search
@@ -27,7 +36,17 @@
 
 (define-result nearest-neighbors-result
                (tree n-samples-fit n-features-in n-neighbors radius)
+               #:problem nearest-neighbors-problem
                #:public (n-samples-fit n-features-in))
+
+(define (nearest-neighbors-problem tree n-samples-fit n-features-in n-neighbors radius)
+  (cond
+    [(fitted-shape-problem tree n-samples-fit n-features-in)]
+    [(count-problem 'n-neighbors n-neighbors)]
+    [(flonum-problem 'radius radius)]
+    [(not (and (< -inf.0 radius +inf.0) (>= radius 0.0)))
+     (bounded-format "radius: expected a finite real of at least 0, got ~e" radius)]
+    [else #f]))
 
 (define-hyperparameters nearest-neighbors-params
   [n-neighbors 5]
@@ -46,11 +65,11 @@
   (check-count who 'n-neighbors n-neighbors)
   (check-nonnegative who 'radius radius)
   (define tree (fit-search-tree who X metric))
-  (nearest-neighbors-result tree
-                            (search-tree-rows tree)
-                            (search-tree-cols tree)
-                            n-neighbors
-                            (real->double-flonum radius)))
+  (define rows (search-tree-rows tree))
+  (define cols (search-tree-cols tree))
+  (define limit (real->double-flonum radius))
+  (check-fields who nearest-neighbors-problem tree rows cols n-neighbors limit)
+  (nearest-neighbors-result tree rows cols n-neighbors limit))
 
 (define (fitted-tree who result)
   (check-result who 'nearest-neighbors-result nearest-neighbors-result? result)
@@ -97,14 +116,8 @@
 
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
-           (only-in "search.rkt" fitted-shape-problem search-tree-codec))
-  (define (nearest-neighbors-problem tree n-samples-fit n-features-in n-neighbors radius)
-    (cond
-      [(fitted-shape-problem tree n-samples-fit n-features-in)]
-      [(zero? n-neighbors) "n-neighbors: expected an exact integer of at least 1, got 0"]
-      [(not (and (< -inf.0 radius +inf.0) (>= radius 0.0)))
-       (format "radius: expected a finite real of at least 0, got ~a" radius)]
-      [else #f]))
+           (only-in "search.rkt" search-tree-codec))
+  (provide nearest-neighbors-result)
   (define-model-kind nearest-neighbors-kind
                      nearest-neighbors-result
                      #:problem nearest-neighbors-problem

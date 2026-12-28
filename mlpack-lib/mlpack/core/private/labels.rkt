@@ -8,6 +8,7 @@
                   host-vector->list
                   host-vector?
                   list->host-vector)
+         (only-in "bounded-format.rkt" bounded-format)
          (only-in "exn.rkt" raise-mlpack)
          (only-in "saved.rkt"
                   boolean-codec
@@ -30,9 +31,13 @@
          labels-classes
          labels-codec
          labels-codes
+         labels-problem
          shares->labels)
 
 (struct labels (classes codes vector?))
+
+(define (labels-problem v)
+  (and (not (labels? v)) (bounded-format "labels: expected a fit's labels, got ~e" v)))
 
 (define (interned-symbol? v)
   (and (symbol? v) (symbol-interned? v)))

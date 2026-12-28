@@ -12,6 +12,7 @@
                      syntax/parse/pre)
          (only-in racket/match prop:match-expander)
          (only-in syntax/parse/define define-syntax-parse-rule)
+         (only-in "exn.rkt" problem-guard)
          (only-in "hyperparameters.rkt" key->keyword)
          (only-in "let-result.rkt" prop:accessors))
 
@@ -123,9 +124,12 @@
 
 (define-syntax-parse-rule (define-result result:id
                                          (field:id ...+)
+                                         (~optional (~seq #:problem problem:expr))
                                          (~var type (exposed #'result #'(field ...))))
+  #:with (value ...) (generate-temporaries #'(field ...))
   (begin
     (struct result (field ...)
+      (~? (~@ #:guard (problem-guard (lambda (value ...) (problem value ...)))))
       #:property prop:accessors
       (cons 'result (lambda () (list (cons 'type.name type.name.accessor) ...))))
     (define-syntax type.exported type.value)

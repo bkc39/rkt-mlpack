@@ -142,6 +142,12 @@ version, and it drafts both archives.
    `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
    written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
    committed model file: a change of format adds `models/v2/`.
+8. If a private result's fields can be wrong, one procedure says how, and
+   `define-model-kind` takes it as `#:problem`. `define-result` takes it too when
+   it is cheap beside a fit, and the fit then runs it first with `check-fields`,
+   so that a refusal names the fit. A `flat-tree` refuses in its own name inside a
+   fit too, which only a fault in the native copy could reach. The two
+   k-neighbours results check on loading only, since theirs looks at every row.
 
 ## Tests
 

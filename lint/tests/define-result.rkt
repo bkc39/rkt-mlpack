@@ -3,7 +3,8 @@
 (require (only-in mlpack/core/private/define-result define-result)
          (only-in racket/match match-define))
 
-(provide make-computed
+(provide make-checked
+         make-computed
          make-matched
          make-private
          matched-second)
@@ -23,6 +24,14 @@
 (define (matched-second result)
   (match-define (matched-result _ second) result)
   second)
+
+(define-result checked-result (first) #:problem first-problem #:public (first))
+
+(define (first-problem first)
+  (and (negative? first) "a negative first"))
+
+(define (make-checked)
+  (checked-result 1))
 
 (define-result computed-result (items) #:public (size))
 

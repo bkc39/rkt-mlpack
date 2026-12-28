@@ -1,6 +1,8 @@
 #lang racket/base
 
 (require mlpack
+         (only-in (submod mlpack/density/private/kernel-density model)
+                  [kernel-density-result assembled])
          (only-in racket/list make-list)
          (only-in racket/match match-define match-lambda)
          rackunit
@@ -11,6 +13,8 @@
                   check-refusals
                   check-resident-growth
                   check-threads-agree
+                  huge
+                  huge-shown
                   noise)
          (only-in "private/model-bytes.rkt"
                   int64-max
@@ -123,6 +127,50 @@
                               (cons (invalid "kernel-density-result" message)
                                     (lambda () (bytes->model (sealed (forged overrides)))))])
                            forged-problems)))
+
+(define (by-hand #:tree [tree #f]
+                 #:n-samples-fit [n-samples-fit 3]
+                 #:n-features-in [n-features-in 1]
+                 #:bandwidth [bandwidth 1.0]
+                 #:kernel [kernel 'gaussian]
+                 #:rtol [rtol 0.0])
+  (match-define (assembled fitted _ _ _ _ _) (kernel-density-fit three-rows))
+  (assembled (or tree fitted) n-samples-fit n-features-in bandwidth kernel rtol))
+
+(test-case "a kernel density made by hand whose fields are wrong is refused where it is made"
+  (check-equal? (kernel-density-result-n-samples-fit (by-hand)) 3)
+  (check-refusals ["kernel-density-result: n-samples-fit: expected the tree's 3 rows, got 4"
+                   (by-hand #:n-samples-fit 4)]
+                  ["kernel-density-result: n-features-in: expected the tree's 1 columns, got 2"
+                   (by-hand #:n-features-in 2)]
+                  ["kernel-density-result: bandwidth: expected a finite real of more than 0, got 0.0"
+                   (by-hand #:bandwidth 0.0)]
+                  [(string-append "kernel-density-result: " kernel-message ", got 'cosine")
+                   (by-hand #:kernel 'cosine)]
+                  ["kernel-density-result: rtol: expected a real from 0 to 1, got 1.5"
+                   (by-hand #:rtol 1.5)]))
+
+(test-case "a kernel density made by hand with a field of the wrong type is refused in the field's name"
+  (define (refusal message)
+    (string-append "kernel-density-result: " message))
+  (check-refusals
+   [(refusal "tree: expected a tree of rows, got 'a") (by-hand #:tree 'a)]
+   [(refusal "n-samples-fit: expected the tree's 3 rows, got 'a") (by-hand #:n-samples-fit 'a)]
+   [(refusal "n-samples-fit: expected the tree's 3 rows, got 3.0") (by-hand #:n-samples-fit 3.0)]
+   [(refusal "n-features-in: expected the tree's 1 columns, got 1.0") (by-hand #:n-features-in 1.0)]
+   [(refusal "bandwidth: expected a flonum, got 'a") (by-hand #:bandwidth 'a)]
+   [(refusal "bandwidth: expected a flonum, got 1") (by-hand #:bandwidth 1)]
+   [(refusal "rtol: expected a flonum, got 'a") (by-hand #:rtol 'a)]
+   [(refusal "rtol: expected a flonum, got 1/2") (by-hand #:rtol 1/2)]))
+
+(test-case "a huge number in a kernel density made by hand is refused with a short message"
+  (define (refusal message)
+    (string-append "kernel-density-result: " message ", got " huge-shown))
+  (check-cheap-refusals
+   [(refusal "n-samples-fit: expected the tree's 3 rows") (by-hand #:n-samples-fit huge)]
+   [(refusal "n-features-in: expected the tree's 1 columns") (by-hand #:n-features-in huge)]
+   [(refusal "bandwidth: expected a flonum") (by-hand #:bandwidth huge)]
+   [(refusal "rtol: expected a flonum") (by-hand #:rtol huge)]))
 
 (test-case "an rtol of 1 or -0.0 and a subnormal bandwidth, which a fit keeps, load and save back"
   (for ([overrides (in-list '(((rtol 1.0)) ((rtol -0.0)) ((bandwidth 5e-324))))])
