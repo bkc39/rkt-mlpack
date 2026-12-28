@@ -311,6 +311,36 @@ A cut at any distance between them finds the crescents and the sample apart:
   (single-linkage-fit crescents #:distance-threshold 0.2)))
 ]
 
+@section[#:tag "clusters-that-overlap"]{Clusters that overlap}
+
+k-means knows only distances, and put 16 flowers in the wrong cluster. A Gaussian mixture
+gives every cluster its own size, shape and direction, and does better where they overlap:
+
+@examples[#:eval ev #:label #f
+(define mixture (gaussian-mixture-fit X #:n-components 3))
+(define components (host-vector->list (gaussian-mixture-predict mixture X)))
+(for/list ([same (in-list (group-by values (map list species components)))])
+  (append (first same) (list (length same))))
+]
+
+It also says how sure it is. These flowers have less than nine chances in ten of being
+where it put them:
+
+@examples[#:eval ev #:label #f
+(for/list ([chances (in-list
+                     (host-matrix->list* (gaussian-mixture-predict-proba mixture X)))]
+           [flower (in-naturals)]
+           #:when (< (apply max chances) 0.9))
+  (list flower (apply max chances)))
+]
+
+A mixture is a density too. It is low for a flower like none of the others:
+
+@examples[#:eval ev #:label #f
+(gaussian-mixture-score-samples mixture
+                                (list*->host-matrix '((5.8 2.7 4.1 1.0) (9 4 1 3))))
+]
+
 @section[#:tag "nearest-samples"]{Classes of the nearest samples}
 
 A new wine is probably of the same cultivar as the wines most like it.

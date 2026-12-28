@@ -31,7 +31,7 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
 | `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
 | `mlpack/naive-bayes` | Gaussian; later incremental updates | none |
-| `mlpack/mixture` | Gaussian mixtures (full, diagonal), hidden Markov models | none |
+| `mlpack/mixture` | Gaussian mixtures (full, diagonal); later hidden Markov models | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
 | `mlpack/neighbors` | nearest, furthest and range search, and votes and averages of neighbours; later kernel search | `rml-knn`, a small classifier |
@@ -158,6 +158,14 @@ Each is a rule for the shim, with a test.
 | A second batch of its incremental training gives wrong variances and priors that add up to more than 1 | Never train incrementally |
 | It gives NaN for a class with a variance of 0, and for a row far from every class | Refuse both |
 | It multiplies by a dense matrix where a diagonal is meant, so a prediction takes time in the square of the columns | Accept it; report upstream |
+| A mixture's fit starts with covariances that also hold the squares of the means | Start from our k-means, and let EM continue from that |
+| It takes one step fewer than its limit, and stops a step before scikit-learn | Ask for one more, and take one after it converges |
+| It holds the tolerance against the total log-likelihood | Multiply `tol` by the rows |
+| A diagonal fit goes to Armadillo's, which ignores the tolerance, hides failures and depends on the threads | Call the overload that weighs rows, with ones |
+| It caps a covariance's condition number at 1e5 | A policy of ours that adds `reg-covar` |
+| `Classify` gives ties to the last component, and underflows for diagonal covariances | Take the first largest of the log densities |
+| `DiscreteDistribution` draws its last value, however unlikely, where the running sum of its probabilities rounds to more than 1: with 0.3, 0.1, 0.6 and 0 the component of weight 0 was drawn most often | Scale the weights just below a sum of 1 before drawing |
+| Each step computes the densities twice, and a diagonal covariance through a dense product | Accept it; report upstream |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
 
@@ -202,6 +210,12 @@ Each is a rule for the shim, with a test.
   scikit-learn's is not. Over 20 draws of 600 × 3 normal values around 1.7e9 the
   two differed by up to 6e-6 of it at a deviation of 1e-3, and 1e-2 at 1e-6. On a
   draw at 1e-3 the labels were the same and the probabilities within 1.1e-12.
+
+- **Gaussian mixtures:** a fit runs on one thread, since more gave other last bits
+  and cost 2 to 36 times the processor time at 20,000 × 50. Ten steps there with 10
+  components took 5.6 s with diagonal covariances against scikit-learn's 0.36, and
+  6.5 s with full ones against 3.6. A fit of 100 full components of 500 columns
+  held 0.9 GB.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
