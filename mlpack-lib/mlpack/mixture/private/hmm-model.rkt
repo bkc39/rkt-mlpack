@@ -45,6 +45,7 @@
          check-as-start
          check-asked
          check-cells
+         check-components
          check-n-components
          check-sequences
          check-symbols
@@ -234,6 +235,17 @@
                   what
                   cause
                   most-cells)))
+
+;; A component takes 1.2 to 1.6 KB beside its numbers.
+(define most-components (expt 2 19))
+
+(define (check-components who n-components n-mix)
+  (unless (<= (* n-components n-mix) most-components)
+    (raise-mlpack who
+                  "n-mix: ~a by ~a components are too many, expected at most ~a"
+                  n-components
+                  n-mix
+                  most-components)))
 
 (define (largest-symbol X)
   (define memory (host-vector-memory X))

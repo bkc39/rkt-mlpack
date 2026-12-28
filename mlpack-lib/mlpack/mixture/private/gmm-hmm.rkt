@@ -33,6 +33,7 @@
                   chain-problem
                   check-as-start
                   check-cells
+                  check-components
                   check-n-components
                   check-sequences
                   copied-chain
@@ -125,6 +126,12 @@
   (match-lambda
     [(cons of-first-state _) (type-of of-first-state)]))
 
+(define (table-key n-components n-mix)
+  (cond
+    [(> n-mix 1) 'n-mix]
+    [(> n-components 1) 'n-components]
+    [else 'covariance-type]))
+
 (define (starting who warm-start X n-components n-mix covariance-type)
   (match warm-start
     [#f
@@ -132,9 +139,9 @@
      (check-count who 'n-mix n-mix #:most (host-matrix-rows X))
      (choice-code who 'covariance-type covariance-type-codes covariance-type)
      (check-cells who 'n-components n-components n-components)
-     (check-cells who 'n-mix n-components n-mix)
+     (check-components who n-components n-mix)
      (check-cells who
-                  'n-mix
+                  (table-key n-components n-mix)
                   (* n-components n-mix)
                   (covariance-cells covariance-type (host-matrix-cols X))
                   #:what "covariances")

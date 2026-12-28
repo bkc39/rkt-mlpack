@@ -319,8 +319,11 @@
 (test-case "a symbol, count or length far too large is refused at no cost that grows with it"
   (define enormous (expt 10 200000))
   (define many (blank-matrix 100000 1))
+  (define one-column (blank-matrix 1024 1))
   (define few-and-wide (blank-matrix 129 1024))
-  (define square (blank-matrix 1024 129))
+  (define tall (blank-matrix 1024 257))
+  (define wide (blank-matrix 900 1500))
+  (define two-rows (blank-matrix 2 11586))
   (check-cheap-refusals
    [(string-append "categorical-hmm-fit: X: a table of 2 by 1000000000001 probabilities, for the "
                    "symbol at element 1, is too large, expected at most 134217728")
@@ -340,24 +343,38 @@
    [(string-append "gmm-hmm-fit: n-components: a table of 100000 by 100000 probabilities is too "
                    "large, expected at most 134217728")
     (gmm-hmm-fit many #:n-components 100000 #:tol -1)]
-   [(string-append "gmm-hmm-fit: n-mix: a table of 10000 by 100000 probabilities is too large, "
-                   "expected at most 134217728")
+   ["gmm-hmm-fit: n-mix: 10000 by 100000 components are too many, expected at most 524288"
     (gmm-hmm-fit many #:n-components 10000 #:n-mix 100000 #:tol -1)]
+   ["gmm-hmm-fit: n-mix: 1024 by 1024 components are too many, expected at most 524288"
+    (gmm-hmm-fit one-column #:n-components 1024 #:n-mix 1024 #:tol -1)]
    [(string-append "gmm-hmm-fit: n-mix: a table of 129 by 1048576 covariances is too large, "
                    "expected at most 134217728")
     (gmm-hmm-fit few-and-wide #:n-components 3 #:n-mix 43 #:covariance-type 'full #:tol -1)]
-   [(string-append "gmm-hmm-fit: n-mix: a table of 1048576 by 129 covariances is too large, "
+   [(string-append "gmm-hmm-fit: n-mix: a table of 524288 by 257 covariances is too large, "
                    "expected at most 134217728")
-    (gmm-hmm-fit square #:n-components 1024 #:n-mix 1024 #:tol -1)]
+    (gmm-hmm-fit tall #:n-components 512 #:n-mix 1024 #:tol -1)]
+   [(string-append "gmm-hmm-fit: n-components: a table of 900 by 2250000 covariances is too large, "
+                   "expected at most 134217728")
+    (gmm-hmm-fit wide #:n-components 900 #:covariance-type 'full #:tol -1)]
+   [(string-append "gmm-hmm-fit: covariance-type: a table of 1 by 134235396 covariances is too "
+                   "large, expected at most 134217728")
+    (gmm-hmm-fit two-rows #:covariance-type 'full #:tol -1)]
    [(string-append "gaussian-hmm-fit: lengths: expected a sum of 2, the rows of X, got "
                    "#<exact number of more than 1024 bits>")
     (gaussian-hmm-fit (column 0 1) #:lengths (list enormous))]))
 
+(define later-fault "gmm-hmm-fit: tol: expected a finite real of at least 0, got -1")
+
+(test-case "the states may have 524,288 components in all, and no more"
+  (define X (blank-matrix 1024 1))
+  (check-refusals [later-fault (gmm-hmm-fit X #:n-components 512 #:n-mix 1024 #:tol -1)]
+                  ["gmm-hmm-fit: n-mix: 513 by 1024 components are too many, expected at most 524288"
+                   (gmm-hmm-fit X #:n-components 513 #:n-mix 1024 #:tol -1)]))
+
 (test-case "a table of covariances may have 134,217,728 cells, and no more"
-  (define later-fault "gmm-hmm-fit: tol: expected a finite real of at least 0, got -1")
   (check-refusals
    [later-fault (gmm-hmm-fit (blank-matrix 128 1024) #:n-mix 128 #:covariance-type 'full #:tol -1)]
-   [later-fault (gmm-hmm-fit (blank-matrix 1024 128) #:n-components 1024 #:n-mix 1024 #:tol -1)]))
+   [later-fault (gmm-hmm-fit (blank-matrix 1024 256) #:n-components 512 #:n-mix 1024 #:tol -1)]))
 
 (define (check-problems name result fields-with problems #:expected [expected "float64 arrays"])
   (check-all-refusals
