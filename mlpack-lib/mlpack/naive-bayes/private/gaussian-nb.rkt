@@ -300,6 +300,10 @@
   (classify who result X #:labels codes)
   (decode-labels labels (host-vector->list codes)))
 
+(module+ checks
+  (provide check-priors
+           check-varied))
+
 (module+ model
   (require (only-in mlpack/core/private/define-saved define-model-kind)
            (only-in mlpack/core/private/labels labels-codec))

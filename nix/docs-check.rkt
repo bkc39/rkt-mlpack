@@ -1,7 +1,7 @@
 #lang racket/base
 
-;; Fails unless the installed manual documents every export of `mlpack`, and
-;; the Racket examples of the file given run.
+;; Fails unless the installed manual documents every export of `mlpack` and
+;; `mlpack/extras`, and the Racket examples of the file given run.
 
 (require (only-in racket/file file->string)
          (only-in rackunit/docs-complete check-docs))
@@ -21,9 +21,10 @@
       (eval form))))
 
 (module+ main
-  (define missing (undocumented 'mlpack))
-  (unless (equal? missing "")
-    (raise-user-error 'docs-check "~a" missing))
+  (for ([module-path (in-list '(mlpack mlpack/extras))])
+    (define missing (undocumented module-path))
+    (unless (equal? missing "")
+      (raise-user-error 'docs-check "~a" missing)))
   (define blocks (racket-blocks (file->string (vector-ref (current-command-line-arguments) 0))))
   (when (null? blocks)
     (raise-user-error 'docs-check "no Racket example to run"))

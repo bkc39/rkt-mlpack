@@ -20,6 +20,7 @@ stdenvNoCC.mkDerivation {
       ../README.md
       ../mlpack
       ../mlpack-doc
+      ../mlpack-extras
       ../mlpack-lib
       (../. + "/${nativePackage}")
       ./docs-check.rkt
