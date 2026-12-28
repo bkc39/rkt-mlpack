@@ -179,7 +179,7 @@ Each is a rule for the shim, with a test.
 | Its diagonal Gaussian, with shares, divides by 1 - Σw² and not by their sum | The same emission type takes one step of mlpack's EM with one component |
 | `Generate` begins in state 0, whatever the initial probabilities | Draw the first state from them |
 | With known states, a state never left keeps a row of zeros | Make it uniform |
-| Each step starts a mixture emission again from k-means, which can lower the likelihood: by 45.8 on wine | An emission type of ours goes on from the mixture it has, by one step of mlpack's EM |
+| Each step starts a mixture emission again from k-means, which can lower the likelihood: by 45.8 in one step on wine, with 3 states of 2 full components | An emission type of ours goes on from the mixture it has, by one step of mlpack's EM |
 | That step makes the weights of a state that no row can be in NaN | Skip the step: the state keeps its mixture |
 | A step makes the transitions of a state that no row leaves equally likely, those of probability 0 in the start too. hmmlearn leaves a row of zeros there and refuses its own model afterwards | Accept it, and say so in the manual; upstream could keep the row it had |
 | A step gives a state that no row can be in equal probabilities for all symbols, those that the data lacks too. hmmlearn leaves a row of zeros there | Accept it, and say so in the manual |
@@ -297,8 +297,9 @@ Each is a rule for the shim, with a test.
   1.4 with `implementation="scaling"`. On 200 sequences of 100 rows they took 4.3
   and 4.5 against 2.4 and 6.3. Only full and diagonal covariances; no priors.
   States of 3 components, 5 of them, took 2.0 s and 2.3 s on one sequence of that
-  size against 1.3 and 1.8, and 1.4 and 1.8 on 200 against 4.5 and 9.4; a fit held
-  11 MB beside its rows. A component whose weight falls to 0 can have a mean far
+  size against 1.3 and 1.8, and 1.4 and 1.8 on 200 against 4.5 and 9.4. On a
+  busy machine, with the runs in turn, they took 3.1 and 3.6 against 1.7 and 2.9,
+  and 2.3 and 2.8 against 6.8 and 13.9. A fit held 11 MB beside its rows. A component whose weight falls to 0 can have a mean far
   outside the rows, as in a Gaussian mixture.
 
 - **Hidden Markov models, rows far off:** the transitions of a state that is all
@@ -316,9 +317,22 @@ Each is a rule for the shim, with a test.
   at every size. Asking for every row by itself ends both, but took 1.1 to 1.5 times
   as long for diagonal scores and probabilities, and up to 3.2 times for paths.
 
+- **Hidden Markov models, a fit in parts:** k steps and then j more can end elsewhere
+  than k + j at once. Where a state's probability falls below the smallest double, a
+  result holds 0 for it, so the next fit makes its transitions equally likely, while
+  one long fit still has the logarithm. Of 323 fits to random rows, with up to 3
+  states of 3 components, 2 steps and then 3 gave the bits of 5 in 249, and were
+  within 1e-12 of them in 46. In the other 28 the transitions alone differed.
+  `gaussian-hmm-fit` does the same.
+
 - **Categorical hidden Markov models:** a table of probabilities may take 1 GiB. A
   fit holds about four times that: with one state it took 258 MB for a table of 64,
   and 1,025 for one of 256, so a fit at the limit needs 4 GiB.
+
+- **Mixtures as states:** a table of covariances may take 1 GiB too, and a fit holds
+  nine to eleven times that: 1.1 GB for a full table of 128 MB, 2.2 for one of 256,
+  and 0.7 for a diagonal one of 64. `gaussian-hmm-fit` and `gaussian-mixture-fit` have
+  no such limit yet: 900 full covariances of 1,500 columns end the process.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).

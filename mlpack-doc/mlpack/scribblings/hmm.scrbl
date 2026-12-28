@@ -147,11 +147,17 @@ state.
 ]
 
 With @racket[states], the rows of each state are fitted as @racket[gaussian-mixture-fit] fits
-them, so each state needs at least @racket[n-mix] rows, and no fewer than 2.
+them, so each state needs at least @racket[(max n-mix 2)] rows.
 
 Otherwise the components start from a k-means within each state's cluster. If the cluster has
 fewer rows than @racket[n-mix], some of them start with weight 0. A component of weight 0
-stays at 0. A state that no row can be in keeps its mixture.}
+stays at 0. A state that no row can be in keeps its mixture.
+
+After a step a component's covariance is about its new mean; that of hmmlearn's @tt{GMMHMM} is
+about the mean before the step. On one long sequence a fit takes up to 1.9 times as long as
+@tt{GMMHMM} by default, and up to 2.2 times as long as @tt{GMMHMM} with
+@tt{implementation="scaling"}. On many short ones it takes 0.11 to 0.46 times as long as
+@tt{GMMHMM} by default.}
 
 @defproc[(gmm-hmm-params [params (or/c #f hash?) #f]
                          [#:warm-start warm-start (or/c #f gmm-hmm-result?) #f]
