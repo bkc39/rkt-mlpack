@@ -8,8 +8,8 @@
          (only-in racket/list make-list)
          (only-in racket/match match-define)
          rackunit
-         (only-in "private/laws.rkt" check-all-refusals check-refusals noise)
          (only-in "private/gaussian-fields.rkt" both-types column unit-spreads)
+         (only-in "private/laws.rkt" check-all-refusals check-refusals noise)
          (only-in "private/mixtures.rkt" by-hand fields fields-with problems two-groups))
 
 (define (one-group covariance-type)

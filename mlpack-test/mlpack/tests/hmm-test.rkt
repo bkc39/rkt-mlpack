@@ -70,13 +70,6 @@
            total)))
     (check-within row by-state 1e-10)))
 
-(define (in-pairs pairs)
-  (in-parallel (map car pairs) (map cdr pairs)))
-
-(define (argmax-weight weighed)
-  (for/fold ([best (cons #f -1.0)]) ([candidate (in-list weighed)])
-    (if (> (cdr candidate) (cdr best)) candidate best)))
-
 (test-case "scores, probabilities and paths are those of a sum over every path"
   (match-define (list _ _ emissionprob) (parameters (dice)))
   (check-every-path (dice)

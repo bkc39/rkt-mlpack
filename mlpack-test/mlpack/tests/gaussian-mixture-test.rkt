@@ -7,8 +7,8 @@
          (only-in racket/match match-define match-lambda)
          (only-in racket/math nan? pi sqr)
          rackunit
-         (only-in "private/laws.rkt" mean noise)
          (only-in "private/gaussian-fields.rkt" both-types column unit-spreads)
+         (only-in "private/laws.rkt" mean noise)
          (only-in "private/mixtures.rkt"
                   by-hand
                   fields
