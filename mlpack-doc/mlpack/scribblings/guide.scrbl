@@ -311,6 +311,37 @@ A cut at any distance between them finds the crescents and the sample apart:
   (single-linkage-fit crescents #:distance-threshold 0.2)))
 ]
 
+@section[#:tag "clusters-that-overlap"]{Clusters that overlap}
+
+k-means knows only distances, and put 16 flowers in the wrong cluster. A Gaussian mixture
+gives every cluster its own size, shape and direction, and does better where they overlap:
+
+@examples[#:eval ev #:label #f
+(define mixture (gaussian-mixture-fit X #:n-components 3))
+(define components (host-vector->list (gaussian-mixture-predict mixture X)))
+(for/list ([same (in-list (group-by values (map list species components)))])
+  (append (first same) (list (length same))))
+]
+
+It also says how sure it is. These flowers have less than nine chances in ten of being
+where it put them:
+
+@examples[#:eval ev #:label #f
+(for/list ([chances (in-list
+                     (host-matrix->list* (gaussian-mixture-predict-proba mixture X)))]
+           [flower (in-naturals)]
+           #:do [(define sure (apply max chances))]
+           #:when (< sure 0.9))
+  (list flower sure))
+]
+
+A mixture is a density too. It is low for a flower like none of the others:
+
+@examples[#:eval ev #:label #f
+(gaussian-mixture-score-samples mixture
+                                (list*->host-matrix '((5.8 2.7 4.1 1.0) (9 4 1 3))))
+]
+
 @section[#:tag "nearest-samples"]{Classes of the nearest samples}
 
 A new wine is probably of the same cultivar as the wines most like it.
@@ -409,44 +440,7 @@ it gets most of the held-out wines right:
 (gaussian-nb-predict-proba (gaussian-nb-fit wines cultivars) new-wine)
 ]
 
-@section[#:tag "density-of-samples"]{The density of samples}
-
-A histogram depends on where its bars start. @racket[kernel-density-fit] puts a
-small bump around every sample instead, and the density is their average. A small
-bandwidth shows every gap between the measurements of petals, and a large one hides
-the gap between setosa and the other species:
-
-@examples[#:eval ev #:label #f
-(define lengths (table->host-matrix iris #:columns '("petal-length")))
-(define centimetres (range 0 8 0.05))
-(define (density bandwidth)
-  (define fitted (kernel-density-fit lengths #:bandwidth bandwidth))
-  (define logs
-    (kernel-density-score-samples fitted (list*->host-matrix (map list centimetres))))
-  (map vector centimetres (map exp (host-vector->list logs))))
-(plot (for/list ([bandwidth (in-list '(0.1 0.3 1.0))]
-                 [color (in-naturals 1)])
-        (lines (density bandwidth)
-               #:color color
-               #:label (format "bandwidth ~a" bandwidth)))
-      #:x-label "petal length (cm)" #:y-label "density"
-      #:legend-anchor 'top-right)
-]
-
-A good bandwidth gives a high likelihood to flowers that were not fitted. Here one
-half of the flowers is fitted, and the other scored:
-
-@examples[#:eval ev #:label #f
-(define (every-other start)
-  (list*->host-matrix
-   (for/list ([row (in-list (host-matrix->list* lengths))]
-              [i (in-naturals start)]
-              #:when (even? i))
-     row)))
-(for/list ([bandwidth (in-list '(0.05 0.1 0.2 0.5 1.0))])
-  (define fitted (kernel-density-fit (every-other 0) #:bandwidth bandwidth))
-  (list bandwidth (kernel-density-score fitted (every-other 1))))
-]
+@include-section["guide-density.scrbl"]
 
 @section[#:tag "sharing-parameters"]{Sharing parameters}
 

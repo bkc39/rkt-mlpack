@@ -10,11 +10,12 @@ Racket bindings to the classical machine learning algorithms of
   regressor, and kernel density.
 - **Trees:** decision trees, random forests and extra trees for classes and
   targets, and AdaBoost for two classes.
+- **Mixtures:** Gaussian, with full or diagonal covariances.
 - **Naive Bayes:** Gaussian.
 - **Also:** scalers, matrices from tables, and saving and loading models.
 
-Mixtures, hidden Markov models, linear models, metric learning and recommenders
-are planned.
+Hidden Markov models, linear models, metric learning and recommenders are
+planned.
 
 ## Install
 

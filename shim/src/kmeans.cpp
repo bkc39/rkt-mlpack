@@ -1,3 +1,5 @@
+#include "kmeans.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -262,7 +264,21 @@ void start(int64_t init, const arma::mat& points, arma::mat& centres) {
   }
 }
 
+double stop_of(const arma::mat& points, double tol) {
+  return tol * arma::mean(arma::vec(arma::var(points, 1, 1)));
+}
+
 }  // namespace
+
+mlpackrkt::kmeans_found mlpackrkt::kmeans_clusters(const arma::mat& points,
+                                                   size_t clusters) {
+  arma::mat centres(points.n_rows, clusters);
+  plus_plus_centres(points, centres);
+  converge<lloyd>(points, centres, 300, stop_of(points, 1e-4));
+  assignment found(points.n_cols);
+  found.update(points, centres);
+  return {{found.labels.begin(), found.labels.end()}, centres};
+}
 
 int mlpackrkt_kmeans_fit(mlpackrkt_call* call,
                          const mlpackrkt_kmeans_options* options,
@@ -287,8 +303,7 @@ int mlpackrkt_kmeans_fit(mlpackrkt_call* call,
 
     const thread_count team(threads_for(rows * cols * clusters));
     mlpackrkt::seed_every_thread(static_cast<size_t>(options->random_state));
-    const double stop =
-        options->tol * arma::mean(arma::vec(arma::var(points, 1, 1)));
+    const double stop = stop_of(points, options->tol);
     double least = std::numeric_limits<double>::infinity();
     assignment found(rows);
     const int64_t runs = given ? 1 : std::max<int64_t>(options->n_init, 1);

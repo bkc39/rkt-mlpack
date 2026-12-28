@@ -4,6 +4,7 @@
          mlpack/core
          mlpack/decomposition
          mlpack/density
+         mlpack/mixture
          mlpack/model
          mlpack/naive-bayes
          mlpack/neighbors
@@ -15,6 +16,7 @@
                        mlpack/core
                        mlpack/decomposition
                        mlpack/density
+                       mlpack/mixture
                        mlpack/model
                        mlpack/naive-bayes
                        mlpack/neighbors

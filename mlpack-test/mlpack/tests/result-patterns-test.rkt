@@ -1,10 +1,11 @@
 #lang racket/base
 
 (require (only-in mlpack/core exn:fail:mlpack?)
-         (only-in racket/list append-map filter-map range remove-duplicates)
-         (only-in racket/match == match-define match-lambda)
+         (only-in mlpack/mixture gaussian-mixture-fit)
+         (only-in racket/list append-map filter-map remove-duplicates)
+         (only-in racket/match == match match-define match-lambda)
          rackunit
-         (only-in "private/model-probes.rkt" ->data probe-fit probe-name probes))
+         (only-in "private/model-probes.rkt" ->data probe-fit probe-name probes three-rows))
 
 ;; Each type, whether its struct is exported whole, and its pattern's keywords: a
 ;; whole type's in its fields' order.
@@ -39,6 +40,7 @@
     (random-forest-regressor-result opaque n-features-in feature-importances)
     (extra-trees-regressor-result opaque n-features-in feature-importances)
     (adaboost-classifier-result opaque classes n-features-in estimator-weights)
+    (gaussian-mixture-result whole weights means covariances converged n-iter lower-bound)
     (gaussian-nb-result opaque classes class-count class-prior theta var epsilon n-features-in)))
 
 (define names (map car types))
@@ -97,6 +99,12 @@
 (define (by-accessor name keys m)
   (for/list ([key (in-list keys)])
     ((evaluate (accessor name key)) m)))
+
+(define (other-values name fields)
+  (match name
+    ['gaussian-mixture-result
+     (by-accessor name fields (gaussian-mixture-fit three-rows #:n-components 2))]
+    [_ fields]))
 
 (define (check-matched name keys pattern)
   (define m (fitted name))
@@ -171,12 +179,14 @@
     (match-define (cons _ kept) stored)
     (define by-position (matcher (list (cons name fields) (cons 'list fields))))
     (define by-struct (matcher (list (list 'struct name fields) (cons 'list fields))))
-    (define change (evaluate `(lambda (value) (struct-copy ,name value [,first-field 'changed]))))
-    (define numbers (range (length fields)))
+    (define change
+      (evaluate `(lambda (value changed) (struct-copy ,name value [,first-field changed]))))
+    (define others (other-values name fields))
+    (match-define (cons changed _) others)
     (check-equal? (by-position m) stored (symbol->string name))
     (check-equal? (by-struct (apply (evaluate name) stored)) stored (symbol->string name))
-    (check-equal? (by-position (evaluate (cons name numbers))) numbers (symbol->string name))
-    (check-equal? (by-position (change m)) (cons 'changed kept) (symbol->string name))))
+    (check-equal? (by-position (apply (evaluate name) others)) others (symbol->string name))
+    (check-equal? (by-position (change m changed)) (cons changed kept) (symbol->string name))))
 
 (test-case "a module can export a type again whole, and its name keeps both patterns"
   (for-each evaluate
@@ -234,9 +244,10 @@
     (define (matcher-program . clauses)
       (program (cons 'match-lambda clauses)))
     (define m (fitted name))
-    (define made (apply (evaluate (program name)) fields))
+    (define others (other-values name fields))
+    (define made (apply (evaluate (program name)) others))
     (define by-position (evaluate (matcher-program (list (cons name fields) (cons 'list fields)))))
-    (check-equal? (by-position made) fields)
+    (check-equal? (by-position made) others)
     (check-equal? (map ->data (by-position m)) (map ->data (by-accessor name fields m)))
     (define keywords (map key->keyword fields))
     (define by-keyword (evaluate (matcher-program `[,(cons name keywords) 'matched] `[_ 'other])))
