@@ -23,6 +23,12 @@ compared them with scikit-learn, SciPy or a known answer.
   converts layouts and calls mlpack. Issues record what that leaves out.
 - `mlpack-lib` depends on `datasets-core`, for `mlpack/table`.
 
+## Proposed (2026-12-28)
+
+- **What is written in Racket alone is a package of its own**, `mlpack-extras`, in
+  this repository and with the tag's version (#108). Its name waits for the owner. A
+  wrapper for any engine stays a later, separate package.
+
 ## Families
 
 | Module | Algorithms | Racket on the CPU today |
@@ -30,7 +36,7 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/cluster` | k-means, DBSCAN, mean shift, single linkage | none |
 | `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
 | `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
-| `mlpack/naive-bayes` | Gaussian; later incremental updates | none |
+| `mlpack/naive-bayes` | Gaussian; in batches in `mlpack/extras` | none |
 | `mlpack/mixture` | Gaussian mixtures (full, diagonal) and hidden Markov models (Gaussian, categorical; mixtures to come) | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
@@ -155,7 +161,7 @@ Each is a rule for the shim, with a test.
 | mlpack has no forest of regression trees | Grow `DecisionTreeRegressor`s in the same loop |
 | A tree copies the node's weights for every column it tries | Accept it: extra trees take 2–3 times scikit-learn's time (#67) |
 | Naive Bayes divides a class's variance by one less than its rows, and adds an absolute 1e-10 | Scale by (n - 1) / n, and add scikit-learn's share of the largest variance |
-| A second batch of its incremental training gives wrong variances and priors that add up to more than 1 | Never train incrementally |
+| A second batch of its incremental training gives wrong variances and priors that add up to more than 1 | Never train incrementally: `mlpack/extras` merges the counts, means and variances |
 | It gives NaN for a class with a variance of 0, and for a row far from every class | Refuse both |
 | It multiplies by a dense matrix where a diagonal is meant, so a prediction takes time in the square of the columns | Accept it; report upstream |
 | A mixture's fit starts with covariances that also hold the squares of the means | Start from our k-means, and let EM continue from that |
@@ -221,6 +227,40 @@ Each is a rule for the shim, with a test.
   scikit-learn's is not. Over 20 draws of 600 × 3 normal values around 1.7e9 the
   two differed by up to 6e-6 of it at a deviation of 1e-3, and 1e-2 at 1e-6. On a
   draw at 1e-3 the labels were the same and the probabilities within 1.1e-12.
+
+- **Naive Bayes in batches:** a merged variance has fewer right digits as κ grows, a
+  column's mean over its deviation, since each merge rounds the mean to its last bit.
+  Rows that arrive in order lose more, because their roundings add up instead of
+  cancelling. The largest relative error of a variance over ten streams of 20,000 rows
+  of one class, against exact arithmetic, with scikit-learn's `partial_fit` on the
+  same rows:
+
+  | Rows | κ | One by one | scikit-learn | In tens | scikit-learn |
+  |---|---|---|---|---|---|
+  | Normal noise | 10⁶ | 1.1e-10 | 6.7e-11 | 7.6e-11 | 2.0e-11 |
+  | In order | 10⁶ | 1.4e-8 | 1.3e-9 | 3.5e-9 | 3.9e-10 |
+  | Normal noise | 1.7 × 10⁹ | 2.9e-7 | 2.4e-7 | 8.7e-8 | 9.6e-8 |
+  | In order | 1.7 × 10⁹ | 2.4e-5 | 1.1e-5 | 8.6e-6 | 1.7e-6 |
+
+  In hundreds, rows in order were up to 1.1e-9 and 1.8e-6 off. A million rows in order,
+  one by one at a κ of 10⁶, were 4.4e-8 off, and a million of noise at a mean of 0
+  6e-14. Over 100 random splits each of 30 and of 300 normal rows the error was up to
+  4.2e-10 at 10⁶ and 6.8e-7 at 1.7 × 10⁹, where scikit-learn's was 2.4e-10 and 3.8e-7.
+  scikit-learn divides the sum of rows times means by the rows; ours adds the means'
+  shares, since weights of 1e300 would overflow that sum. Where the rows so far weigh
+  1e10 to 1.8e16 times a batch, the larger share rounds the same way at every batch and
+  the mean drifts: after four rows of weight 3e15 at a κ of 1.7 × 10⁹, 20,000 single
+  rows of weight 1 left it 0.0077 deviations off and 200,000 left it 0.077, with the
+  variance still right. scikit-learn's form drifts there too, by 0.016 to 0.023 in a
+  simulation of 200,000 rows. Rows without weights would need about 1e10 before the
+  batch. A column of two neighbouring doubles, whose exact variance is about a last
+  place squared, came out 3,913 times that at 0.3 after 20,000 single rows. A
+  correction beside each mean would end all of these (#141).
+
+- **Naive Bayes on values a few last places apart:** `gaussian-nb-fit` gives the
+  variance of mlpack's one pass, and scikit-learn's `fit` the same: 1, 1 and 1 + 2⁻⁵¹
+  give 4.93e-32, where 4.38e-32 is exact. `gaussian-nb-partial-fit` from `#f` gives
+  the exact one.
 
 - **Gaussian mixtures:** a fit runs on one thread, since more gave other last bits
   and cost 2 to 36 times the processor time at 20,000 × 50. Ten steps there with 10

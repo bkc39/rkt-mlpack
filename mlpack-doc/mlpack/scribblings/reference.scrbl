@@ -4,8 +4,8 @@
 
 @defmodule[mlpack #:no-declare]
 
-This module provides everything below. Each section's own module provides that
-section's part.
+This module provides everything below but @secref["extras"]. Each section's own module
+provides that section's part.
 
 @local-table-of-contents[]
 
@@ -22,3 +22,4 @@ section's part.
 @include-section["forest.scrbl"]
 @include-section["boosting.scrbl"]
 @include-section["model.scrbl"]
+@include-section["extras.scrbl"]

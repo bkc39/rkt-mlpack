@@ -8,7 +8,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 . "$root/scripts/release/native-sources.sh"
-racket_packages=(mlpack mlpack-{lib,doc,test})
+racket_packages=(mlpack mlpack-{lib,extras,doc,test})
 packages=("${racket_packages[@]}" "${natives[@]}")
 tree=$(mktemp -d)
 trap 'rm -rf "${tree:?}"' EXIT
@@ -20,9 +20,9 @@ set_version() {
 set_native_version() {
   sed -i.bak "s/^(define native-version .*/(define native-version \"$1\")/" "$tree/mlpack-lib/info.rkt"
 }
-# ask NAME OLD NEW: the version of NAME that mlpack asks for.
+# ask PACKAGE NAME OLD NEW: the version of NAME that PACKAGE asks for.
 ask() {
-  sed -i.bak "s/(\"$1\" #:version \"$2\")/(\"$1\" #:version \"$3\")/" "$tree/mlpack/info.rkt"
+  sed -i.bak "s/(\"$2\" #:version \"$3\")/(\"$2\" #:version \"$4\")/" "$tree/$1/info.rkt"
 }
 # pin NAME TEXT: what mlpack-lib has after the native package NAME's platform.
 pin() {
@@ -75,9 +75,9 @@ everything 1.2
 sed -i.bak '/^(define native-version /d' "$tree/mlpack-lib/info.rkt"
 expect 1 v1.2 "the native-version in mlpack-lib/info.rkt is missing"
 
-for name in mlpack-{lib,doc}; do
+for name in mlpack-{lib,extras,doc}; do
   everything 1.2
-  ask "$name" 1.2 1.1
+  ask mlpack "$name" 1.2 1.1
   expect 1 v1.2 "mlpack/info.rkt asks for $name 1.1"
   everything 1.2
   sed -i.bak "s/(\"$name\" #:version \"1.2\")/\"$name\"/" "$tree/mlpack/info.rkt"
@@ -88,6 +88,12 @@ for package in mlpack-{doc,test}; do
   sed -i.bak 's/"mlpack-lib"/("mlpack-lib"\n  #:version "1.1")/' "$tree/$package/info.rkt"
   expect 1 v1.2 "$package/info.rkt asks for mlpack-lib 1.1"
 done
+everything 1.2
+ask mlpack-extras mlpack-lib 1.2 1.1
+expect 1 v1.2 "mlpack-extras/info.rkt asks for mlpack-lib 1.1"
+everything 1.2
+sed -i.bak 's/("mlpack-lib" #:version "1.2")/"mlpack-lib"/' "$tree/mlpack-extras/info.rkt"
+expect 1 v1.2 "mlpack-extras/info.rkt asks for no version of mlpack-lib"
 for name in "${natives[@]}"; do
   everything 1.2
   pin "$name" ' #:version "1.1"'
@@ -112,8 +118,10 @@ released() {
   for package in "${racket_packages[@]}"; do
     set_version "$package" "$1" "$2"
   done
-  ask mlpack-lib "$1" "$2"
-  ask mlpack-doc "$1" "$2"
+  for package in mlpack-{lib,extras,doc}; do
+    ask mlpack "$package" "$1" "$2"
+  done
+  ask mlpack-extras mlpack-lib "$1" "$2"
   commit "the Racket packages are $2"
 }
 commit() {
@@ -135,6 +143,9 @@ released 1.1 1.2
 change mlpack-lib/main.rkt scripts/release/check-library.sh README.md
 expect 0 v1.2 "the Racket packages are 1.2, and the native ones stay at 1.1"
 expect 1 1.2 "the version in mlpack/info.rkt is 1.2"
+released 1.1 1.2
+change mlpack-extras/mlpack/extras.rkt
+expect 0 v1.2 "the Racket packages are 1.2, and the native ones stay at 1.1"
 for name in "${natives[@]}"; do
   pin "$name" ' #:version "1.1"'
 done
@@ -202,11 +213,14 @@ for package in "${racket_packages[@]}"; do
   set_version "$package" 1.2 1.1
   expect 1 v1.2 "the version in $package/info.rkt is 1.1"
 done
-for name in mlpack-{lib,doc}; do
+for name in mlpack-{lib,extras,doc}; do
   released 1.1 1.2
-  ask "$name" 1.2 1.1
+  ask mlpack "$name" 1.2 1.1
   expect 1 v1.2 "mlpack/info.rkt asks for $name 1.1"
 done
+released 1.1 1.2
+ask mlpack-extras mlpack-lib 1.2 1.1
+expect 1 v1.2 "mlpack-extras/info.rkt asks for mlpack-lib 1.1"
 
 # The native packages' release is the older one, by version.
 while read -r old new; do
@@ -251,6 +265,8 @@ everything 1.2
 outputs v1.2 "native-release=v1.2"
 outputs v1.3 ""
 released 1.1 1.2
+outputs v1.2 "native-release=v1.1"
+change mlpack-extras/mlpack/extras.rkt
 outputs v1.2 "native-release=v1.1"
 echo "; not committed" >>"$tree/shim/src/kmeans.cpp"
 outputs v1.2 ""

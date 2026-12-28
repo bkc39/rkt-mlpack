@@ -14,6 +14,7 @@ style of [rkt-cuml](https://github.com/bkc39/rkt-cuml)'s family modules.
 |---|---|
 | `shim/` | the C++ library `libmlpackrkt`, its header and GoogleTests |
 | `mlpack-lib/` | the Racket library |
+| `mlpack-extras/` | what is written in Racket alone, on the results of `mlpack-lib`; `(require mlpack)` does not have it |
 | `mlpack-test/` | the Racket tests |
 | `mlpack-x86_64-linux/`, `mlpack-aarch64-linux/`, `mlpack-aarch64-macosx/` | a package per platform for the native library, which is not in git |
 | `mlpack/` | the meta package that users install |
@@ -93,18 +94,18 @@ A release needs the owner's word. It is one of two kinds:
 
 - Everything: a change to what the native packages are made from
   (`native_sources` in `scripts/release/native-sources.sh`) raises
-  `native-version` and the `version` of all seven packages. The list errs on the
+  `native-version` and the `version` of all eight packages. The list errs on the
   safe side: `flake.nix`, all of `nix/`, the lock file, even for a formatter
   alone, and `shim/tests/` are in it.
 - The Racket packages: any other change raises the `version` of `mlpack`,
-  `mlpack-lib`, `mlpack-doc` and `mlpack-test`, and the native ones stay at the
-  release that built them.
+  `mlpack-lib`, `mlpack-extras`, `mlpack-doc` and `mlpack-test`, and the native
+  ones stay at the release that built them.
 
 In order:
 
-1. Set those versions, and the ones in `mlpack/info.rkt`'s `deps`, to the
-   release's. `native-version` is in `mlpack-lib/info.rkt`. `check-tag.sh` fails
-   the tag's run for anything else.
+1. Set those versions, and the ones in the `deps` of `mlpack/info.rkt` and
+   `mlpack-extras/info.rkt`, to the release's. `native-version` is in
+   `mlpack-lib/info.rkt`. `check-tag.sh` fails the tag's run for anything else.
 2. Run the workflow by hand on `master`. When it is green, tag the commit `vX`
    and push the tag: it runs again and drafts a GitHub release with all three
    archives, or with a link to the published release that has them.
@@ -118,6 +119,7 @@ In order:
    | `mlpack-aarch64-linux` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-aarch64-linux.zip` |
    | `mlpack-aarch64-macosx` | `https://github.com/bkc39/rkt-mlpack/releases/download/vX/mlpack-aarch64-macosx.zip` |
    | `mlpack-lib` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-lib#vX` |
+   | `mlpack-extras` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-extras#vX` |
    | `mlpack-doc` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-doc#vX` |
    | `mlpack-test` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack-test#vX` |
    | `mlpack` | `https://github.com/bkc39/rkt-mlpack.git?path=mlpack#vX` |
@@ -156,6 +158,10 @@ In order:
    so that a refusal names the fit. A `flat-tree` refuses in its own name inside a
    fit too, which only a fault in the native copy could reach. The two
    k-neighbours results check on loading only, since theirs looks at every row.
+9. A procedure that needs no entry point goes into `mlpack-extras/`. It may use
+   `mlpack-lib`'s private modules, since one tag releases both, so a change to one
+   of those can break it: the `racket` check runs both. Its manual entry is in
+   `extras.scrbl` and its tests are in `mlpack-test/`.
 
 ## Tests
 

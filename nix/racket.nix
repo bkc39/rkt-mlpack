@@ -12,6 +12,7 @@
 let
   packages = [
     "mlpack-lib"
+    "mlpack-extras"
     "mlpack-test"
     nativePackage
   ];

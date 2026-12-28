@@ -58,7 +58,7 @@ asked() {
     grep -oE '\("mlpack[^"]*"( +#:[a-z]+ +[^ ()]+)+ *\)|"mlpack[^"]*"' |
     sed -E 's/^\(?"([^"]*)"(.*#:version +"?([^ ")]*))?.*/\1 \3/'
 }
-for package in mlpack mlpack-{lib,doc,test}; do
+for package in mlpack mlpack-{lib,extras,doc,test}; do
   check "$package" version "$tag"
   while read -r name version; do
     if [[ " ${natives[*]} " != *" $name "* ]]; then
@@ -75,9 +75,11 @@ for package in "${natives[@]}"; do
   check "$package" version "$native_release" "$native_reason"
 done
 check mlpack-lib native-version "$native_release"
-for name in mlpack-{lib,doc}; do
+for name in mlpack-{lib,extras,doc}; do
   grep -q "^$name ." <(asked mlpack) || differs "mlpack/info.rkt asks for no version of $name"
 done
+grep -q "^mlpack-lib ." <(asked mlpack-extras) ||
+  differs "mlpack-extras/info.rkt asks for no version of mlpack-lib"
 
 if [ "$native_release" = "$tag" ]; then
   summary="every version is ${tag#v}"
