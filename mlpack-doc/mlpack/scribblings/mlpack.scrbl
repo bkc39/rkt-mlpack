@@ -18,10 +18,10 @@ optimization library. The tests compare results with scikit-learn.
 use of AI tools.
 
 Install it with @exec{raco pkg install mlpack}, which brings mlpack itself. It
-needs Racket 9.3 or later, on x86-64 Linux with glibc 2.17 or later and a
-processor with SSE4.2, or on arm64 macOS 14 or later. On any other platform
-@racket[(require mlpack)] raises an error that says so, unless the environment
-variable @envvar{MLPACK_NATIVE_LIB_PATH} names a directory whose
+needs Racket 9.3 or later, on x86-64 or aarch64 Linux with glibc 2.17 or later,
+or on arm64 macOS 14 or later. An x86-64 processor needs SSE4.2. On any other
+platform @racket[(require mlpack)] raises an error that says so, unless the
+environment variable @envvar{MLPACK_NATIVE_LIB_PATH} names a directory whose
 @filepath{lib/} holds a @filepath{libmlpackrkt} compiled for it.
 
 @local-table-of-contents[]

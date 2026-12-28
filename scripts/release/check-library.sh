@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Check that a library built by build-linux.sh or build-macos.sh needs nothing
-# that a user's computer may lack, and exports only its own functions.
+# that a user's computer may lack, exports only its own functions and, given a
+# package, is for its platform.
 set -euo pipefail
 
-[ $# -eq 1 ] || {
-  echo "usage: check-library.sh DIRECTORY" >&2
+[ $# -eq 1 ] || [ $# -eq 2 ] || {
+  echo "usage: check-library.sh DIRECTORY [PACKAGE]" >&2
   exit 2
 }
 cd "$1"
+package=${2:-}
 fail() {
   echo "check-library: $1" >&2
   exit 1
@@ -15,6 +17,20 @@ fail() {
 
 if [ "$(uname)" = Darwin ]; then
   library=libmlpackrkt.dylib
+  platform=$(lipo -archs "$library" | sed -E 's/^arm64 *$/aarch64/')-macosx
+else
+  library=libmlpackrkt.so
+  machine=$(LC_ALL=C readelf -h "$library" | sed -nE 's/^ *Machine: *//p')
+  case $machine in
+    *X86-64) platform=x86_64-linux ;;
+    AArch64) platform=aarch64-linux ;;
+    *) fail "$library is for $machine, which has no package" ;;
+  esac
+fi
+[ -z "$package" ] || [ "$package" = "mlpack-$platform" ] ||
+  fail "$library is for $platform, not for $package"
+
+if [ "$(uname)" = Darwin ]; then
   needed=$(otool -L "$library" | awk 'NR > 1 { print $1 }')
   allowed='^(@rpath/libmlpackrkt\.dylib|/usr/lib/.*|/System/Library/.*)$'
   exports=$(nm -gU "$library" | awk '{ print $3 }')
@@ -23,9 +39,8 @@ if [ "$(uname)" = Darwin ]; then
   macos=$(otool -l "$library" | awk '$1 == "minos" { print $2 }')
   echo "check-library: $library needs macOS $macos"
 else
-  library=libmlpackrkt.so
   needed=$(readelf -d -- *.so* | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-  allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-x86-64\.so\.2)$'
+  allowed='^(libgomp-mlpackrkt\.so\.1|lib(c|m)\.so\.6|lib(dl|pthread)\.so\.[02]|ld-linux-(x86-64\.so\.2|aarch64\.so\.1))$'
   exports=$(nm -D --defined-only "$library" | awk '{ print $3 }')
   prefix=mlpackrkt_
   glibc=$(objdump -T -- *.so* | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1)
