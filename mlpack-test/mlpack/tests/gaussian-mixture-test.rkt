@@ -159,6 +159,18 @@
     (define continued (gaussian-mixture-fit two-groups #:warm-start fitted))
     (check-equal? (->data (gaussian-mixture-result-weights continued)) '(1.0 0.0))))
 
+(test-case "a component that reaches no row does not change the count of steps"
+  (define (steps start)
+    (define fitted (gaussian-mixture-fit two-groups #:warm-start start #:max-iter 5 #:tol 0))
+    (list (gaussian-mixture-result-n-iter fitted) (gaussian-mixture-result-converged fitted)))
+  (for ([covariance-type (in-list both-types)]
+        [spread (in-list '(((90)) (90)))])
+    (define near (by-hand covariance-type '(1/2 1/2) '((4) (7)) (list spread spread)))
+    (define far
+      (by-hand covariance-type '(1/4 1/4 1/2) '((4) (7) (1e200)) (list spread spread spread)))
+    (check-equal? (steps near) '(5 #f))
+    (check-equal? (steps far) '(5 #f))))
+
 (test-case "a component that reaches no row keeps its weight where a fit may take no step"
   (for ([covariance-type (in-list both-types)]
         [spread (in-list '((((1)) ((1))) ((1) (1))))])
