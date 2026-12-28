@@ -94,6 +94,6 @@ deviations and 8.9e-15 at 1.7e9. Three things cost digits:
  @item{A start from a @racket[gaussian-nb-fit], which rounds its means. After 1,000 rows in
        one fit and 1,000 one at a time, the second thousand a deviation higher, the largest
        error was 5.4e-10 at a mean of 1e6 deviations and 9.0e-7 at 1.7e9. Starting with
-       @racket[#f] avoids it.}]
+       @racket[#f] avoids it.}]}
 
 @(close-eval ev)
