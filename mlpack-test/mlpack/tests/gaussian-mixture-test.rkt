@@ -159,6 +159,13 @@
     (define continued (gaussian-mixture-fit two-groups #:warm-start fitted))
     (check-equal? (->data (gaussian-mixture-result-weights continued)) '(1.0 0.0))))
 
+(test-case "a component that reaches no row keeps its weight where a fit may take no step"
+  (for ([covariance-type (in-list both-types)]
+        [spread (in-list '((((1)) ((1))) ((1) (1))))])
+    (define start (by-hand covariance-type '(1/4 3/4) '((1e200) (5)) spread))
+    (check-equal? (parameters (gaussian-mixture-fit two-groups #:warm-start start #:max-iter 0))
+                  (parameters start))))
+
 (test-case "the largest tolerance stops a fit after two steps"
   (for ([covariance-type (in-list both-types)])
     (define fitted
