@@ -116,8 +116,8 @@
     ("states: no row is in state 1" . ,(hash '#:states (symbols 0 0 3 3) '#:n-components 4))))
 
 (define (n-mix-faults start)
-  `(("n-mix: expected 2, the components of each state of warm-start, got 1" . ,(hash '#:warm-start start
-                                                                                     '#:n-mix 1))
+  `(("n-mix: expected 2, the components of each state of warm-start, got 1"
+     . ,(hash '#:warm-start start '#:n-mix 1))
     ("n-mix: expected an exact integer from 1 to 4, got 5" . ,(hash '#:n-mix 5))
     ("n-mix: expected an exact integer from 1 to 4, got 0" . ,(hash '#:n-mix 0))))
 
@@ -230,9 +230,7 @@
                    #:states states
                    #:reg-covar reg-covar))
     (define states (symbols 0 0 1 1))
-    (check-refusals [message (fit 0)]
-                    [message (fit 0 #:n-mix 1)]
-                    [message (fit 0 #:states states)])
+    (check-refusals [message (fit 0)] [message (fit 0 #:n-mix 1)] [message (fit 0 #:states states)])
     (check-true (hmm-result? (fit 1e-6)))
     (check-true (hmm-result? (fit 1e-6 #:n-mix 4)))
     (check-true (hmm-result? (fit 1e-6 #:states states)))
@@ -379,5 +377,5 @@
     (apply gmm-hmm-result chances transmat weights means covariances stopping))
   (check-refusals [types (made (car means) covariances)]
                   [types (made (map ->data means) covariances)]
-                  [types (made means (car covariances))]
+                  [types (made means (car (car covariances)))]
                   [types (made means (map ->data covariances))]))

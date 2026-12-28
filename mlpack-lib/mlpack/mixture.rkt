@@ -9,5 +9,5 @@
 (provide (except-out (all-from-out "mixture/private/categorical-hmm.rkt") categorical-hmm-model)
          (except-out (all-from-out "mixture/private/gaussian-hmm.rkt") gaussian-hmm-model)
          (all-from-out "mixture/private/gaussian-mixture.rkt")
-         (all-from-out "mixture/private/gmm-hmm.rkt")
+         (except-out (all-from-out "mixture/private/gmm-hmm.rkt") gmm-hmm-model)
          (all-from-out "mixture/private/hmm.rkt"))

@@ -96,7 +96,7 @@
 
 (define (blank-model n-components symbols)
   (define-values (startprob transmat) (blank-chain n-components))
-  (model 'categorical symbols startprob transmat #f #f (blank-matrix n-components symbols)))
+  (model 'categorical symbols startprob transmat #f #f #f (blank-matrix n-components symbols)))
 
 ;; In arrays of its own.
 (define (categorical-hmm-model result)
@@ -106,6 +106,7 @@
          (host-matrix-cols emissionprob)
          startprob-copy
          transmat-copy
+         #f
          #f
          #f
          (copy-matrix emissionprob)))
@@ -128,7 +129,7 @@
            #:tol tol
            #:n-iter n-iter
            #:random-state random-state))
-  (match-define (model _ _ startprob transmat _ _ emissionprob) fitted)
+  (match-define (model _ _ startprob transmat _ _ _ emissionprob) fitted)
   (define fields (list* startprob transmat emissionprob stopping))
   (apply check-fields who categorical-hmm-problem fields)
   (apply categorical-hmm-result fields))

@@ -85,16 +85,16 @@
      (apply column rows)
      (for/list ([x (in-list rows)])
        (list (normal-density x 0) (normal-density x 5))))
-    (check-every-path
-     (mixture-by-hand covariance-type
-                      '(0.5 0.5)
-                      '((0.9 0.1) (0.2 0.8))
-                      '((0.25 0.75) (1 0))
-                      '(((0) (3)) ((5) (2)))
-                      (list covariances covariances))
-     (apply column rows)
-     (for/list ([x (in-list rows)])
-       (list (+ (* 0.25 (normal-density x 0)) (* 0.75 (normal-density x 3))) (normal-density x 5))))))
+    (check-every-path (mixture-by-hand covariance-type
+                                       '(0.5 0.5)
+                                       '((0.9 0.1) (0.2 0.8))
+                                       '((0.25 0.75) (1 0))
+                                       '(((0) (3)) ((5) (2)))
+                                       (list covariances covariances))
+                      (apply column rows)
+                      (for/list ([x (in-list rows)])
+                        (list (+ (* 0.25 (normal-density x 0)) (* 0.75 (normal-density x 3)))
+                              (normal-density x 5))))))
 
 (test-case "the values of a scored, decoded and predicted sequence are those worked out before"
   (match-define (list path _ best _ score) (answers (dice) throws))
@@ -316,7 +316,10 @@
                [i (in-naturals)])
       (for/list ([b (in-list (apply map list offsets))]
                  [j (in-naturals)])
-        (+ (expected (map * a b)) (if (= i j) (expected variances) 0)))))
+        (+ (expected (map * a b))
+           (if (= i j)
+               (expected variances)
+               0)))))
   (values centre spread))
 
 (define (check-emission m state drawn)

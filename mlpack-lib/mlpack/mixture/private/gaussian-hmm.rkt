@@ -96,6 +96,7 @@
          cols
          startprob
          transmat
+         #f
          (blank-matrix n-components cols)
          (blank-matrix n-components cells)
          #f))
@@ -108,6 +109,7 @@
          (host-matrix-cols means)
          startprob-copy
          transmat-copy
+         #f
          (copy-matrix means)
          (copied-block covariances)
          #f))
@@ -131,7 +133,7 @@
            #:reg-covar reg-covar
            #:n-iter n-iter
            #:random-state random-state))
-  (match-define (model type cols startprob transmat means block _) fitted)
+  (match-define (model type cols startprob transmat _ means block _) fitted)
   (define covariances (block->covariances block cols #:diagonal? (eq? type 'diag)))
   (define fields (list* startprob transmat means covariances stopping))
   (apply check-fields who gaussian-hmm-problem fields)

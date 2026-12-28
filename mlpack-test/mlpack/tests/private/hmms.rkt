@@ -193,20 +193,19 @@
 
 (define (starts)
   (define iris (load-iris))
-  (append
-   (for*/list ([covariance-type (in-list both-types)]
-               [start
-                (in-list
-                 (list
-                  (gaussian-hmm-fit iris #:n-components 3 #:covariance-type covariance-type #:n-iter 0)
-                  (gmm-hmm-fit iris
-                               #:n-components 3
-                               #:n-mix 2
-                               #:covariance-type covariance-type
-                               #:n-iter 0)))])
-     (list start iris '(50 60 40)))
-   (let ([X (drawn-symbols 400 6)])
-     (list (list (categorical-hmm-fit X #:n-components 3 #:n-iter 0) X '(150 1 249))))))
+  (append (for*/list ([covariance-type (in-list both-types)]
+                      [start (in-list (list (gaussian-hmm-fit iris
+                                                              #:n-components 3
+                                                              #:covariance-type covariance-type
+                                                              #:n-iter 0)
+                                            (gmm-hmm-fit iris
+                                                         #:n-components 3
+                                                         #:n-mix 2
+                                                         #:covariance-type covariance-type
+                                                         #:n-iter 0)))])
+            (list start iris '(50 60 40)))
+          (let ([X (drawn-symbols 400 6)])
+            (list (list (categorical-hmm-fit X #:n-components 3 #:n-iter 0) X '(150 1 249))))))
 
 (define (for-each-start check)
   (for ([start+X (in-list (starts))])
@@ -241,15 +240,15 @@
           (stopping-fields overrides)))
 
 (define (mixture-fields-with overrides)
-  (append
-   (common-fields overrides)
-   (list (matrix (setting overrides 'weights '((0.5 0.5) (0.25 0.75))))
-         (map matrix (setting overrides 'means '(((0.0 0.0) (3.0 3.0)) ((5.0 0.0) (5.0 2.0)))))
-         (map covariances->host
-              (setting overrides
-                       'covariances
-                       `((full ,unit ((2.0 1.0) (1.0 2.0))) (full ((4.0 0.0) (0.0 9.0)) ,unit)))))
-   (stopping-fields overrides)))
+  (append (common-fields overrides)
+          (list (matrix (setting overrides 'weights '((0.5 0.5) (0.25 0.75))))
+                (map matrix (setting overrides 'means '(((0.0 0.0) (3.0 3.0)) ((5.0 0.0) (5.0 2.0)))))
+                (map covariances->host
+                     (setting overrides
+                              'covariances
+                              `((full ,unit ((2.0 1.0) (1.0 2.0))) (full ((4.0 0.0) (0.0 9.0))
+                                                                         ,unit)))))
+          (stopping-fields overrides)))
 
 (define (categorical-fields-with overrides)
   (append (common-fields overrides)

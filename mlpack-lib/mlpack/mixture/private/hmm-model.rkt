@@ -34,8 +34,7 @@
                   check-nonnegative
                   check-width
                   count-problem)
-         (only-in racket/math nan?)
-         (only-in racket/set list->seteqv set-member?))
+         (only-in racket/math nan?))
 
 (provide (struct-out model)
          ask-model
@@ -55,8 +54,9 @@
          train)
 
 ;; The arrays that the shim reads, and a fit writes. means and block are #f for symbols,
-;; and emissionprob for Gaussians. block is laid out as C reads the covariances.
-(struct model (kind n-features startprob transmat means block emissionprob))
+;; emissionprob for Gaussians, and weights for all but mixtures. means and block are laid
+;; out as C reads them.
+(struct model (kind n-features startprob transmat weights means block emissionprob))
 
 (define-cstruct _sequences
   ([rows _pointer]
@@ -119,16 +119,19 @@
   (host-vector-length (model-startprob m)))
 
 (define (call-with-model who m entry)
+  (define weights (model-weights m))
   (define hmm
     (make-hmm (host-vector-memory (model-startprob m))
               (host-matrix-memory (model-transmat m))
-              #f
+              (matrix-memory weights)
               (matrix-memory (model-means m))
               (matrix-memory (model-block m))
               (matrix-memory (model-emissionprob m))
               (hash-ref kind-codes (model-kind m))
               (states-of m)
-              1
+              (if weights
+                  (host-matrix-cols weights)
+                  1)
               (model-n-features m)))
   (call-native who
                (lambda (call)
@@ -241,6 +244,7 @@
                         X
                         #:given? given?
                         #:states states
+                        #:least-rows least-rows
                         #:n-components n-components
                         #:tol tol
                         #:reg-covar [reg-covar 0]
@@ -253,17 +257,27 @@
   (when states
     (when given?
       (raise-mlpack who "states: expected #f with a warm-start"))
-    (check-states who states (rows-of X) n-components)))
+    (check-states who states (rows-of X) n-components least-rows)))
 
-(define (check-states who states rows n-components)
+(define (check-states who states rows n-components least-rows)
   (unless (int64-vector? states)
     (raise-mlpack who "states: expected an int64 host-vector or #f, got ~e" states))
   (check-length who 'states states rows)
   (check-integers who 'states "values" states (sub1 n-components))
-  (define seen (list->seteqv (host-vector->list states)))
+  (define counts (make-hasheqv))
+  (for ([state (in-list (host-vector->list states))])
+    (hash-update! counts state add1 0))
   (for ([state (in-range n-components)]
-        #:unless (set-member? seen state))
-    (raise-mlpack who "states: no row is in state ~a" state)))
+        #:unless (hash-has-key? counts state))
+    (raise-mlpack who "states: no row is in state ~a" state))
+  (for* ([state (in-range n-components)]
+         [count (in-value (hash-ref counts state))]
+         #:when (< count least-rows))
+    (raise-mlpack who
+                  "states: expected at least ~a rows in state ~a, got ~a"
+                  least-rows
+                  state
+                  count)))
 
 (define (train who
                X
@@ -271,6 +285,7 @@
                #:given? given?
                #:lengths lengths
                #:states states
+               #:least-rows [least-rows 1]
                #:n-components n-components
                #:tol tol
                #:reg-covar [reg-covar 0]
@@ -280,6 +295,7 @@
                   X
                   #:given? given?
                   #:states states
+                  #:least-rows least-rows
                   #:n-components n-components
                   #:tol tol
                   #:reg-covar reg-covar

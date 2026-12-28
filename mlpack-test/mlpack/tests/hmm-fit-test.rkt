@@ -86,8 +86,7 @@
   (define (ordered xs)
     (permuted order xs))
   (match-define (list* startprob transmat of-states) (parameters m))
-  (made-like m
-             (list* (ordered startprob) (ordered (map ordered transmat)) (map ordered of-states))))
+  (made-like m (list* (ordered startprob) (ordered (map ordered transmat)) (map ordered of-states))))
 
 (test-case "a start with its states in another order gives them back in that order"
   (define order '(2 0 1))
@@ -153,15 +152,15 @@
   (define (enlarged m)
     (match-define (list others ... means covariances) (parameters m))
     (made-like m (append others (list (scaled 128 means) (scaled 16384 covariances)))))
-  (for-each-start
-   (lambda (start X lengths)
-     (unless (categorical-hmm-result? start)
-       (define larger (continued (enlarged start) (like X (scaled 128 (->data X))) lengths 10))
-       (define plain (continued start X lengths 10))
-       (check-parameters-near larger (enlarged plain) 1e-12)
-       (check-within (log-likelihood-of larger)
-                     (- (log-likelihood-of plain) (* 150 4 (log 128)))
-                     1e-9)))))
+  (for-each-start (lambda (start X lengths)
+                    (unless (categorical-hmm-result? start)
+                      (define larger
+                        (continued (enlarged start) (like X (scaled 128 (->data X))) lengths 10))
+                      (define plain (continued start X lengths 10))
+                      (check-parameters-near larger (enlarged plain) 1e-12)
+                      (check-within (log-likelihood-of larger)
+                                    (- (log-likelihood-of plain) (* 150 4 (log 128)))
+                                    1e-9)))))
 
 (test-case "sequences scored together are the sum of each alone, with the same bits elsewhere"
   (for-each-start
