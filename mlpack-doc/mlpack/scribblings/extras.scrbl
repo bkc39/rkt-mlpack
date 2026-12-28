@@ -71,7 +71,24 @@ variance that is still 0 is refused, so the first batch needs rows that differ:
 (eval:error (gaussian-nb-partial-fit #f (list*->host-matrix '((1))) '(calm)))
 ]
 
+scikit-learn's @tt{partial_fit} differs in four ways:
+
+@itemlist[
+ @item{It needs a @tt{classes} argument with the first batch.}
+ @item{Its @tt{epsilon_} comes from the last batch alone, and is 0 after a batch of one
+       row. @racket[gaussian-nb-result-epsilon] comes from all the rows so far.}
+ @item{Its @tt{epsilon_} leaves out the weights. Here a weight of 2 counts as two rows.}
+ @item{It takes a first batch without variance.}]
+
 Where a column's values are far from 0 and close together, a merged variance has fewer
-right digits: at a mean of a million deviations, about 10 of 16.}
+right digits, and fewer still if the rows arrive in order, as times do. In streams of
+20,000 rows, one at a time, the relative error was at most:
+
+@tabular[#:style 'boxed #:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list "Mean, in deviations" "In random order" "In order")
+       (list "1e6" "1.1e-10" "1.4e-8")
+       (list "1.7e9" "2.9e-7" "2.4e-5"))]
+
+Larger batches lose less: in batches of 10, rows in order lost 3.5e-9 and 8.6e-6.}
 
 @(close-eval ev)
