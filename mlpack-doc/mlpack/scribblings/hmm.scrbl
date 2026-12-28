@@ -147,8 +147,10 @@ integers from 0, below @racket[n-features]. If that is @racket[#f], the largest 
 The probabilities of the symbols start at random. The first steps from there can gain so
 little that the default @racket[tol] ends the fit, as it does here.
 
-A symbol that @racket[X] does not have gets probability 0, and a later sequence with it is
-impossible.}
+After a step, or a fit with @racket[states], a symbol of the model that @racket[X] lacks has
+probability 0 in every state that some row can be in. A state that no row can be in gets equal
+probabilities for all symbols. A later sequence with the symbol is then impossible, unless
+such a state can give it.}
 
 @defproc[(categorical-hmm-params [params (or/c #f hash?) #f]
                                  [#:warm-start warm-start (or/c #f categorical-hmm-result?) #f]

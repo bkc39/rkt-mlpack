@@ -174,6 +174,7 @@ Each is a rule for the shim, with a test.
 | `Generate` begins in state 0, whatever the initial probabilities | Draw the first state from them |
 | With known states, a state never left keeps a row of zeros | Make it uniform |
 | A step makes the transitions of a state that no row leaves equally likely, those of probability 0 in the start too. hmmlearn leaves a row of zeros there and refuses its own model afterwards | Accept it, and say so in the manual; upstream could keep the row it had |
+| A step gives a state that no row can be in equal probabilities for all symbols, those that the data lacks too. hmmlearn leaves a row of zeros there | Accept it, and say so in the manual |
 | A step's transitions from a state all but never left do not add up to 1, as they are shares of a number whose logarithm rounds | Divide them by their sum. What is lost stays lost: see the known limits |
 | Each step computes the densities twice, a row at a time | Accept it; report upstream |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
@@ -250,10 +251,12 @@ Each is a rule for the shim, with a test.
   row 1.4e154 away is out of reach, but as a first row `hmm-predict` and
   `hmm-decode` answer it where `hmm-predict-proba` refuses it and `hmm-score` gives
   `-inf.0`. A path can also score above its sequence, by rounding, where a full
-  covariance is all but singular: by up to 3e-8 of the score for fits of 2 to 3
-  rows of 3 to 4 columns with values up to 100, and 6e-5 up to 10,000. Asking for
-  every row by itself ends both, but took 1.1 to 1.5 times as long for diagonal
-  scores and probabilities, and up to 3.2 times for paths.
+  covariance is all but singular, and by more the larger the values. The most
+  measured, as a share of the score, was 3.2e-8 for 3 rows of 4 columns with values
+  up to 100, 3.6e-4 for 2 of 3 up to 10,000, 7.4e-4 for 3 to 6 of 8 up to 15,000 and
+  1.1e-2 for 2 of 4 up to 150,000. For 50 rows of 4 and 200 of 10 it was about 1e-15
+  at every size. Asking for every row by itself ends both, but took 1.1 to 1.5 times
+  as long for diagonal scores and probabilities, and up to 3.2 times for paths.
 
 - **Categorical hidden Markov models:** a table of probabilities may take 1 GiB. A
   fit holds about four times that: with one state it took 258 MB for a table of 64,
