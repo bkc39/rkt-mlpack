@@ -177,17 +177,9 @@
   (define b-part (fl- sum a))
   (values sum (fl+ (fl- a (fl- sum b-part)) (fl- b b-part))))
 
-(define (two-sums xs ys)
-  (define n (flvector-length xs))
-  (define sums (make-flvector n))
-  (define lows (make-flvector n))
-  (for ([x (in-flvector xs)]
-        [y (in-flvector ys)]
-        [i (in-naturals)])
-    (define-values (sum low) (two-sum x y))
-    (flvector-set! sums i sum)
-    (flvector-set! lows i low))
-  (values sums lows))
+(define (low-part a b)
+  (define-values (_ low) (two-sum a b))
+  low)
 
 (define (elementwise combine xs ys)
   (for/flvector #:length (flvector-length xs)
@@ -208,10 +200,9 @@
   (define-values (shifts _) (moments start))
   (define nearly (elementwise fl+ start shifts))
   (define-values (corrections squares) (moments nearly))
-  (define-values (means lows) (two-sums nearly corrections))
   (statistics (class-sums codes weights classes)
-              means
-              lows
+              (elementwise fl+ nearly corrections)
+              (elementwise low-part nearly corrections)
               (elementwise (lambda (square correction) (fl- square (fl* correction correction)))
                            squares
                            corrections)))
@@ -227,7 +218,8 @@
                (fl+ (fl* light-share (fl- light-variance variance))
                     (fl* step (fl* heavy-share apart))))))
 
-;; Of equal weights the higher mean moves, which gives both orders the same bits.
+;; Of equal weights the lower mean moves, and of equal means the larger variance. Neither
+;; depends on which side came first, so both orders give the same bits.
 (define (add-class! into class from from-class cols)
   (match-define (statistics counts means lows variances) into)
   (match-define (statistics from-counts from-means from-lows from-variances) from)
@@ -247,8 +239,12 @@
     (define variance-a (flvector-ref variances cell))
     (define variance-b (flvector-ref from-variances from-cell))
     (define apart (fl+ (fl- mean-b mean-a) (fl- low-b low-a)))
+    (define from-a?
+      (or (fl< n-b n-a)
+          (and (fl= n-a n-b)
+               (or (fl< 0.0 apart) (and (fl= 0.0 apart) (fl<= variance-b variance-a))))))
     (define-values (mean low variance)
-      (if (or (fl< n-b n-a) (and (fl= n-a n-b) (fl<= 0.0 apart)))
+      (if from-a?
           (moved mean-a low-a variance-a variance-b apart share-b share-a)
           (moved mean-b low-b variance-b variance-a (fl- 0.0 apart) share-a share-b)))
     (flvector-set! means cell mean)

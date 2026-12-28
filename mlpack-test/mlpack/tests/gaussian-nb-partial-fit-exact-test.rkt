@@ -29,11 +29,11 @@
 ;; The first value, the step from row to row and the number of rows: ramps of a deviation of
 ;; 1, then Unix times 1 ms and 1 µs apart.
 (define ordered-streams
-  `((0.0 ,(/ 3.4641 20000) 20000) (1e3 ,(/ 3.4641 20000) 20000)
-                                  (1e6 ,(/ 3.4641 20000) 20000)
-                                  (1.7e9 ,(/ 3.4641 20000) 20000)
-                                  (1.7e9 1e-3 20000)
-                                  (1.7e9 1e-6 40000)))
+  '((0.0 1.73205e-4 20000) (1e3 1.73205e-4 20000)
+                           (1e6 1.73205e-4 20000)
+                           (1.7e9 1.73205e-4 20000)
+                           (1.7e9 1e-3 20000)
+                           (1.7e9 1e-6 40000)))
 
 (test-case "rows in order leave their exact mean and variance, one by one and in batches"
   (for* ([stream (in-list ordered-streams)]
@@ -43,6 +43,11 @@
                      (check-stream (for/list ([k (in-range n)])
                                      (+ start (* step k)))
                                    size))))
+
+(test-case "200,000 zeros and ones in batches of 1,000 leave their exact mean and variance"
+  (check-stream (for/list ([row (in-list (noise-rows 200000 1 #:seed 7))])
+                  (if (< (first row) 0.1) 1.0 0.0))
+                1000))
 
 (define offsets '(0.0 1e3 1e6 1.7e9))
 
@@ -64,7 +69,7 @@
 ;; variance that is one double loses up to half a last place at each light row.
 (define heavy-weights '((1e10 1e-13) (1e13 1.5e-13) (3e15 3.5e-12) (1e17 1e-12)))
 
-(test-case "20,000 light rows after four heavy ones, one by one, leave the exact mean"
+(test-case "20,000 light rows after four heavy ones, one by one, leave the exact mean and variance"
   (define xs (append* (noise-rows 20004 1 #:offset 1.7e9)))
   (for ([row (in-list heavy-weights)])
     (match-define (list heavy tolerance) row)
@@ -91,10 +96,11 @@
 
 (test-case "two batches in either order give the same bits"
   (define y (make-list 20 'a))
-  (define (merged . batches)
-    (match-define (list rows weights) (apply map list batches))
-    (fields-of
-     (fit-batches (append* rows) y (list (length (first rows)) 20) #:weights (append* weights))))
+  (define (merged rows weights more-rows more-weights)
+    (fields-of (fit-batches (append rows more-rows)
+                            y
+                            (list (length rows) 20)
+                            #:weights (append weights more-weights))))
   (for* ([offset (in-list offsets)]
          [seed (in-range 40)]
          [size (in-list '(2 6 10 11 18))]
@@ -102,7 +108,11 @@
     (define-values (some-rows other-rows)
       (split-at (noise-rows 20 2 #:seed (add1 seed) #:offset offset) size))
     (define-values (some-weights other-weights) (split-at weights size))
-    (define some (list some-rows some-weights))
-    (define others (list other-rows other-weights))
     (with-check-info (['offset offset] ['seed seed] ['size size])
-                     (check-equal? (merged some others) (merged others some)))))
+                     (check-equal? (merged some-rows some-weights other-rows other-weights)
+                                   (merged other-rows other-weights some-rows some-weights))))
+  (define (merged-pairs a b)
+    (fields-of (fit-batches (map list (list (- a) a (- b) b)) '(a a a a) '(2 4))))
+  (for ([pair (in-list (cons '(0.2629394898403934 0.7674492242814598) (noise-rows 300 2)))])
+    (match-define (list a b) pair)
+    (with-check-info (['a a] ['b b]) (check-equal? (merged-pairs a b) (merged-pairs b a)))))
