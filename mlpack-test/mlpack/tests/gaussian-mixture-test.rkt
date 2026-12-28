@@ -8,7 +8,7 @@
          (only-in racket/math nan? pi sqr)
          rackunit
          (only-in "private/laws.rkt" noise)
-         (only-in "private/mixtures.rkt" by-hand column fields parameters predictions two-groups)
+         (only-in "private/mixtures.rkt" by-hand column fields parameters predictions two-groups with-correlated)
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/twin.rkt" check-near-largest))
 
@@ -124,6 +124,17 @@
       (check-within (apply + row) 1.0 1e-12)
       (check-equal? label (index-of row (apply max row))))))
 
+(test-case "a far row's probabilities add up to 1, and equal components share it equally"
+  (for* ([mean (in-list '(1e5 1e6 1e8))]
+         [variance (in-list '(1 1e-6))]
+         [(covariance-type spread) (in-parallel both-types (list `((,variance)) (list variance)))])
+    (define (chances weights)
+      (define mixture (by-hand covariance-type weights `((,mean) (,mean)) (list spread spread)))
+      (->data (gaussian-mixture-predict-proba mixture two-groups)))
+    (check-equal? (chances '(1/2 1/2)) (make-list 6 '(0.5 0.5)))
+    (for ([row (in-list (chances '(1/4 3/4)))])
+      (check-within (apply + row) 1.0 1e-12))))
+
 (test-case "of equal components the first is a row's label"
   (for ([mixture
          (in-list (list (by-hand 'full '(1/2 1/2) '((0 0) (0 0)) '(((1 0) (0 1)) ((1 0) (0 1))))
@@ -158,6 +169,23 @@
     (check-equal? probabilities (make-list 6 '(1.0 0.0)))
     (define continued (gaussian-mixture-fit two-groups #:warm-start fitted))
     (check-equal? (->data (gaussian-mixture-result-weights continued)) '(1.0 0.0))))
+
+(test-case "a correlated component out of every row's reach has no effect on others, and gets weight 0"
+  (define X (list*->host-matrix '((0 0) (1 2) (2 1) (3 3) (4 1) (1 5))))
+  (define (start weights)
+    (with-correlated weights '((1 1) (1e200 5e199)) '(9 1) 0.9))
+  (match-define (list labels probabilities log-densities) (predictions (start '(1/2 1/2)) X))
+  (check-equal? labels (make-list 6 0))
+  (check-equal? probabilities (make-list 6 '(1.0 0.0)))
+  (define scikit-learns '(-4.83935994 -4.78380438 -4.78380438 -5.17269327 -5.22824882 -5.61713771))
+  (check-within log-densities scikit-learns 1e-8)
+  (for ([weights (in-list '((1/2 1/2) (1 0)))])
+    (define fitted (gaussian-mixture-fit X #:warm-start (start weights)))
+    (match-define (list weights-found (list near far) _ converged n-iter _) (fields fitted))
+    (check-equal? weights-found '(1.0 0.0))
+    (check-within near '(11/6 2) 1e-9)
+    (check-equal? far '(1e200 5e199))
+    (check-equal? (list converged n-iter) '(#t 3))))
 
 (test-case "a component that reaches no row does not change the count of steps"
   (define (steps start)
@@ -194,6 +222,14 @@
     (define (score rows)
       (->data (gaussian-mixture-score-samples mixture (list*->host-matrix rows))))
     (check-equal? (score '((1e200 1e200) (1 2))) (cons -inf.0 (score '((1 2)))))))
+
+(test-case "a row that a correlated component cannot reach has the density of the others"
+  (define mixture (with-correlated '(1/2 1/2) '((0 0) (0 0)) '(1e200 1) 0.9))
+  (define X (list*->host-matrix '((1e160 5e159) (1 1))))
+  (match-define (list labels _ (list far near)) (predictions mixture X))
+  (check-equal? labels '(0 1))
+  (check-within (/ far -6.25e119) 1.0 1e-12)
+  (check-within near -2.22697443 1e-8))
 
 (define (sampled mixture n seed)
   (define-values (rows components) (gaussian-mixture-sample mixture n #:random-state seed))

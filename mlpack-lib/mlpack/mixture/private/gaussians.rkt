@@ -132,9 +132,9 @@
                   got-rows
                   got-cols))]
     [(not (= (length covariances) rows))
-     (format "covariances: expected ~a matrices, one for each ~a, got ~a"
-             rows
+     (format "covariances: expected one matrix for each ~a, ~a in all, got ~a"
              noun
+             rows
              (length covariances))]
     [else
      (for/first ([c (in-list covariances)]

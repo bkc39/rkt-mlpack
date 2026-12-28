@@ -39,6 +39,10 @@
     (gaussian-mixture-fit two-groups #:warm-start start)]
    ["gaussian-mixture-fit: n-components: expected 1, the components of warm-start, got 2"
     (gaussian-mixture-fit X #:warm-start start #:n-components 2)]
+   ["gaussian-mixture-fit: n-components: expected 2, the components of warm-start, got 1"
+    (gaussian-mixture-fit two-groups
+                          #:params (gaussian-mixture-params #:tol 1e-8)
+                          #:warm-start (by-hand 'full '(1/2 1/2) '((0) (12)) '(((1)) ((1)))))]
    ["gaussian-mixture-fit: n-components: expected an exact integer from 1 to 10, got 11"
     (gaussian-mixture-fit X #:n-components 11)]
    ["gaussian-mixture-fit: n-components: expected an exact integer from 1 to 10, got 0"
@@ -117,7 +121,10 @@
     (define half (by-hand covariance-type '(1 0) '((1e200) (0)) spread))
     (define message "gaussian-mixture-fit: X: row 0 is too far from every component of warm-start")
     (check-refusals [message (gaussian-mixture-fit two-groups #:warm-start far)]
-                    [message (gaussian-mixture-fit two-groups #:warm-start half)])))
+                    [message (gaussian-mixture-fit two-groups #:warm-start half)]))
+  (define overflowing (by-hand 'diag '(1) '((1e200)) '((1e300))))
+  (check-refusals ["gaussian-mixture-fit: X: row 0 is too far from every component of warm-start"
+                   (gaussian-mixture-fit two-groups #:warm-start overflowing)]))
 
 (test-case "a prediction refuses a wrong result, X or number of samples"
   (define fitted (one-group 'full))
@@ -199,7 +206,7 @@
     (gaussians-problem count means covariances #:noun "state"))
   (check-false (problem 2 (list unit unit)))
   (check-equal? (problem 3 (list unit unit)) "means: expected 3 rows, one for each state, got 2")
-  (check-equal? (problem 2 (list unit)) "covariances: expected 2 matrices, one for each state, got 1")
+  (check-equal? (problem 2 (list unit)) "covariances: expected one matrix for each state, 2 in all, got 1")
   (check-equal? (problem 2 (list unit (column 1)))
                 "covariances: expected 2 by 2 for state 1, got 1 by 1")
   (check-equal? (problem 2 (list unit means)) "covariances: state 1 is not symmetric")
