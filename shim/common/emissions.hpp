@@ -20,7 +20,7 @@ constexpr const char* kStateTooLittleVariance =
 // each and compares the likelihood with its tolerance before the next, so the
 // last state trained in a step can set what that comparison finds.
 struct training_clock {
-  double* tolerance;  // the HMM's
+  double* tolerance;
   double tol;
   size_t states, limit, calls = 0, steps = 0;
 
@@ -31,28 +31,6 @@ struct training_clock {
     require(++steps <= limit, "X: the log-likelihood is not finite");
     *tolerance = steps == limit ? std::numeric_limits<double>::infinity() : tol;
   }
-};
-
-// mlpack's exponent for a point very far from the mean can have infinite terms
-// of both signs, whose sum is NaN.
-class reached_or_not : public full {
- public:
-  using full::full;
-
-  double LogProbability(const arma::vec& x) const {
-    const double density = full::LogProbability(x);
-    return std::isfinite(density) ? density : kNever;
-  }
-
-  void LogProbability(const arma::mat& x, arma::vec& densities) const {
-    full::LogProbability(x, densities);
-    densities.transform([](double density) {
-      return std::isfinite(density) ? density : kNever;
-    });
-  }
-
- private:
-  static constexpr double kNever = -std::numeric_limits<double>::infinity();
 };
 
 // What a state of mlpack::HMM gives: rows of one Gaussian. mlpack's own Train

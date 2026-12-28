@@ -2,7 +2,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <mlpack/core.hpp>
 #include <mlpack/methods/gmm.hpp>
 #include <string>
@@ -16,6 +15,7 @@
 #include "guarded.hpp"
 #include "mlpackrkt.h"
 #include "seed.hpp"
+#include "shares.hpp"
 
 namespace {
 
@@ -159,21 +159,18 @@ int mlpackrkt_gaussian_mixture_sample(mlpackrkt_call* call,
     require(n >= 1, "n-samples: expected at least 1");
     const thread_count alone(1);
     mlpackrkt::seed_every_thread(static_cast<size_t>(random_state));
-    mlpackrkt::with_mixture(*model, [&](const arma::vec& weights,
-                                        const auto& parts) {
-      // Where its running sum rounds to more than 1, DiscreteDistribution
-      // answers its last value, however unlikely that is.
-      mlpack::DiscreteDistribution<> pick(std::vector<arma::vec>{weights});
-      pick.Probabilities() *= 1 - static_cast<double>(weights.n_elem) *
-                                      std::numeric_limits<double>::epsilon();
-      arma::mat rows(x, static_cast<size_t>(model->n_features),
-                     static_cast<size_t>(n), false, true);
-      for (size_t row = 0; row < rows.n_cols; ++row) {
-        const auto c = static_cast<size_t>(pick.Random()[0]);
-        rows.col(row) = parts[c].Random();
-        components[row] = static_cast<int64_t>(c);
-      }
-    });
+    mlpackrkt::with_mixture(
+        *model, [&](const arma::vec& weights, const auto& parts) {
+          mlpack::DiscreteDistribution<> pick(weights.n_elem);
+          pick.Probabilities() = mlpackrkt::below_1(weights);
+          arma::mat rows(x, static_cast<size_t>(model->n_features),
+                         static_cast<size_t>(n), false, true);
+          for (size_t row = 0; row < rows.n_cols; ++row) {
+            const auto c = static_cast<size_t>(pick.Random()[0]);
+            rows.col(row) = parts[c].Random();
+            components[row] = static_cast<int64_t>(c);
+          }
+        });
   });
 }
 

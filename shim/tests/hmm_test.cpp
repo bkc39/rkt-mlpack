@@ -86,7 +86,6 @@ struct data {
             static_cast<int64_t>(lengths.size())};
   }
 
-  // A column for each row, as mlpack takes them.
   std::vector<arma::mat> sequences(size_t n_features) const {
     const arma::mat all =
         symbols.empty()
@@ -168,7 +167,6 @@ D emission_of(const model& m, size_t state) {
              arma::mat(m.covariances.data() + state * d * d, d, d));
 }
 
-// mlpack's own model, of which the shim knows nothing.
 template <class D>
 mlpack::HMM<D> as_mlpack(const model& m) {
   const auto n = static_cast<size_t>(m.states());
@@ -250,7 +248,6 @@ TEST(Hmm, TakesOneMoreStepAfterTheToleranceIsMet) {
     for (const codes& lengths : {kOneSequence, kSequences}) {
       const data x = draw(from, lengths);
       constexpr double kTol = 1e-2;
-      // The likelihood after each number of steps, as the shim scores it.
       int64_t want = 1;
       for (double before = fit(from, x, steps(0)).log_likelihood;; ++want) {
         const double after = fit(from, x, steps(want)).log_likelihood;
@@ -290,7 +287,6 @@ TEST(Hmm, AFitLeavesNothingForTheNext) {
     const fitted again = fit(from, x, steps(4));
     EXPECT_EQ(again.found.arrays(), alone.found.arrays());
     EXPECT_EQ(again.n_iter, 4);
-    // A fit from the fitted model starts to count again.
     EXPECT_EQ(fit(again.found, x, steps(3)).n_iter, 3);
   }
 }
@@ -435,6 +431,24 @@ TEST(Hmm, RefusesValuesThatMlpackWouldReportOnStandardError) {
   EXPECT_EQ(testing::internal::GetCapturedStderr(), "");
   EXPECT_EQ(scored.status, 0);
   EXPECT_EQ(scored.score, -kInfinity);
+}
+
+TEST(Hmm, TransitionsAddUpTo1FromAStateThatIsAllButNeverLeft) {
+  mlpackrkt_hmm_options o = steps(10);
+  o.given = 0;
+  o.reg_covar = 1e-6;
+  for (const int64_t emission : {MLPACKRKT_HMM_FULL, MLPACKRKT_HMM_DIAGONAL}) {
+    const model blank = {emission,  1,         values(2), values(4),
+                         values(2), values(2), {}};
+    for (const double last : {50.0, 1e3, 1e4, 1e6}) {
+      const data x = {{0, 1, 0, 1, 1, 0, 1, 0, 0, 1, last}, {}, {11}};
+      const fitted got = fit(blank, x, o);
+      ASSERT_EQ(got.status, 0) << got.message;
+      const values& p = got.found.transmat;
+      EXPECT_NEAR(p[0] + p[1], 1, 1e-12) << last;
+      EXPECT_NEAR(p[2] + p[3], 1, 1e-12) << last;
+    }
+  }
 }
 
 TEST(Hmm, RefusesAStateWithoutVariance) {

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <mlpack/core.hpp>
@@ -15,10 +14,10 @@
 #include "guarded.hpp"
 #include "kmeans.hpp"
 #include "mlpackrkt.h"
+#include "shares.hpp"
 
 namespace mlpackrkt {
 
-// What each kind of emission reads from a model's arrays and writes to them.
 template <class E>
 struct arrays_of;
 
@@ -62,7 +61,6 @@ struct arrays_of<gaussian_emission<D>> {
                     reg_covar);
   }
 
-  // A cluster of a k-means for each state.
   static std::vector<gaussian_emission<D>> start(const mlpackrkt_sequences& x,
                                                  size_t states,
                                                  double reg_covar) {
@@ -73,6 +71,7 @@ struct arrays_of<gaussian_emission<D>> {
       const thread_count team(threads_for(points.n_elem * states));
       return kmeans_clusters(points, states);
     }();
+    const thread_count alone(1);
     return of_parts(mixture_from_clusters<D>(points, found, reg_covar,
                                              kStateTooLittleVariance)
                         .parts,
@@ -148,12 +147,11 @@ mlpack::HMM<E> model_of(const mlpackrkt_hmm& m, double reg_covar = 0) {
 template <class E>
 void write_model(const mlpack::HMM<E>& hmm, const mlpackrkt_hmm& m) {
   arma::vec start = hmm.Initial();
-  // A row's shares do not add up to 1 where the log densities are large.
-  const double sum = arma::accu(start);
-  if (std::abs(sum - 1) > 1e-12)
-    start /= sum;
+  add_up_to_1(start);
   std::copy(start.begin(), start.end(), m.startprob);
-  std::copy(hmm.Transition().begin(), hmm.Transition().end(), m.transmat);
+  arma::mat transitions = hmm.Transition();
+  transitions.each_col([](arma::vec& leaving) { add_up_to_1(leaving); });
+  std::copy(transitions.begin(), transitions.end(), m.transmat);
   arrays_of<E>::write(hmm.Emission(), m);
 }
 

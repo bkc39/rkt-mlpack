@@ -16,12 +16,15 @@
 #include "hmm_arrays.hpp"
 #include "mlpackrkt.h"
 #include "seed.hpp"
+#include "shares.hpp"
 
 namespace {
 
 using mlpackrkt::arrays_of;
+using mlpackrkt::below_1;
 using mlpackrkt::categorical_emission;
 using mlpackrkt::diagonal;
+using mlpackrkt::full;
 using mlpackrkt::gaussian_emission;
 using mlpackrkt::model_of;
 using mlpackrkt::model_with;
@@ -32,7 +35,6 @@ using mlpackrkt::training_clock;
 using mlpackrkt::write_model;
 
 using state_path = arma::Row<size_t>;
-using full = mlpackrkt::reached_or_not;
 
 // mlpack's limit on the steps of one call to train.
 constexpr size_t kMostSteps = 1000;
@@ -107,8 +109,6 @@ void require_model(const mlpackrkt_hmm& m) {
   require(m.n_mix == 1, "n-mix: expected 1");
 }
 
-// The first row whose sequence cannot have come so far, or as many as there
-// are.
 size_t first_impossible(const arma::vec& log_scales) {
   double sum = 0;
   size_t row = 0;
@@ -309,13 +309,6 @@ void predict(const mlpackrkt_hmm& m, const mlpackrkt_sequences& given,
     *out.log_likelihood = log_likelihood;
   if (out.path_log_probability)
     *out.path_log_probability = path_log_probability;
-}
-
-// mlpack's draw from shares answers the last of them where their running sum
-// rounds to more than 1, however unlikely that one is.
-arma::vec below_1(const arma::vec& shares) {
-  return shares / arma::accu(shares) *
-         (1 - static_cast<double>(shares.n_elem) * kEpsilon);
 }
 
 void keep_below_1(categorical_emission& emission) {
