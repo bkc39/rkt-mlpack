@@ -355,7 +355,8 @@ TEST(Hmm, DrawsTheSameStatesWhateverTheTransitionsAddUpTo) {
   model quarter = kSymbols;
   for (double& chance : quarter.transmat)
     chance /= 4;
-  const sampled whole = sample(kSymbols), scaled = sample(quarter);
+  // First: a state left unset can hold what the last sample left in memory.
+  const sampled scaled = sample(quarter), whole = sample(kSymbols);
   EXPECT_EQ(scaled.states, whole.states);
   EXPECT_EQ(scaled.symbols, whole.symbols);
 }
