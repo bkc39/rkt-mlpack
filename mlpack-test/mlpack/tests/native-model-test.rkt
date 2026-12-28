@@ -7,16 +7,10 @@
                   fit-native-model
                   native-model-pointer)
          rackunit
-         (only-in "private/laws.rkt" settled-memory-use))
+         (only-in "private/laws.rkt" settled-memory-use wait-for))
 
 (define (address pointer)
   (and pointer (cast pointer _pointer _intptr)))
-
-(define (wait-for done?)
-  (for/or ([_ (in-range 100)])
-    (collect-garbage)
-    (sleep 0.05)
-    (done?)))
 
 (define ((writing number) _call cell)
   (ptr-set! cell _intptr number)

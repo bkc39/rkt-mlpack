@@ -1,6 +1,17 @@
 #lang racket/base
 
-(require (only-in ffi/unsafe _fun _int _intptr _list _pointer _size _ssize cast ffi-lib get-ffi-obj)
+(require (only-in ffi/unsafe
+                  _double
+                  _fun
+                  _int
+                  _intptr
+                  _pointer
+                  _size
+                  _void
+                  cast
+                  function-ptr
+                  get-ffi-obj
+                  ptr-set!)
          mlpack/core
          (only-in mlpack/core/private/array
                   blank-matrix
@@ -8,7 +19,6 @@
                   host-matrix-memory
                   host-vector-memory)
          (only-in racket/flonum flvector make-flvector)
-         (only-in racket/match match-define)
          (only-in racket/math nan?)
          rackunit)
 
@@ -100,38 +110,22 @@
                                            host-matrix-memory)
                 '()))
 
-(define libc (ffi-lib #f))
-(define pipe
-  (get-ffi-obj "pipe"
-               libc
-               (_fun (ends : (_list o _int 2)) -> (status : _int) -> (and (zero? status) ends))))
-(define read-while-racket-runs
-  (get-ffi-obj "read" libc (_fun #:blocking? #t _int _pointer _size -> _ssize)))
-(define write-now (get-ffi-obj "write" libc (_fun _int _pointer _size -> _ssize)))
-(define close (get-ffi-obj "close" libc (_fun _int -> _int)))
+;; Made before the test's matrix: a callback made after it would also stop it from moving.
+(define collect-then-put-second-first
+  (function-ptr (lambda (_first _second)
+                  (collect-garbage 'minor)
+                  1)
+                (_fun _pointer _pointer -> _int)))
+(define sort-doubles (get-ffi-obj "qsort" #f (_fun _pointer _size (_size = 8) _pointer -> _void)))
 
-(define (call-with-blocked-read memory proc)
-  (match-define (list in out) (pipe))
-  (define reader
-    (thread #:pool 'own #:keep 'results (lambda () (read-while-racket-runs in memory 8))))
-  (dynamic-wind void
-                (lambda () (proc out))
-                (lambda ()
-                  (close out)
-                  (thread-wait reader)
-                  (close in)))
-  (thread-wait reader))
-
-(test-case "what a foreign call writes into a fresh large matrix during a collection arrives"
-  (for ([sent (in-list '(1.5 2.5 3.5 4.5 5.5))])
-    (collect-garbage 'minor)
-    (define m (blank-matrix 300000 1))
-    (define (collect-then-send out)
-      (sleep 0.05)
-      (collect-garbage 'minor)
-      (write-now out (real->floating-point-bytes sent 8) 8))
-    (check-equal? (call-with-blocked-read (host-matrix-memory m) collect-then-send) 8)
-    (check-equal? (host-matrix-ref m 0 0) sent)))
+(test-case "a foreign call that holds a fresh large matrix's address writes into it after a collection"
+  (collect-garbage 'minor)
+  (define m (blank-matrix 300000 1))
+  (define memory (host-matrix-memory m))
+  (ptr-set! memory _double 0 1.5)
+  (ptr-set! memory _double 1 2.5)
+  (sort-doubles memory 2 collect-then-put-second-first)
+  (check-equal? (list (host-matrix-ref m 0 0) (host-matrix-ref m 1 0)) '(2.5 1.5)))
 
 (test-case "a blank array holds zeros"
   (for ([_ (in-range 100)])
