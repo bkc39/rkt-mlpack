@@ -236,6 +236,46 @@ TEST(Mixture, PredictsMlpacksLogDensitiesAcrossBlocks) {
   }
 }
 
+TEST(Mixture, AComponentWhoseDensityOverflowsHidesNoOther) {
+  const values x = {0, 0, 1, 2, 2, 1, 3, 3, 4, 1, 1, 5};
+  const auto start = [](double correlation, const values& weights) {
+    return model{weights,
+                 {1, 1, 1e200, 5e199},
+                 {9, 0, 0, 9, 1, correlation, correlation, 1},
+                 2,
+                 false};
+  };
+  const predicted plain = predict(start(0, {0.5, 0.5}), x, 2);
+  const predicted correlated = predict(start(0.9, {0.5, 0.5}), x, 2);
+  ASSERT_EQ(correlated.status, 0) << correlated.message;
+  EXPECT_EQ(correlated.log_densities, plain.log_densities);
+  EXPECT_EQ(correlated.probabilities, plain.probabilities);
+  EXPECT_EQ(correlated.labels, codes(6, 0));
+  for (const values& weights : {values{0.5, 0.5}, values{1, 0}}) {
+    const model from = start(0.9, weights);
+    const fitted got = fit(x, from, options_for(x, from));
+    ASSERT_EQ(got.status, 0) << got.message;
+    EXPECT_EQ(got.found.weights, (values{1, 0}));
+    EXPECT_EQ(got.n_iter, (codes{3, 1}));
+    EXPECT_GT(got.lower_bound, -kInfinity);
+  }
+}
+
+TEST(Mixture, SharesAndWeightsAddUpToOneWhereDensitiesRoundToAUnit) {
+  const values x = {0, 1, 2, 10, 11, 12};
+  for (const bool diagonal : {false, true}) {
+    const model from = {{0.5, 0.5}, {1e8, 1e8}, {1, 1}, 1, diagonal};
+    EXPECT_EQ(predict(from, x, 1).probabilities, values(12, 0.5));
+    for (const int64_t most : {1, 100}) {
+      mlpackrkt_gaussian_mixture_options o = options_for(x, from);
+      o.max_iter = most;
+      const fitted got = fit(x, from, o);
+      ASSERT_EQ(got.status, 0) << got.message;
+      EXPECT_NEAR(got.found.weights[0] + got.found.weights[1], 1, 1e-12);
+    }
+  }
+}
+
 TEST(Mixture, AnOutputThatIsNotAskedForChangesNothing) {
   const values x = draw(600);
   for (const model& m : {kFull, kDiagonal}) {
