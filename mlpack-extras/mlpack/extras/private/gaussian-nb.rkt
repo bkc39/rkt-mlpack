@@ -36,6 +36,7 @@
                   fl-
                   fl/
                   fl<
+                  fl<=
                   fl=
                   flmax
                   flvector-length
@@ -50,11 +51,13 @@
 
 (provide gaussian-nb-partial-fit)
 
-;; The means and variances hold a row for each class.
-(struct statistics (counts means variances))
+;; The means, their low parts and the variances hold a row for each class. A mean is the
+;; exact sum of its two parts, and the first is that sum rounded.
+(struct statistics (counts means lows variances))
 
 (define (blank-statistics classes cols)
   (statistics (make-flvector classes 0.0)
+              (make-flvector (* classes cols) 0.0)
               (make-flvector (* classes cols) 0.0)
               (make-flvector (* classes cols) 0.0)))
 
@@ -65,10 +68,11 @@
     [#f
      (match-define (hash* ['var-smoothing var-smoothing] ['priors priors]) (gaussian-nb-params))
      (earlier '() (blank-statistics 0 cols) var-smoothing priors #t)]
-    [(gaussian-nb-result labels class-count theta raw-var _ var-smoothing priors)
+    [(gaussian-nb-result labels class-count theta theta-low raw-var _ var-smoothing priors)
      (earlier (labels-classes labels)
               (statistics (host-vector->flvector class-count)
                           (host-matrix->flvector theta)
+                          (host-matrix->flvector theta-low)
                           (host-matrix->flvector raw-var))
               var-smoothing
               priors
@@ -167,6 +171,16 @@
                    (fl/ (flvector-ref sums (+ (* code cols) column)) (flvector-ref totals code))))
   (values (divided differences) (divided squares)))
 
+;; The rounded sum and what the rounding took from it.
+(define (two-sum a b)
+  (define sum (fl+ a b))
+  (define b-part (fl- sum a))
+  (values sum (fl+ (fl- a (fl- sum b-part)) (fl- b b-part))))
+
+(define (low-part a b)
+  (define-values (_ low) (two-sum a b))
+  low)
+
 (define (elementwise combine xs ys)
   (for/flvector #:length (flvector-length xs)
                 ([x (in-flvector xs)] [y (in-flvector ys)])
@@ -188,15 +202,27 @@
   (define-values (corrections squares) (moments nearly))
   (statistics (class-sums codes weights classes)
               (elementwise fl+ nearly corrections)
+              (elementwise low-part nearly corrections)
               (elementwise (lambda (square correction) (fl- square (fl* correction correction)))
                            squares
                            corrections)))
 
-;; Shares of two equal means can round to another, which would give a constant column a
-;; variance. The variances meet as shares because a sum of squares overflows.
+;; The lighter side's step is at most the deviation of all the rows, and so its rounding is
+;; small beside that, however far the light rows are.
+(define (moved mean low variance light-variance apart light-share heavy-share)
+  (define step (fl* light-share apart))
+  (define-values (new-mean new-low) (two-sum mean (fl+ low step)))
+  (values new-mean
+          new-low
+          (fl+ variance
+               (fl+ (fl* light-share (fl- light-variance variance))
+                    (fl* step (fl* heavy-share apart))))))
+
+;; Of equal weights the lower mean moves, and of equal means the larger variance. Neither
+;; depends on which side came first, so both orders give the same bits.
 (define (add-class! into class from from-class cols)
-  (match-define (statistics counts means variances) into)
-  (match-define (statistics from-counts from-means from-variances) from)
+  (match-define (statistics counts means lows variances) into)
+  (match-define (statistics from-counts from-means from-lows from-variances) from)
   (define n-a (flvector-ref counts class))
   (define n-b (flvector-ref from-counts from-class))
   (define n (fl+ n-a n-b))
@@ -208,17 +234,22 @@
     (define from-cell (+ (* from-class cols) column))
     (define mean-a (flvector-ref means cell))
     (define mean-b (flvector-ref from-means from-cell))
-    (define apart (fl- mean-b mean-a))
-    (flvector-set! means
-                   cell
-                   (if (fl= apart 0.0)
-                       mean-a
-                       (fl+ (fl* share-a mean-a) (fl* share-b mean-b))))
-    (flvector-set! variances
-                   cell
-                   (fl+ (fl+ (fl* share-a (flvector-ref variances cell))
-                             (fl* share-b (flvector-ref from-variances from-cell)))
-                        (fl* (fl* share-a apart) (fl* share-b apart))))))
+    (define low-a (flvector-ref lows cell))
+    (define low-b (flvector-ref from-lows from-cell))
+    (define variance-a (flvector-ref variances cell))
+    (define variance-b (flvector-ref from-variances from-cell))
+    (define apart (fl+ (fl- mean-b mean-a) (fl- low-b low-a)))
+    (define from-a?
+      (or (fl< n-b n-a)
+          (and (fl= n-a n-b)
+               (or (fl< 0.0 apart) (and (fl= 0.0 apart) (fl<= variance-b variance-a))))))
+    (define-values (mean low variance)
+      (if from-a?
+          (moved mean-a low-a variance-a variance-b apart share-b share-a)
+          (moved mean-b low-b variance-b variance-a (fl- 0.0 apart) share-a share-b)))
+    (flvector-set! means cell mean)
+    (flvector-set! lows cell low)
+    (flvector-set! variances cell variance)))
 
 (define (add-classes! into classes from from-classes cols)
   (define places
@@ -262,7 +293,7 @@
     [else kept]))
 
 (define (check-spread who all most epsilon)
-  (match-define (statistics _ means variances) all)
+  (match-define (statistics _ means _ variances) all)
   (unless (and (all-finite-in? means) (all-finite-in? variances) (finite? most))
     (raise-mlpack who "X: the values are too large for their squares"))
   (unless (finite? (fl+ epsilon (largest variances)))
@@ -286,7 +317,7 @@
   (define all (blank-statistics (length classes) cols))
   (add-classes! all classes rows-before known cols)
   (add-classes! all classes batch batch-classes cols)
-  (match-define (statistics counts means variances) all)
+  (match-define (statistics counts means lows variances) all)
   (unless (finite? (for/sum ([count (in-flvector counts)]) count))
     (raise-mlpack who "sample-weight: the weights of all rows have no finite sum"))
   (define given (resolved-priors who priors before classes))
@@ -302,6 +333,7 @@
   (gaussian-nb-result labels
                       (flvector->host-vector counts)
                       (flvector->host-matrix means (length classes) cols)
+                      (flvector->host-matrix lows (length classes) cols)
                       raw-var
                       epsilon
                       smoothing

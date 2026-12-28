@@ -80,17 +80,20 @@ scikit-learn's @tt{partial_fit} differs in four ways:
  @item{Its @tt{epsilon_} leaves out the weights. Here a weight of 2 counts as two rows.}
  @item{It takes a first batch without variance.}]
 
-Where a column's values are far from 0 and close together, a merged variance has fewer
-right digits, and fewer still if the rows arrive in order, as times do. The largest
-relative error over ten streams of 20,000 rows, one at a time, those in order evenly
-spaced:
+Without weights, and in batches of up to about 1,000 rows, the variances agree with exact
+arithmetic to about 14 digits, whatever a column's mean and the order of its rows. Over
+ten streams of 20,000 single rows, the largest relative error was 1.2e-14 at a mean of 1e6
+deviations and 8.9e-15 at 1.7e9. Three things cost digits:
 
-@tabular[#:style 'boxed #:sep @hspace[2] #:row-properties '(bottom-border ())
- (list (list "Mean, in deviations" "In random order" "In order")
-       (list "1e6" "1.1e-10" "1.4e-8")
-       (list "1.7e9" "2.9e-7" "2.4e-5"))]
-
-More rows lose more: a million in order at 1e6 were 4.4e-8 off. Larger batches mostly lose
-less: in batches of 10 the largest was 3.5e-9 and 8.6e-6 for rows in order.}
+@itemlist[
+ @item{A large batch, whose squares are one plain sum, as in @racket[gaussian-nb-fit]. A
+       million rows of 0 and 1 were 2.1e-11 off in one batch or one fit, and under 2e-15 in
+       batches of 1,000.}
+ @item{Weights. 500,000 single rows of weight 0.1 were 1.4e-12 off, and 20,000 of weight 1
+       after four of 3e15 up to 7.9e-13.}
+ @item{A start from a @racket[gaussian-nb-fit], which rounds its means. After 1,000 rows in
+       one fit and 1,000 one at a time, the second thousand a deviation higher, the largest
+       error was 5.4e-10 at a mean of 1e6 deviations and 9.0e-7 at 1.7e9. Starting with
+       @racket[#f] avoids it.}]}
 
 @(close-eval ev)

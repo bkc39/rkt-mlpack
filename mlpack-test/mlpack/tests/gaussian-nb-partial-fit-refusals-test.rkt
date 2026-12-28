@@ -212,7 +212,7 @@
   (check < refused (* 10 (max 1 accepted))))
 
 (define (check-worked fitted counts means variances)
-  (match-define (fields _ got-counts got-means got-variances _ _ _) (fields-of fitted))
+  (match-define (fields _ got-counts got-means _ got-variances _ _ _) (fields-of fitted))
   (check-relative got-counts counts 1e-15)
   (check-relative got-means means 1e-15)
   (check-relative got-variances variances 1e-15))
@@ -234,9 +234,9 @@
 (test-case "rows far apart keep their statistics however large or small their weight"
   (define rows '((1e10 0.1) (3e10 0.2) (8e10 0.7)))
   (define (spread weight)
-    (match-define (fields _ _ theta raw-var epsilon _ _)
+    (match-define (fields _ _ theta theta-low raw-var epsilon _ _)
       (fields-of (fit-batches rows '(a a a) '(3) #:weights (list weight weight weight))))
-    (list theta raw-var epsilon))
+    (list theta theta-low raw-var epsilon))
   (for ([weight (in-list '(1e-320 1e-300 1e300))])
     (check-equal? (spread weight) (spread 1.0))))
 
