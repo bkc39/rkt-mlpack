@@ -223,6 +223,12 @@ Each is a rule for the shim, with a test.
   6.5 s with full ones against 3.6. A fit of 100 full components of 500 columns
   held 0.9 GB.
 
+- **Hidden Markov models:** everything after the k-means runs on one thread. Ten
+  steps on one sequence of 20,000 × 10 with 10 states took 3.9 s with diagonal
+  covariances and 5.8 s with full ones, against hmmlearn's 1.5 and 2.4, or 0.5 and
+  1.4 with `implementation="scaling"`. On 200 sequences of 100 rows they took 4.3
+  and 4.5 against 2.4 and 6.3. Only full and diagonal covariances; no priors.
+
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
 
