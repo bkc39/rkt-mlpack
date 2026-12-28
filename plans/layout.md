@@ -238,7 +238,15 @@ Each is a rule for the shim, with a test.
   6e-14. Over 100 random splits each of 30 and of 300 normal rows the error was up to
   4.2e-10 at 10⁶ and 6.8e-7 at 1.7 × 10⁹, where scikit-learn's was 2.4e-10 and 3.8e-7.
   scikit-learn divides the sum of rows times means by the rows; ours adds the means'
-  shares, since weights of 1e300 would overflow that sum.
+  shares, since weights of 1e300 would overflow that sum. Where the rows so far weigh
+  1e10 to 1.8e16 times a batch, the larger share rounds the same way at every batch and
+  the mean drifts: after four rows of weight 3e15 at a κ of 1.7 × 10⁹, 20,000 single
+  rows of weight 1 left it 0.0077 deviations off and 200,000 left it 0.077, with the
+  variance still right. scikit-learn's form drifts there too, by 0.016 to 0.023 in a
+  simulation of 200,000 rows. Rows without weights would need about 1e10 before the
+  batch. A column of two neighbouring doubles, whose exact variance is about a last
+  place squared, came out 3,913 times that at 0.3 after 20,000 single rows. A
+  correction beside each mean would end all of these (#141).
 
 - **Naive Bayes on values a few last places apart:** `gaussian-nb-fit` gives the
   variance of mlpack's one pass, and scikit-learn's `fit` the same: 1, 1 and 1 + 2⁻⁵¹

@@ -82,13 +82,15 @@ scikit-learn's @tt{partial_fit} differs in four ways:
 
 Where a column's values are far from 0 and close together, a merged variance has fewer
 right digits, and fewer still if the rows arrive in order, as times do. The largest
-relative error over ten streams of 20,000 rows, one at a time:
+relative error over ten streams of 20,000 rows, one at a time, those in order evenly
+spaced:
 
 @tabular[#:style 'boxed #:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (list "Mean, in deviations" "In random order" "In order")
        (list "1e6" "1.1e-10" "1.4e-8")
        (list "1.7e9" "2.9e-7" "2.4e-5"))]
 
-Larger batches lose less: in batches of 10 it was 3.5e-9 and 8.6e-6 for rows in order.}
+More rows lose more: a million in order at 1e6 were 4.4e-8 off. Larger batches mostly lose
+less: in batches of 10 the largest was 3.5e-9 and 8.6e-6 for rows in order.}
 
 @(close-eval ev)
