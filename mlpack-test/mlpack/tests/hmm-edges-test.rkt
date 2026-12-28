@@ -108,6 +108,20 @@
   (check-equal? (hmm-score m X) -inf.0)
   (check-refusals ["hmm-predict: X: row 2 is impossible under the model" (hmm-predict m X)]))
 
+(test-case "a state that no row can be in gives an unseen symbol, where a sequence can reach it"
+  (define start
+    (categorical-by-hand '(1 0 0)
+                         '((0.5 0.5 0) (0 1 0) (0 0 1))
+                         '((0.9 0.05 0.05) (0.05 0.9 0.05) (0.3 0.3 0.4))))
+  (define (score-after-a-step X)
+    (define fitted (categorical-hmm-fit X #:warm-start start #:n-iter 1 #:tol 0))
+    (match-define (list _ _ (list (list _ _ first) (list _ _ second) third)) (parameters fitted))
+    (check-equal? (list first second) '(0.0 0.0))
+    (check-relative third '(1/3 1/3 1/3) 1e-12)
+    (hmm-score fitted (symbols 0 1 2)))
+  (check-relative (list (score-after-a-step (symbols 0 1))) '(-2.302585092994046) 1e-12)
+  (check-equal? (score-after-a-step (symbols 0 1 1)) -inf.0))
+
 (test-case "a row 1,000 away from every mean has a finite score, and probabilities"
   (for ([covariance-type (in-list both-types)]
         [covariances (in-list '((((1 0.5) (0.5 1)) ((2 0) (0 2))) ((1 1) (2 2))))])
