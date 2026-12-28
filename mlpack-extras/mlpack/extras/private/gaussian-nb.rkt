@@ -189,8 +189,7 @@
   (define-values (corrections squares) (moments nearly))
   (statistics (class-sums codes weights classes)
               (elementwise fl+ nearly corrections)
-              (elementwise (lambda (square correction)
-                             (flmax 0.0 (fl- square (fl* correction correction))))
+              (elementwise (lambda (square correction) (fl- square (fl* correction correction)))
                            squares
                            corrections)))
 

@@ -211,6 +211,15 @@
     (check-equal? (fields-of (bytes->model (model->bytes fitted))) (fields-of fitted))
     (check-true (gaussian-nb-result? (gaussian-nb-partial-fit fitted X aabb)))))
 
+(test-case "rows far apart keep their statistics however large or small their weight"
+  (define rows '((1e10 0.1) (3e10 0.2) (8e10 0.7)))
+  (define (spread weight)
+    (match-define (fields _ _ theta raw-var epsilon _ _)
+      (fields-of (fit-batches rows '(a a a) '(3) #:weights (list weight weight weight))))
+    (list theta raw-var epsilon))
+  (for ([weight (in-list '(1e-320 1e-300 1e300))])
+    (check-equal? (spread weight) (spread 1.0))))
+
 (test-case "a class of tiny weights beside one of huge weights keeps its statistics"
   (define two-scales '(1e300 1e300 1e300 1e-100 1e-100 1e-100))
   (define (check-both rows y weights ends)
