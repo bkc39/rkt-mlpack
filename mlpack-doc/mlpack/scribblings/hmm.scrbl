@@ -155,8 +155,8 @@ stays at 0. A state that no row can be in keeps its mixture.
 
 After a step a component's covariance is about its new mean; that of hmmlearn's @tt{GMMHMM} is
 about the mean before the step. On one long sequence a fit takes up to 1.9 times as long as
-@tt{GMMHMM} by default, and up to 2.2 times as long as @tt{GMMHMM} with
-@tt{implementation="scaling"}. On many short ones it takes 0.11 to 0.46 times as long as
+@tt{GMMHMM} by default, and up to 2.0 times as long as @tt{GMMHMM} with
+@tt{implementation="scaling"}. On many short ones it takes 0.11 to 0.35 times as long as
 @tt{GMMHMM} by default.}
 
 @defproc[(gmm-hmm-params [params (or/c #f hash?) #f]

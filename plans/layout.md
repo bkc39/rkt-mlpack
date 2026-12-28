@@ -330,10 +330,15 @@ Each is a rule for the shim, with a test.
   fit holds about four times that: with one state it took 258 MB for a table of 64,
   and 1,025 for one of 256, so a fit at the limit needs 4 GiB.
 
-- **Mixtures as states:** a table of covariances may take 1 GiB too, and a fit holds
-  nine to eleven times that: 1.1 GB for a full table of 128 MB, 2.2 for one of 256,
-  and 0.7 for a diagonal one of 64. `gaussian-hmm-fit` and `gaussian-mixture-fit` have
-  no such limit yet: 900 full covariances of 1,500 columns end the process.
+- **Mixtures as states:** a table of covariances may take 1 GiB too, and a fit at that
+  limit holds 7.5 GB and more: 16 states of 32 full components of 512 columns peaked
+  at 7,542 MiB, and 128 components of 1,024 columns ran out of memory under a limit of
+  12 GB. A component costs 1.2 to 1.6 KB beside its numbers, so a fit may have 524,288
+  in all. At that limit, on one column, it peaked at 756 MiB with diagonal covariances
+  and 948 with full ones. The working memory of a step grows as rows × `n-mix` and has
+  no limit, as in `gaussian-mixture-fit`: 2.4 GB for one state of 10,000 components on
+  10,000 rows of one column. `gaussian-hmm-fit` and `gaussian-mixture-fit` have no
+  limit on their covariances yet: 900 full ones of 1,500 columns end the process.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
