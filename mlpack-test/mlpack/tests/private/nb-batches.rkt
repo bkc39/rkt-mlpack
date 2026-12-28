@@ -23,14 +23,14 @@
          fit-batches
          fit-rows)
 
-(struct fields (classes counts theta raw-var epsilon var-smoothing priors) #:transparent)
+(struct fields (classes counts theta theta-low raw-var epsilon var-smoothing priors) #:transparent)
 
 (define (fields-of m)
   (match m
-    [(assembled labels class-count theta raw-var epsilon var-smoothing priors)
+    [(assembled labels class-count theta theta-low raw-var epsilon var-smoothing priors)
      (apply fields
             (labels-classes labels)
-            (map ->data (list class-count theta raw-var epsilon var-smoothing priors)))]))
+            (map ->data (list class-count theta theta-low raw-var epsilon var-smoothing priors)))]))
 
 (define (column . values)
   (list*->host-matrix (map list values)))
@@ -74,12 +74,12 @@
 
 ;; Rounding a mean costs a variance digits in proportion to the mean over the deviation.
 (define (tolerance-for want)
-  (match-define (fields _ _ theta raw-var _ _ _) (fields-of want))
+  (match-define (fields _ _ theta _ raw-var _ _ _) (fields-of want))
   (+ 1e-13 (* 1e-15 (largest-ratio theta raw-var))))
 
 (define (check-same-fit got want #:tolerance [tolerance (tolerance-for want)])
-  (match-define (fields classes counts theta raw-var epsilon _ _) (fields-of got))
-  (match-define (fields want-classes want-counts want-theta want-raw-var want-epsilon _ _)
+  (match-define (fields classes counts theta _ raw-var epsilon _ _) (fields-of got))
+  (match-define (fields want-classes want-counts want-theta _ want-raw-var want-epsilon _ _)
     (fields-of want))
   (check-equal? classes want-classes)
   (check-equal? counts want-counts)

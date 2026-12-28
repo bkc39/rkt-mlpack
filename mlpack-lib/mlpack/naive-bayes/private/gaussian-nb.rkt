@@ -46,7 +46,7 @@
                   float64-vector?
                   shares-problem
                   shown)
-         (only-in racket/flonum fl+ fl< fl<= flvector-length for/flvector in-flvector)
+         (only-in racket/flonum fl+ fl< fl<= fl= flvector-length for/flvector in-flvector)
          (only-in racket/match match-define))
 
 (provide gaussian-nb-fit
@@ -55,10 +55,11 @@
          gaussian-nb-predict-proba
          gaussian-nb-result-priors
          gaussian-nb-result-raw-var
+         gaussian-nb-result-theta-low
          gaussian-nb-result-var-smoothing)
 
 (define-result gaussian-nb-result
-               (labels class-count theta raw-var epsilon var-smoothing priors)
+               (labels class-count theta theta-low raw-var epsilon var-smoothing priors)
                #:problem gaussian-nb-problem
                #:public (classes class-count class-prior theta var epsilon n-features-in))
 
@@ -162,7 +163,35 @@
     [(eq? flaw 'infinite) "raw-var: a variance with epsilon is not finite"]
     [else #f]))
 
-(define (types-problem labels class-count theta raw-var epsilon var-smoothing priors)
+(define (shape-problem key m theta)
+  (define rows (host-matrix-rows theta))
+  (define cols (host-matrix-cols theta))
+  (define given-rows (host-matrix-rows m))
+  (define given-cols (host-matrix-cols m))
+  (and (not (and (= given-rows rows) (= given-cols cols)))
+       (format "~a: expected the shape of theta, ~a by ~a, got ~a by ~a"
+               key
+               rows
+               cols
+               given-rows
+               given-cols)))
+
+(define (unchanged-by? theta low)
+  (define means (host-matrix-memory theta))
+  (define parts (host-matrix-memory low))
+  (for/and ([i (in-range (size theta))])
+    (define mean (ptr-ref means _double i))
+    (fl= (fl+ mean (ptr-ref parts _double i)) mean)))
+
+(define (theta-low-problem theta-low theta)
+  (cond
+    [(shape-problem 'theta-low theta-low theta)]
+    [(not (all-finite? theta-low)) "theta-low: expected finite values"]
+    [(not (unchanged-by? theta theta-low))
+     "theta-low: expected values too small to change theta when added to it"]
+    [else #f]))
+
+(define (types-problem labels class-count theta theta-low raw-var epsilon var-smoothing priors)
   (cond
     [(labels-problem labels)]
     [(not (and (float64-vector? class-count)
@@ -172,15 +201,14 @@
                (flonum? var-smoothing)
                (or (not priors) (float64-vector? priors))))
      "expected float64 arrays and flonums"]
+    [(not (float64-matrix? theta-low)) "theta-low: expected a float64 host-matrix"]
     [else #f]))
 
-(define (values-problem classes class-count theta raw-var epsilon var-smoothing priors)
+(define (values-problem classes class-count theta theta-low raw-var epsilon var-smoothing priors)
   (define counts (host-vector->list class-count))
   (define counted (length counts))
   (define rows (host-matrix-rows theta))
   (define cols (host-matrix-cols theta))
-  (define var-rows (host-matrix-rows raw-var))
-  (define var-cols (host-matrix-cols raw-var))
   (cond
     [(not (= counted classes))
      (format "class-count: expected ~a elements, one for each class, got ~a" classes counted)]
@@ -192,21 +220,18 @@
      (format "theta: expected ~a rows, one for each class, got ~a" classes rows)]
     [(zero? cols) "theta: expected at least 1 column, got 0"]
     [(not (all-finite? theta)) "theta: expected finite values"]
-    [(not (and (= var-rows rows) (= var-cols cols)))
-     (format "raw-var: expected the shape of theta, ~a by ~a, got ~a by ~a"
-             rows
-             cols
-             var-rows
-             var-cols)]
+    [(theta-low-problem theta-low theta)]
+    [(shape-problem 'raw-var raw-var theta)]
     [(variances-problem raw-var epsilon var-smoothing)]
     [priors (priors-problem priors classes)]
     [else #f]))
 
-(define (gaussian-nb-problem labels class-count theta raw-var epsilon var-smoothing priors)
-  (or (types-problem labels class-count theta raw-var epsilon var-smoothing priors)
+(define (gaussian-nb-problem labels class-count theta theta-low raw-var epsilon var-smoothing priors)
+  (or (types-problem labels class-count theta theta-low raw-var epsilon var-smoothing priors)
       (values-problem (length (labels-classes labels))
                       class-count
                       theta
+                      theta-low
                       raw-var
                       epsilon
                       var-smoothing
@@ -226,6 +251,7 @@
   (define codes (labels->codes labels))
   (define class-count (blank-vector n-classes 'float64))
   (define theta (blank-matrix n-classes cols))
+  (define theta-low (blank-matrix n-classes cols))
   (define raw-var (blank-matrix n-classes cols))
   (define added (blank-vector 1 'float64))
   (call-native who
@@ -240,7 +266,7 @@
                                             (host-vector-memory added))))
   (define epsilon (host-vector-ref added 0))
   (check-varied who classes raw-var epsilon)
-  (define fields (list labels class-count theta raw-var epsilon smoothing given))
+  (define fields (list labels class-count theta theta-low raw-var epsilon smoothing given))
   (apply check-fields who gaussian-nb-problem fields)
   (apply gaussian-nb-result fields))
 
@@ -252,11 +278,11 @@
   (labels-classes (gaussian-nb-result-labels (fitted who result))))
 
 (define/who (gaussian-nb-result-class-prior who result)
-  (match-define (gaussian-nb-result _ class-count _ _ _ _ priors) (fitted who result))
+  (match-define (gaussian-nb-result _ class-count _ _ _ _ _ priors) (fitted who result))
   (or priors (shares class-count)))
 
 (define/who (gaussian-nb-result-var who result)
-  (match-define (gaussian-nb-result _ _ _ raw-var epsilon _ _) (fitted who result))
+  (match-define (gaussian-nb-result _ _ _ _ raw-var epsilon _ _) (fitted who result))
   (smoothed raw-var epsilon))
 
 (define/who (gaussian-nb-result-n-features-in who result)
@@ -289,13 +315,13 @@
                    (void/reference-sink theta var prior model)))))
 
 (define/who (gaussian-nb-predict-proba who result X)
-  (match-define (gaussian-nb-result _ class-count _ _ _ _ _) (checked who result X))
+  (match-define (gaussian-nb-result _ class-count _ _ _ _ _ _) (checked who result X))
   (define probabilities (blank-matrix (host-matrix-rows X) (host-vector-length class-count)))
   (classify who result X #:probabilities probabilities)
   probabilities)
 
 (define/who (gaussian-nb-predict who result X)
-  (match-define (gaussian-nb-result labels _ _ _ _ _ _) (checked who result X))
+  (match-define (gaussian-nb-result labels _ _ _ _ _ _ _) (checked who result X))
   (define codes (blank-vector (host-matrix-rows X) 'int64))
   (classify who result X #:labels codes)
   (decode-labels labels (host-vector->list codes)))
@@ -315,6 +341,7 @@
                      [labels (codec labels-codec)]
                      [class-count float64-vector]
                      [theta float64-matrix]
+                     [theta-low float64-matrix]
                      [raw-var float64-matrix]
                      [epsilon flonum]
                      [var-smoothing flonum]

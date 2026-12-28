@@ -65,7 +65,7 @@
     [#f
      (match-define (hash* ['var-smoothing var-smoothing] ['priors priors]) (gaussian-nb-params))
      (earlier '() (blank-statistics 0 cols) var-smoothing priors #t)]
-    [(gaussian-nb-result labels class-count theta raw-var _ var-smoothing priors)
+    [(gaussian-nb-result labels class-count theta _ raw-var _ var-smoothing priors)
      (earlier (labels-classes labels)
               (statistics (host-vector->flvector class-count)
                           (host-matrix->flvector theta)
@@ -299,13 +299,15 @@
   (check-spread who all most epsilon)
   (define raw-var (flvector->host-matrix variances (length classes) cols))
   (check-varied who classes raw-var epsilon)
-  (gaussian-nb-result labels
-                      (flvector->host-vector counts)
-                      (flvector->host-matrix means (length classes) cols)
-                      raw-var
-                      epsilon
-                      smoothing
-                      given))
+  (gaussian-nb-result
+   labels
+   (flvector->host-vector counts)
+   (flvector->host-matrix means (length classes) cols)
+   (flvector->host-matrix (make-flvector (flvector-length means) 0.0) (length classes) cols)
+   raw-var
+   epsilon
+   smoothing
+   given))
 
 (define/who (gaussian-nb-partial-fit who
                                      result

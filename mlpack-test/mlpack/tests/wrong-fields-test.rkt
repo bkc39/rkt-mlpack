@@ -45,7 +45,7 @@
    [categorical-hmm-result startprob transmat emissionprob converged n-iter log-likelihood]
    [gaussian-hmm-result startprob transmat means covariances converged n-iter log-likelihood]
    [gaussian-mixture-result weights means covariances converged n-iter lower-bound]
-   [gaussian-nb-result labels class-count theta raw-var epsilon var-smoothing priors]
+   [gaussian-nb-result labels class-count theta theta-low raw-var epsilon var-smoothing priors]
    [nearest-neighbors-result tree n-samples-fit n-features-in n-neighbors radius]
    [kernel-density-result tree n-samples-fit n-features-in bandwidth kernel rtol]
    [flat-tree

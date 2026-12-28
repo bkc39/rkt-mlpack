@@ -121,7 +121,7 @@
       (check-equal? (fields-of (continued (reloaded from))) (fields-of got)))))
 
 (define (check-constant fitted constant)
-  (match-define (fields _ _ theta raw-var epsilon _ _) (fields-of fitted))
+  (match-define (fields _ _ theta _ raw-var epsilon _ _) (fields-of fitted))
   (check-equal? (map first theta) (map (lambda (_) constant) theta))
   (check-equal? (map first raw-var) (map (lambda (_) 0.0) raw-var))
   (check-equal? (map first (->data (gaussian-nb-result-var fitted)))
@@ -207,8 +207,8 @@
 
 (define (fields-with-counts m counts)
   (match (fields-of m)
-    [(fields classes _ theta raw-var epsilon var-smoothing priors)
-     (fields classes counts theta raw-var epsilon var-smoothing priors)]))
+    [(fields classes _ theta theta-low raw-var epsilon var-smoothing priors)
+     (fields classes counts theta theta-low raw-var epsilon var-smoothing priors)]))
 
 (test-case "every weight times a power of two changes only the counts"
   (define rows (noise-rows 60 3))
@@ -255,7 +255,7 @@
 
 (define (check-exact-statistics fitted xs weights)
   (define-values (mean variance) (exact-statistics xs weights))
-  (match-define (fields _ _ (list (list got-mean)) (list (list got-variance)) _ _ _)
+  (match-define (fields _ _ (list (list got-mean)) _ (list (list got-variance)) _ _ _)
     (fields-of fitted))
   (check-relative (list got-mean got-variance) (map real->double-flonum (list mean variance)) 1e-13))
 
@@ -363,11 +363,11 @@
 (test-case "every kind of class gives the same statistics"
   (define rows (noise-rows 60 3))
   (define ends '(10 11 60))
-  (match-define (fields _ counts theta raw-var epsilon _ _)
+  (match-define (fields _ counts theta theta-low raw-var epsilon _ _)
     (fields-of (fit-batches rows (cycle 60 'a 'b 'c) ends)))
   (for ([classes (in-list '((-3 0 12) ("a" "b" "c")))])
     (check-equal? (fields-of (fit-batches rows (apply cycle 60 classes) ends))
-                  (fields classes counts theta raw-var epsilon 1e-9 #f))))
+                  (fields classes counts theta theta-low raw-var epsilon 1e-9 #f))))
 
 (define beyond (expt 2 63))
 

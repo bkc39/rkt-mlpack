@@ -7,6 +7,7 @@
          (only-in mlpack/naive-bayes/private/gaussian-nb
                   gaussian-nb-result-priors
                   gaussian-nb-result-raw-var
+                  gaussian-nb-result-theta-low
                   gaussian-nb-result-var-smoothing)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model)
                   [gaussian-nb-result assembled])
@@ -24,6 +25,10 @@
 
 (define queries (noise 50 3 #:seed 5))
 
+(define (shifted offset)
+  (list*->host-matrix (for/list ([row (in-list (host-matrix->list* (noise 60 3 #:seed 4)))])
+                        (map (lambda (x) (+ offset x)) row))))
+
 (define (observed m)
   (append (map (lambda (part) (->data (part m)))
                (list gaussian-nb-result-classes
@@ -34,6 +39,7 @@
                      gaussian-nb-result-epsilon
                      gaussian-nb-result-n-features-in
                      gaussian-nb-result-raw-var
+                     gaussian-nb-result-theta-low
                      gaussian-nb-result-var-smoothing
                      gaussian-nb-result-priors))
           (map (lambda (predict) (->data (predict m queries)))
@@ -49,6 +55,12 @@
     (check-reloaded observed fitted)
     (check-equal? (model->bytes (reloaded fitted)) (model->bytes fitted))))
 
+(test-case "a fit in one call has zeros in theta-low"
+  (for ([offset (in-list '(0.0 1e6 1.7e9))])
+    (define fitted (gaussian-nb-fit (shifted offset) (cycle 60 'a 'b 'c)))
+    (check-equal? (->data (gaussian-nb-result-theta-low fitted))
+                  '((0.0 0.0 0.0) (0.0 0.0 0.0) (0.0 0.0 0.0)))))
+
 (define (items . overrides)
   (define (field key
                  default)
@@ -60,6 +72,8 @@
                                        '(f64s 2.0 3.0))
                                ,(field 'theta
                                        '(f64-matrix 2 1 1.0 7.0))
+                               ,(field 'theta-low
+                                       '(f64-matrix 2 1 0.0 0.0))
                                ,(field 'raw-var
                                        '(f64-matrix 2 1 1.0 2.5))
                                (f64 ,(field 'epsilon
@@ -83,6 +97,8 @@
   (define weighed (bytes->model (sealed (items `(priors ,(priors-items 0.25 0.75))))))
   (check-equal? (->data (gaussian-nb-result-class-prior weighed)) '(0.25 0.75)))
 
+(define too-large "theta-low: expected values too small to change theta when added to it")
+
 (define forged
   `(("class-count: expected 2 elements, one for each class, got 1" (class-count (f64s 2.0)))
     ("class-count: expected 2 elements, one for each class, got 3" (class-count (f64s 2.0 3.0 1.0)))
@@ -93,9 +109,18 @@
     ("class-count: expected finite counts of more than 0" (class-count (f64s 1.7e308 1.7e308)))
     ("theta: expected 2 rows, one for each class, got 1" (theta (f64-matrix 1 1 1.0)))
     ("theta: expected 2 rows, one for each class, got 3" (theta (f64-matrix 3 1 1.0 2.0 3.0)))
-    ("theta: expected at least 1 column, got 0" (theta (f64-matrix 2 0)) (raw-var (f64-matrix 2 0)))
+    ("theta: expected at least 1 column, got 0" (theta (f64-matrix 2 0))
+                                                (theta-low (f64-matrix 2 0))
+                                                (raw-var (f64-matrix 2 0)))
     ("theta: expected finite values" (theta (f64-matrix 2 1 1.0 +nan.0)))
     ("theta: expected finite values" (theta (f64-matrix 2 1 -inf.0 7.0)))
+    ("theta-low: expected the shape of theta, 2 by 1, got 1 by 1" (theta-low (f64-matrix 1 1 0.0)))
+    ("theta-low: expected the shape of theta, 2 by 1, got 2 by 2"
+     (theta-low (f64-matrix 2 2 0.0 0.0 0.0 0.0)))
+    ("theta-low: expected finite values" (theta-low (f64-matrix 2 1 0.0 +nan.0)))
+    ("theta-low: expected finite values" (theta-low (f64-matrix 2 1 -inf.0 0.0)))
+    (,too-large (theta-low (f64-matrix 2 1 0.0 1.0)))
+    (,too-large (theta-low (f64-matrix 2 1 ,(expt 2.0 -52) 0.0)))
     ("raw-var: expected the shape of theta, 2 by 1, got 1 by 1" (raw-var (f64-matrix 1 1 1.0)))
     ("raw-var: expected the shape of theta, 2 by 1, got 2 by 2"
      (raw-var (f64-matrix 2 2 1.0 2.0 3.0 4.0)))
@@ -137,7 +162,10 @@
     ("theta: expected 2 rows, one for each class, got 1" (theta (f64-matrix 1 0)))
     ("theta: expected at least 1 column, got 0" (theta (f64-matrix 2 0)))
     ("theta: expected finite values" (theta (f64-matrix 2 1 1.0 +nan.0))
-                                     (raw-var (f64-matrix 1 1 1.0)))
+                                     (theta-low (f64-matrix 1 1 0.0)))
+    ("theta-low: expected the shape of theta, 2 by 1, got 1 by 1" (theta-low (f64-matrix 1 1 +nan.0)))
+    ("theta-low: expected finite values" (theta-low (f64-matrix 2 1 1.0 +nan.0)))
+    (,too-large (theta-low (f64-matrix 2 1 1.0 0.0)) (raw-var (f64-matrix 1 1 1.0)))
     ("raw-var: expected the shape of theta, 2 by 1, got 1 by 1" (raw-var (f64-matrix 1 1 -1.0)))
     ("raw-var: expected finite values of at least 0" (raw-var (f64-matrix 2 1 1.0 -1.0))
                                                      (epsilon -0.5))
@@ -181,10 +209,22 @@
   (assembled (encode-labels 'by-hand classes (length classes))
              (list->host-vector (value-of 'class-count '(2.0 3.0)))
              (matrix-of 'theta '((1.0) (7.0)))
+             (matrix-of 'theta-low '((0.0) (0.0)))
              (matrix-of 'raw-var '((1.0) (2.5)))
              (value-of 'epsilon 0.0)
              (value-of 'var-smoothing 0.0)
              (and priors (list->host-vector priors))))
+
+(test-case "a theta-low changes no prediction, and stays in the saved fit"
+  (define X (list*->host-matrix '((0) (3.9) (4.1) (8))))
+  (define (predicted m)
+    (->data (gaussian-nb-predict-proba m X)))
+  (define low (list (list (expt 2.0 -54)) (list (- (expt 2.0 -51)))))
+  (define with-low (by-hand `(theta-low ,low)))
+  (check-equal? (gaussian-nb-predict with-low X) (gaussian-nb-predict (by-hand) X))
+  (check-equal? (predicted with-low) (predicted (by-hand)))
+  (check-equal? (->data (gaussian-nb-result-theta-low (reloaded with-low))) low)
+  (check-equal? (model->bytes (reloaded with-low)) (model->bytes with-low)))
 
 (define mistyped "expected float64 arrays and flonums")
 (define small "raw-var: too little variance, even with epsilon")
@@ -195,6 +235,9 @@
     ("class-count: expected finite counts of more than 0" (class-count (2.0 0.0)))
     ("theta: expected 2 rows, one for each class, got 1" (theta ((1.0))))
     ("theta: expected finite values" (theta ((1.0) (+nan.0))))
+    ("theta-low: expected the shape of theta, 2 by 1, got 2 by 2" (theta-low ((0.0 0.0) (0.0 0.0))))
+    ("theta-low: expected finite values" (theta-low ((0.0) (+inf.0))))
+    (,too-large (theta-low ((0.0) (-1e-3))))
     ("raw-var: expected the shape of theta, 2 by 1, got 2 by 2" (raw-var ((1.0 2.0) (3.0 4.0))))
     ("raw-var: expected finite values of at least 0" (raw-var ((1.0) (-1.0))))
     ("epsilon: expected a finite real of at least 0" (epsilon -0.5))
@@ -207,6 +250,7 @@
     (,mistyped (epsilon 0) (labels (a)))
     (,mistyped (class-count (2 3)))
     (,mistyped (theta int64))
+    ("theta-low: expected a float64 host-matrix" (theta-low int64))
     (,mistyped (raw-var int64))
     (,mistyped (epsilon 0))
     (,mistyped (var-smoothing 1/2))
