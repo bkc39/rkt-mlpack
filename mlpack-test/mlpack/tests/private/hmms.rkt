@@ -1,0 +1,242 @@
+#lang racket/base
+
+(require (only-in datasets/core dataset-table-names load-dataset-table)
+         (only-in mlpack/core list*->host-matrix list->host-vector)
+         (only-in mlpack/core/private/array blank-matrix blank-vector)
+         (only-in mlpack/mixture
+                  categorical-hmm-fit
+                  categorical-hmm-result
+                  gaussian-hmm-fit
+                  gaussian-hmm-result
+                  gaussian-hmm-result?
+                  hmm-decode
+                  hmm-predict
+                  hmm-predict-proba
+                  hmm-score)
+         (only-in mlpack/table table->host-matrix)
+         (only-in racket/match match match-define match-lambda)
+         (only-in rackunit check-equal?)
+         (only-in "model-bytes.rkt" setting)
+         (only-in "model-probes.rkt" ->data)
+         (only-in "twin.rkt" check-near-largest))
+
+(provide answers
+         both-types
+         categorical-by-hand
+         categorical-fields-with
+         categorical-problems
+         check-converged-as
+         check-parameters-near
+         column
+         correlated-far
+         dice
+         drawn-symbols
+         fields
+         fit-like
+         gaussian-by-hand
+         gaussian-fields-with
+         gaussian-problems
+         log-likelihood-of
+         load-iris
+         n-iter-of
+         parameters
+         starts
+         steps
+         symbols
+         throws)
+
+(define both-types '(diag full))
+
+(define (column . values)
+  (list*->host-matrix (map list values)))
+
+(define (symbols . values)
+  (list->host-vector values #:dtype 'int64))
+
+(define (floats values)
+  (list->host-vector (map real->double-flonum values)))
+
+(define steps (column 0 1 0 10 11 10 0 1 1 10))
+
+(define throws (symbols 0 0 0 0 1 1 1 0 0 0 1 1 1 1))
+
+;; covariances holds rows of variances, or a matrix as rows for each state.
+(define (gaussian-by-hand covariance-type startprob transmat means covariances)
+  (gaussian-hmm-result (floats startprob)
+                       (list*->host-matrix transmat)
+                       (list*->host-matrix means)
+                       (case covariance-type
+                         [(diag) (list*->host-matrix covariances)]
+                         [else (map list*->host-matrix covariances)])
+                       #f
+                       0
+                       -inf.0))
+
+(define (categorical-by-hand startprob transmat emissionprob)
+  (categorical-hmm-result (floats startprob)
+                          (list*->host-matrix transmat)
+                          (list*->host-matrix emissionprob)
+                          #f
+                          0
+                          -inf.0))
+
+(define (dice)
+  (categorical-by-hand '(0.5 0.5) '((0.8 0.2) (0.2 0.8)) '((0.9 0.1) (0.2 0.8))))
+
+;; The second state's exponent has infinite terms of both signs at every ordinary row.
+(define (correlated-far startprob #:correlation [r 0.9])
+  (gaussian-by-hand 'full
+                    startprob
+                    '((0.5 0.5) (0.5 0.5))
+                    '((1 1) (1e200 5e199))
+                    `(((9 0) (0 9)) ((1 ,r) (,r 1)))))
+
+(define parameters
+  (match-lambda
+    [(gaussian-hmm-result startprob transmat means covariances _ _ _)
+     (map ->data (list startprob transmat means covariances))]
+    [(categorical-hmm-result startprob transmat emissionprob _ _ _)
+     (map ->data (list startprob transmat emissionprob))]))
+
+(define stopping
+  (match-lambda
+    [(or (gaussian-hmm-result _ _ _ _ converged n-iter log-likelihood)
+         (categorical-hmm-result _ _ _ converged n-iter log-likelihood))
+     (list converged n-iter log-likelihood)]))
+
+(define (fields m)
+  (append (parameters m) (stopping m)))
+
+(define (n-iter-of m)
+  (match-define (list _ n-iter _) (stopping m))
+  n-iter)
+
+(define (log-likelihood-of m)
+  (match-define (list _ _ log-likelihood) (stopping m))
+  log-likelihood)
+
+(define (fit-like m)
+  (if (gaussian-hmm-result? m) gaussian-hmm-fit categorical-hmm-fit))
+
+(define (check-converged-as m converged n-iter)
+  (match-define (list our-converged our-n-iter _) (stopping m))
+  (check-equal? (list our-converged our-n-iter) (list converged n-iter)))
+
+(define (check-parameters-near got want tolerance)
+  (for ([g (in-list (parameters got))]
+        [w (in-list (parameters want))])
+    (check-near-largest g w tolerance)))
+
+(define (answers m X [lengths #f])
+  (define-values (log-probability path) (hmm-decode m X #:lengths lengths))
+  (list (->data (hmm-predict m X #:lengths lengths))
+        (->data (hmm-predict-proba m X #:lengths lengths))
+        log-probability
+        (->data path)
+        (hmm-score m X #:lengths lengths)))
+
+(define (load-iris)
+  (define table (load-dataset-table 'iris))
+  (table->host-matrix table #:columns (remove "species" (dataset-table-names table))))
+
+;; Two kinds of stretch, one with low symbols and one with any.
+(define (drawn-symbols count n #:seed [seed 1])
+  (define generator (make-pseudo-random-generator))
+  (parameterize ([current-pseudo-random-generator generator])
+    (random-seed seed)
+    (define-values (drawn _low?)
+      (for/fold ([drawn '()]
+                 [low? #t])
+                ([_ (in-range count)])
+        (values (cons (random (if low?
+                                  (add1 (quotient n 3))
+                                  n))
+                      drawn)
+                (if (< (random) 0.1)
+                    (not low?)
+                    low?))))
+    (apply symbols drawn)))
+
+;; A start of three states for each kind of emission, its rows and their sequences.
+(define (starts)
+  (define iris (load-iris))
+  (append
+   (for/list ([covariance-type (in-list both-types)])
+     (list (gaussian-hmm-fit iris #:n-components 3 #:covariance-type covariance-type #:n-iter 0)
+           iris
+           '(50 60 40)))
+   (let ([X (drawn-symbols 400 6)])
+     (list (list (categorical-hmm-fit X #:n-components 3 #:n-iter 0) X '(150 1 249))))))
+
+;; list*->host-matrix refuses rows without a column.
+(define matrix
+  (match-lambda
+    [(and rows (cons '() _)) (blank-matrix (length rows) 0)]
+    [rows (list*->host-matrix rows)]))
+
+(define vector-of
+  (match-lambda
+    ['() (blank-vector 0 'float64)]
+    [values (list->host-vector values)]))
+
+(define (common-fields overrides)
+  (list (vector-of (setting overrides 'startprob '(0.25 0.75)))
+        (matrix (setting overrides 'transmat '((0.5 0.5) (0.25 0.75))))))
+
+(define (stopping-fields overrides)
+  (list (setting overrides 'converged #t)
+        (setting overrides 'n-iter 2)
+        (setting overrides 'log-likelihood -1.0)))
+
+(define (gaussian-fields-with overrides)
+  (append
+   (common-fields overrides)
+   (list (matrix (setting overrides 'means '((0.0 0.0) (3.0 3.0))))
+         (match (setting overrides 'covariances '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))
+           [(cons 'full matrices) (map list*->host-matrix matrices)]
+           [(cons 'diag rows) (list*->host-matrix rows)]))
+   (stopping-fields overrides)))
+
+(define (categorical-fields-with overrides)
+  (append (common-fields overrides)
+          (list (matrix (setting overrides 'emissionprob '((0.5 0.25 0.25) (0.0 1.0 0.0)))))
+          (stopping-fields overrides)))
+
+(define common-problems
+  '(("startprob: expected at least 1 element, got 0" (startprob ()))
+    ("startprob: expected finite values" (startprob (1.0 +nan.0)))
+    ("startprob: expected finite values" (startprob (+inf.0 0.5)))
+    ("startprob: expected values of at least 0" (startprob (1.5 -0.5)))
+    ("startprob: expected a sum of 1, got 1.5" (startprob (0.5 1.0)))
+    ("startprob: expected a sum of 1, got 1.0000001192092896" (startprob (0.5 0.5000001192092896)))
+    ("transmat: expected 2 by 2, got 1 by 2" (transmat ((0.5 0.5))))
+    ("transmat: expected 2 by 2, got 2 by 3" (transmat ((0.5 0.25 0.25) (0.5 0.25 0.25))))
+    ("transmat: expected finite values" (transmat ((0.5 0.5) (+nan.0 1.0))))
+    ("transmat: expected values of at least 0" (transmat ((0.5 0.5) (-0.5 1.5))))
+    ("transmat: expected a sum of 1 in row 1, got 0.75" (transmat ((0.5 0.5) (0.25 0.5))))
+    ("n-iter: expected an exact integer of at least 0, got -1" (n-iter -1))
+    ("log-likelihood: expected a number, got +nan.0" (log-likelihood +nan.0))))
+
+(define unit '((1.0 0.0) (0.0 1.0)))
+
+;; A message, and the overrides that it refuses.
+(define gaussian-problems
+  `(,@common-problems
+    ("means: expected 2 rows, one for each state, got 1" (means ((0.0 0.0))))
+    ("means: expected at least 1 column, got 0" (means (() ())))
+    ("means: expected finite values" (means ((0.0 0.0) (0.0 -inf.0))))
+    ("covariances: expected 2 matrices, one for each state, got 1" (covariances (full ,unit)))
+    ("covariances: expected 2 by 2 for state 1, got 1 by 1" (covariances (full ,unit ((1.0)))))
+    ("covariances: expected the shape of means, 2 by 2, got 2 by 1" (covariances (diag (1.0) (1.0))))
+    ("covariances: expected finite values" (covariances (diag (1.0 1.0) (+inf.0 1.0))))
+    ("covariances: state 1 is not symmetric" (covariances (full ,unit ((2.0 1.0) (1.5 2.0)))))
+    ("covariances: state 0 is not positive definite" (covariances (full ((1.0 1.0) (1.0 1.0)) ,unit)))
+    ("covariances: state 1 is not positive definite" (covariances (diag (1.0 1.0) (0.0 1.0))))))
+
+(define categorical-problems
+  `(,@common-problems
+    ("emissionprob: expected 2 rows, one for each state, got 1" (emissionprob ((0.5 0.5))))
+    ("emissionprob: expected at least 1 column, got 0" (emissionprob (() ())))
+    ("emissionprob: expected finite values" (emissionprob ((0.5 0.5) (+inf.0 0.5))))
+    ("emissionprob: expected values of at least 0" (emissionprob ((0.5 0.5) (1.5 -0.5))))
+    ("emissionprob: expected a sum of 1 in row 0, got 1.25" (emissionprob ((0.5 0.75) (0.5 0.5))))))

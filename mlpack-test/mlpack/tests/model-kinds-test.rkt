@@ -19,11 +19,13 @@
 
 (test-case "the table holds every kind of model this library can save"
   (check-equal? (sort (map model-kind-name kinds) string<?)
-                '("adaboost-classifier-result" "dbscan-result"
+                '("adaboost-classifier-result" "categorical-hmm-result"
+                                               "dbscan-result"
                                                "decision-tree-classifier-result"
                                                "decision-tree-regressor-result"
                                                "extra-trees-classifier-result"
                                                "extra-trees-regressor-result"
+                                               "gaussian-hmm-result"
                                                "gaussian-mixture-result"
                                                "gaussian-nb-result"
                                                "kernel-density-result"
