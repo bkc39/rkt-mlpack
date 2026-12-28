@@ -63,7 +63,6 @@ def parameters(model, x):
 
 
 def fitted(request):
-    """One fit from the given start for each pair of tol and max_iter."""
     x = samples(request["data"])
     start, kind = request["start"], request["covariance-type"]
     answers = []

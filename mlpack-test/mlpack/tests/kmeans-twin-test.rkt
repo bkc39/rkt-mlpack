@@ -7,6 +7,7 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
+         (only-in "private/laws.rkt" mean)
          (only-in "private/twin.rkt" ask-one check-close check-defaults check-twin rows-of test-twin))
 
 (define-runtime-path kmeans.py "python/kmeans.py")
@@ -76,9 +77,6 @@
 (test-twin "fits agree when a cluster stays empty or gives away its last row"
   (check-fits "repeats" (rows-of kmeans.py "repeats") '(((0) (5) (1000))))
   (check-fits "line" (rows-of kmeans.py "line") '(((1) (40) (1000) (2000)))))
-
-(define (mean xs)
-  (/ (apply + xs) (length xs)))
 
 (test-twin "the starting centres are as good"
   (define X (list*->host-matrix (rows-of kmeans.py "digits")))

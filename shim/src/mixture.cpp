@@ -34,7 +34,6 @@ using options_type = mlpackrkt_gaussian_mixture_options;
 
 constexpr size_t kBlock = 256;
 
-// Calls body(first row, joint log densities, log densities) for each block.
 template <class D, class Body>
 void for_densities(const arma::mat& points, const arma::vec& weights,
                    const std::vector<D>& parts, Body&& body) {
@@ -47,7 +46,6 @@ void for_densities(const arma::mat& points, const arma::vec& weights,
         parts);
     arma::vec densities;
     mlpack::LogSumExp(joint, densities);
-    densities.replace(arma::datum::nan, -kInfinity);
     body(first, joint, densities);
   });
 }
@@ -135,7 +133,9 @@ int mlpackrkt_gaussian_mixture_predict(mlpackrkt_call* call,
                       if (probabilities) {
                         arma::mat shares(probabilities + first * k, k, count,
                                          false, true);
-                        shares = arma::exp(joint.each_col() - densities).t();
+                        const arma::vec largest = arma::max(joint, 1);
+                        shares = arma::exp(joint.each_col() - largest).t();
+                        shares.each_row() /= arma::sum(shares, 0).eval();
                       }
                       if (labels)
                         for (size_t row = 0; row < count; ++row)

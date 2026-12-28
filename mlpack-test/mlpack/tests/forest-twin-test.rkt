@@ -8,6 +8,7 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
+         (only-in "private/laws.rkt" mean)
          (only-in "private/tree-oracle.rkt" column-means)
          (only-in "private/twin.rkt" ask-one ask-twin check-defaults largest test-twin widest-gap))
 
@@ -28,9 +29,6 @@
 ;; Three seeds a side differ by about 0.0057 in accuracy (sd); we are 0.0007 below
 ;; and 0.0063 above, and the faults we know of move a forest by 0.022 or more.
 (define accuracy-band 0.012)
-
-(define (mean xs)
-  (/ (apply + xs) (length xs)))
 
 ;; Two means of three seeds of scikit-learn's own forests differ by at most 0.0034 in a
 ;; column (0.0019 for extra trees); ours are measured at 0.0023 and 0.0029.

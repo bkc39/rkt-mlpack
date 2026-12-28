@@ -33,7 +33,7 @@ typedef struct mlpackrkt_gaussian_mixture_options {
 // mlpack's EM for a mixture, from the clusters of a k-means or from the model
 // given in weights, means and covariances, which hold the fitted one
 // afterwards, laid out as in mlpackrkt_gaussians. Stops after max_iter steps,
-// or at the step after one that raised the mean log density of the rows by at
+// or at the step after one that changed the mean log density of the rows by at
 // most tol. lower_bound is that mean under the fitted model. n_iter takes two
 // numbers: the steps, and whether tol stopped them.
 MLPACKRKT_API int mlpackrkt_gaussian_mixture_fit(

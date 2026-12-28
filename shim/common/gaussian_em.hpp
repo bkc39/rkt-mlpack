@@ -19,10 +19,7 @@
 
 namespace mlpackrkt {
 
-constexpr double kInfinity = std::numeric_limits<double>::infinity();
-
-// rows x components: the log density of each row under each, plus the logarithm
-// of its weight. Row by row, since BLAS rounds a product of matrices by how
+// rows x components. Row by row, since BLAS rounds a product of matrices by how
 // many columns it has.
 template <class D>
 arma::mat joint_log_densities(const arma::mat& points, const arma::vec& weights,
@@ -64,12 +61,17 @@ class counted_steps {
   size_t left_ = 0;
 };
 
-// Refuses a row that no component reaches. mlpack's first step takes the weight
-// from a component that reaches no row, which `regularised` must know before.
+// mlpack's first step takes the weight from a component that reaches no row,
+// which counted_steps must know before. Asks for all rows at once, as EM does:
+// mlpack's density of a single row overflows elsewhere.
 template <class D>
 void require_reached(const arma::mat& points, mixture<D>& m) {
-  arma::mat joint = joint_log_densities(points, m.weights, m.parts);
-  joint.replace(arma::datum::nan, -kInfinity);
+  arma::mat joint(points.n_cols, m.parts.size());
+  for (size_t c = 0; c < m.parts.size(); ++c) {
+    arma::vec densities;
+    m.parts[c].LogProbability(points, densities);
+    joint.col(c) = densities + std::log(m.weights[c]);
+  }
   const arma::vec best = arma::max(joint, 1);
   for (size_t row = 0; row < best.n_elem; ++row)
     require(best[row] > -kInfinity,
@@ -141,9 +143,7 @@ struct fitted_mixture {
   bool converged = false;
 };
 
-// The fit of mlpackrkt_gaussian_mixture_fit, once its caller has checked the
-// options and the points, a column each. The arrays give the start if o.given,
-// and take the fitted model.
+// The caller checks o and points, a column each.
 template <class D>
 fitted_mixture<D> fit_mixture(const arma::mat& points,
                               const mlpackrkt_gaussian_mixture_options& o,
@@ -168,6 +168,11 @@ fitted_mixture<D> fit_mixture(const arma::mat& points,
     // scikit-learn sees that a step changed little only in the next one.
     if (found.converged)
       take_steps(points, m, 1, 0, o.reg_covar, found.steps);
+    // A large log density leaves mlpack's shares of a row a sum far from 1.
+    // Dividing by one that is only rounded would change a continued fit's bits.
+    const double sum = arma::accu(m.weights);
+    if (std::abs(sum - 1) > 1e-12)
+      m.weights /= sum;
   }
   write_mixture(m, arrays);
   return found;

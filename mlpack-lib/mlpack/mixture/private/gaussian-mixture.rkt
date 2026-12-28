@@ -28,6 +28,7 @@
                   count-problem
                   float64-matrix?
                   float64-vector?)
+         (only-in racket/match match match-define)
          (only-in racket/math nan?)
          (only-in "gaussians.rkt"
                   _gaussians-pointer
@@ -128,7 +129,7 @@
                     n-components)))
   (check-count who 'n-components n-components #:most rows))
 
-(define (check-type who warm-start covariance-type)
+(define (covariance-code who warm-start covariance-type)
   (define code (choice-code who 'covariance-type type-codes covariance-type))
   (when (and warm-start (not (eq? covariance-type (type-of warm-start))))
     (raise-mlpack who
@@ -142,12 +143,12 @@
   (define rows (host-matrix-rows X))
   (define cols (host-matrix-cols X))
   (check-shape who rows cols)
+  (unless (or (not warm-start) (gaussian-mixture-result? warm-start))
+    (raise-mlpack who "warm-start: expected a gaussian-mixture-result or #f, got ~e" warm-start))
   (when warm-start
-    (unless (gaussian-mixture-result? warm-start)
-      (raise-mlpack who "warm-start: expected a gaussian-mixture-result or #f, got ~e" warm-start))
     (check-width who 'X X (width-of warm-start)))
   (check-components who warm-start n-components rows)
-  (define type-code (check-type who warm-start covariance-type))
+  (define type-code (covariance-code who warm-start covariance-type))
   (check-nonnegative who 'tol tol)
   (check-nonnegative who 'reg-covar reg-covar)
   (check-count who 'max-iter max-iter #:least 0)
@@ -163,21 +164,17 @@
                   (if warm-start 1 0)
                   (real->double-flonum tol)
                   (real->double-flonum reg-covar)))
-  (define weights
-    (if warm-start
-        (vector-prefix (gaussian-mixture-result-weights warm-start) n-components)
-        (blank-vector n-components 'float64)))
-  (define means
-    (if warm-start
-        (copy-matrix (gaussian-mixture-result-means warm-start))
-        (blank-matrix n-components cols)))
-  (define block
-    (if warm-start
-        (copied-block (gaussian-mixture-result-covariances warm-start))
-        (blank-matrix n-components
-                      (if diagonal?
-                          cols
-                          (* cols cols)))))
+  (define-values (weights means block)
+    (match warm-start
+      [(gaussian-mixture-result weights means covariances _ _ _)
+       (values (vector-prefix weights n-components) (copy-matrix means) (copied-block covariances))]
+      [#f
+       (values (blank-vector n-components 'float64)
+               (blank-matrix n-components cols)
+               (blank-matrix n-components
+                             (if diagonal?
+                                 cols
+                                 (* cols cols))))]))
   (define lower-bound (blank-vector 1 'float64))
   (define steps+converged (blank-vector 2 'int64))
   (call-native who
@@ -201,11 +198,8 @@
   (apply gaussian-mixture-result fields))
 
 (define (call-with-result who result entry)
-  (call-with-gaussians who
-                       (gaussian-mixture-result-weights result)
-                       (gaussian-mixture-result-means result)
-                       (gaussian-mixture-result-covariances result)
-                       entry))
+  (match-define (gaussian-mixture-result weights means covariances _ _ _) result)
+  (call-with-gaussians who weights means covariances entry))
 
 (define (check-fitted who result)
   (check-result who 'gaussian-mixture-result gaussian-mixture-result? result))

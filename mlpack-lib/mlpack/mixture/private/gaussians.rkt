@@ -30,7 +30,8 @@
                   list-of-codec
                   raise-expected
                   raise-problem)
-         (only-in mlpack/core/private/scalars all-finite? float64-matrix? shares-problem))
+         (only-in mlpack/core/private/scalars all-finite? float64-matrix? shares-problem)
+         (only-in racket/match match-define))
 
 (provide _gaussians-pointer
          block->covariances
@@ -59,9 +60,8 @@
 
 ;; A block holds the covariances as C reads them: k x d variances, or k x d².
 (define (packed covariances)
-  (define cells
-    (for/first ([c (in-list covariances)])
-      (* (host-matrix-rows c) (host-matrix-cols c))))
+  (match-define (cons c _) covariances)
+  (define cells (* (host-matrix-rows c) (host-matrix-cols c)))
   (define block (blank-matrix (length covariances) cells))
   (for ([c (in-list covariances)]
         [i (in-naturals)])
@@ -75,13 +75,12 @@
 
 (define (block->covariances block cols #:diagonal? diagonal?)
   (define cells (* cols cols))
-  (cond
-    [diagonal? block]
-    [else
-     (for/list ([i (in-range (host-matrix-rows block))])
-       (define c (blank-matrix cols cols))
-       (memcpy (host-matrix-memory c) 0 (host-matrix-memory block) (* i cells) cells _double)
-       c)]))
+  (if diagonal?
+      block
+      (for/list ([i (in-range (host-matrix-rows block))])
+        (define c (blank-matrix cols cols))
+        (memcpy (host-matrix-memory c) 0 (host-matrix-memory block) (* i cells) cells _double)
+        c)))
 
 (define (call-with-gaussians who weights means covariances entry)
   (define diagonal? (host-matrix? covariances))
@@ -132,9 +131,9 @@
                   got-rows
                   got-cols))]
     [(not (= (length covariances) rows))
-     (format "covariances: expected ~a matrices, one for each ~a, got ~a"
-             rows
+     (format "covariances: expected one matrix for each ~a, ~a in all, got ~a"
              noun
+             rows
              (length covariances))]
     [else
      (for/first ([c (in-list covariances)]
@@ -150,8 +149,7 @@
 
 (define weights-sum-tolerance 1e-8)
 
-;; What is wrong with count Gaussians, or #f. means is a float64 matrix, and the messages call
-;; a Gaussian by noun.
+;; means is already a float64 matrix.
 (define (gaussians-problem count means covariances #:noun noun)
   (define rows (host-matrix-rows means))
   (define cols (host-matrix-cols means))
@@ -171,7 +169,7 @@
   (and (not (covariances? covariances))
        (string-append "covariances: expected " covariances-expected)))
 
-;; The same of a mixture's parameters. weights and means are float64 arrays.
+;; weights and means are already float64.
 (define (mixture-problem weights means covariances)
   (define components (host-vector-length weights))
   (cond

@@ -7,12 +7,19 @@
          (only-in racket/match match-define match-lambda)
          (only-in racket/math nan? pi sqr)
          rackunit
-         (only-in "private/laws.rkt" noise)
-         (only-in "private/mixtures.rkt" by-hand column fields parameters predictions two-groups)
+         (only-in "private/laws.rkt" mean noise)
+         (only-in "private/mixtures.rkt"
+                  both-types
+                  by-hand
+                  column
+                  fields
+                  parameters
+                  predictions
+                  two-groups
+                  unit-spreads
+                  with-correlated)
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/twin.rkt" check-near-largest))
-
-(define both-types '(full diag))
 
 (define (diagonal-of covariance)
   (for/list ([row (in-list covariance)]
@@ -30,7 +37,8 @@
     (define fitted
       (gaussian-mixture-fit two-groups #:n-components 2 #:covariance-type covariance-type))
     (match-define (list weights means _ converged n-iter lower-bound) (fields fitted))
-    (define order (if (< (first (first means)) 6) values reverse))
+    (match-define (list (list first-mean) _) means)
+    (define order (if (< first-mean 6) values reverse))
     (check-within weights '(0.5 0.5) 1e-9)
     (check-within (order means) '((1.0) (11.0)) 1e-9)
     (check-within (variances-of fitted) (make-list 2 (list (+ 2/3 1e-6))) 1e-9)
@@ -38,9 +46,6 @@
     (check-within lower-bound -1.90935315971 1e-9)
     (define labels (->data (gaussian-mixture-predict fitted two-groups)))
     (check-equal? (order (remove-duplicates labels)) '(0 1))))
-
-(define (mean xs)
-  (/ (apply + xs) (length xs)))
 
 (define (covariance-of rows)
   (define columns (apply map list rows))
@@ -124,6 +129,17 @@
       (check-within (apply + row) 1.0 1e-12)
       (check-equal? label (index-of row (apply max row))))))
 
+(test-case "a far row's probabilities add up to 1, and equal components share it equally"
+  (for* ([mean (in-list '(1e5 1e6 1e8))]
+         [variance (in-list '(1 1e-6))]
+         [(covariance-type spread) (in-parallel both-types (list `((,variance)) (list variance)))])
+    (define (chances given)
+      (define mixture (by-hand covariance-type given `((,mean) (,mean)) (list spread spread)))
+      (->data (gaussian-mixture-predict-proba mixture two-groups)))
+    (check-equal? (chances '(1/2 1/2)) (make-list 6 '(0.5 0.5)))
+    (for ([row (in-list (chances '(1/4 3/4)))])
+      (check-within (apply + row) 1.0 1e-12))))
+
 (test-case "of equal components the first is a row's label"
   (for ([mixture
          (in-list (list (by-hand 'full '(1/2 1/2) '((0 0) (0 0)) '(((1 0) (0 1)) ((1 0) (0 1))))
@@ -146,7 +162,7 @@
 
 (test-case "a component that reaches no row gets weight 0, and its fit predicts and continues"
   (for ([covariance-type (in-list both-types)]
-        [variances (in-list '((((1)) ((1))) ((1) (1))))])
+        [variances (in-list unit-spreads)])
     (define far (by-hand covariance-type '(1/2 1/2) '((6) (10000)) variances))
     (define fitted (gaussian-mixture-fit two-groups #:warm-start far))
     (match-define (list weights (list (list near) _) _ converged _ _) (fields fitted))
@@ -158,6 +174,23 @@
     (check-equal? probabilities (make-list 6 '(1.0 0.0)))
     (define continued (gaussian-mixture-fit two-groups #:warm-start fitted))
     (check-equal? (->data (gaussian-mixture-result-weights continued)) '(1.0 0.0))))
+
+(test-case "a correlated component out of every row's reach has no effect on others, and gets weight 0"
+  (define X (list*->host-matrix '((0 0) (1 2) (2 1) (3 3) (4 1) (1 5))))
+  (define (start given)
+    (with-correlated given '((1 1) (1e200 5e199)) '(9 1) 0.9))
+  (match-define (list labels probabilities log-densities) (predictions (start '(1/2 1/2)) X))
+  (check-equal? labels (make-list 6 0))
+  (check-equal? probabilities (make-list 6 '(1.0 0.0)))
+  (define scikit-learns '(-4.83935994 -4.78380438 -4.78380438 -5.17269327 -5.22824882 -5.61713771))
+  (check-within log-densities scikit-learns 1e-8)
+  (for ([given (in-list '((1/2 1/2) (1 0)))])
+    (define fitted (gaussian-mixture-fit X #:warm-start (start given)))
+    (match-define (list found (list near far) _ converged n-iter _) (fields fitted))
+    (check-equal? found '(1.0 0.0))
+    (check-within near '(11/6 2) 1e-9)
+    (check-equal? far '(1e200 5e199))
+    (check-equal? (list converged n-iter) '(#t 3))))
 
 (test-case "a component that reaches no row does not change the count of steps"
   (define (steps start)
@@ -173,7 +206,7 @@
 
 (test-case "a component that reaches no row keeps its weight where a fit may take no step"
   (for ([covariance-type (in-list both-types)]
-        [spread (in-list '((((1)) ((1))) ((1) (1))))])
+        [spread (in-list unit-spreads)])
     (define start (by-hand covariance-type '(1/4 3/4) '((1e200) (5)) spread))
     (check-equal? (parameters (gaussian-mixture-fit two-groups #:warm-start start #:max-iter 0))
                   (parameters start))))
@@ -188,12 +221,27 @@
     (check-equal? (gaussian-mixture-result-n-iter fitted) 2)
     (check-true (gaussian-mixture-result-converged fitted))))
 
+(test-case "with a tolerance of 0 a fit converges once a step changes nothing"
+  (for ([covariance-type (in-list both-types)])
+    (define fitted
+      (gaussian-mixture-fit two-groups #:n-components 2 #:covariance-type covariance-type #:tol 0))
+    (check-true (gaussian-mixture-result-converged fitted))
+    (check < (gaussian-mixture-result-n-iter fitted) 10)))
+
 (test-case "a row out of every component's reach has the log density -inf.0, and no effect on others"
   (for ([mixture (in-list (list (by-hand 'full '(1) '((0 0)) '(((2 1) (1 2))))
                                 (by-hand 'diag '(1) '((0 0)) '((2 2)))))])
     (define (score rows)
       (->data (gaussian-mixture-score-samples mixture (list*->host-matrix rows))))
     (check-equal? (score '((1e200 1e200) (1 2))) (cons -inf.0 (score '((1 2)))))))
+
+(test-case "a row that a correlated component cannot reach has the density of the others"
+  (define mixture (with-correlated '(1/2 1/2) '((0 0) (0 0)) '(1e200 1) 0.9))
+  (define X (list*->host-matrix '((1e160 5e159) (1 1))))
+  (match-define (list labels _ (list far near)) (predictions mixture X))
+  (check-equal? labels '(0 1))
+  (check-within (/ far -6.25e119) 1.0 1e-12)
+  (check-within near -2.22697443 1e-8))
 
 (define (sampled mixture n seed)
   (define-values (rows components) (gaussian-mixture-sample mixture n #:random-state seed))
@@ -231,13 +279,12 @@
       (define count (length drawn))
       (check-standard-error (/ count draws) share (sqrt (* share (- 1 share))) draws)
       (define got (covariance-of drawn))
-      (for ([i (in-range 2)])
-        (define variance (list-ref (list-ref spread i) i))
-        (check-standard-error (mean (map (lambda (row) (list-ref row i)) drawn))
-                              (list-ref centre i)
-                              (sqrt variance)
-                              count)
-        (check-standard-error (list-ref (list-ref got i) i) variance (* (sqrt 2) variance) count))
+      (for ([variance (in-list (diagonal-of spread))]
+            [drawn-variance (in-list (diagonal-of got))]
+            [middle (in-list centre)]
+            [xs (in-list (apply map list drawn))])
+        (check-standard-error (mean xs) middle (sqrt variance) count)
+        (check-standard-error drawn-variance variance (* (sqrt 2) variance) count))
       (match-define (list (list a b) (list _ c)) spread)
       (define covariance (if correlated? b 0))
       (check-standard-error (second (first got))

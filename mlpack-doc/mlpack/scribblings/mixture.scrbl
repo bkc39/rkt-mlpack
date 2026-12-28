@@ -54,10 +54,17 @@ no variance in some direction:
 ]
 
 The fit starts from the clusters of a k-means, whose draws @racket[random-state] seeds. It
-stops when the mean log density of the rows rises by less than @racket[tol], or after
-@racket[max-iter] steps. It finds a local optimum, so another seed can give a better fit: the
-one with the higher @racket[gaussian-mixture-result-lower-bound]. A seed repeats a fit
-exactly, on any number of threads.
+stops when the mean log density of the rows changes by at most @racket[tol], or after
+@racket[max-iter] steps. So a fit can converge with a @racket[tol] of 0, which
+scikit-learn's never does:
+
+@examples[#:eval ev #:label #f
+(gaussian-mixture-result-converged (gaussian-mixture-fit X #:n-components 2 #:tol 0))
+]
+
+A fit finds a local optimum, so another seed can give a better one: that with the higher
+@racket[gaussian-mixture-result-lower-bound]. A seed repeats a fit exactly, on any number of
+threads.
 
 With @racket[warm-start] the fit continues from another one instead:
 
@@ -67,8 +74,14 @@ With @racket[warm-start] the fit continues from another one instead:
 (gaussian-mixture-result-converged (gaussian-mixture-fit X #:warm-start early))
 ]
 
-A fit runs on one thread. With @racket['diag] and many columns it takes several times
-scikit-learn's time.}
+A @racket[warm-start] is refused where a row of @racket[X] is too far from every one of its
+components. A component that reaches no row ends with a weight of 0, and its mean and
+covariance then mean nothing; scikit-learn's can come back in a later step.
+
+A fit runs on one thread. Ten steps of 10 components on 20,000 rows of 50 columns take 5.6
+seconds with @racket['diag], against scikit-learn's 0.36, and 6.5 with @racket['full],
+against 3.6. A fit of 100 full components of 500 columns holds 0.9 GB. There are no tied or
+spherical covariances, and a fit has one start.}
 
 @defproc[(gaussian-mixture-params [params (or/c #f hash?) #f]
                                   [#:warm-start warm-start (or/c #f gaussian-mixture-result?) #f]
@@ -82,7 +95,8 @@ scikit-learn's time.}
 
 The parameters for @racket[gaussian-mixture-fit], as @racket[kmeans-params] makes those of
 @racket[kmeans-fit]. With a @racket[warm-start], the number and the type of its components
-are the defaults.
+are the defaults. Put the start in the set: one made without it holds an
+@racket[n-components] of 1, which is refused beside a @racket[warm-start] of more.
 
 @examples[#:eval ev #:label #f
 (hash-ref (gaussian-mixture-params #:warm-start fit) 'n-components)
@@ -138,7 +152,9 @@ The most probable component of each row of @racket[X], as its place among
 
 The probability of each component, with a row per row of @racket[X] and a column per
 component. A row too far from every component to have probabilities is refused, here and by
-@racket[gaussian-mixture-predict].
+@racket[gaussian-mixture-predict]. On one thread, 20,000 rows of 50 columns under 10
+components take 56 ms with @racket['diag], against scikit-learn's 29, and 166 with
+@racket['full], against 199.
 
 @examples[#:eval ev #:label #f
 (gaussian-mixture-predict-proba fit (list*->host-matrix '((1) (5) (7))))

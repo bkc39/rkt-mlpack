@@ -162,6 +162,8 @@ Each is a rule for the shim, with a test.
 | It takes one step fewer than its limit, and stops a step before scikit-learn | Ask for one more, and take one after it converges |
 | It holds the tolerance against the total log-likelihood | Multiply `tol` by the rows |
 | A diagonal fit goes to Armadillo's, which ignores the tolerance, hides failures and depends on the threads | Call the overload that weighs rows, with ones |
+| Its shares of a row do not add up to 1 where the row's log density is so large that it rounds by about 1, nor then do a step's weights | Divide the fitted weights by their sum, and a prediction's shares by theirs. From such a far start a fit can still take one step more than scikit-learn's |
+| The density of a full Gaussian is NaN where terms of both signs overflow, or infinite where BLAS fuses a product with its sum. One such component hides every other, and stops EM before its first step | Take either for a density of 0, inside EM too |
 | It caps a covariance's condition number at 1e5 | A policy of ours that adds `reg-covar` |
 | `Classify` gives ties to the last component, and underflows for diagonal covariances | Take the first largest of the log densities |
 | `DiscreteDistribution` draws its last value, however unlikely, where the running sum of its probabilities rounds to more than 1: with 0.3, 0.1, 0.6 and 0 the component of weight 0 was drawn most often | Scale the weights just below a sum of 1 before drawing |
@@ -221,7 +223,16 @@ Each is a rule for the shim, with a test.
   and cost 2 to 36 times the processor time at 20,000 × 50. Ten steps there with 10
   components took 5.6 s with diagonal covariances against scikit-learn's 0.36, and
   6.5 s with full ones against 3.6. A fit of 100 full components of 500 columns
-  held 0.9 GB.
+  held 0.9 GB. Probabilities at that size, the least of 25 runs, took 56 ms with
+  diagonal covariances against 29 on one thread and 20 against 24 on eight, and
+  with full ones 166 against 199 and 43 against 143. A component whose weight
+  falls to 0 in a step keeps what mlpack's M-step gave it, which can be a mean far
+  outside the rows: 36 for rows of 0 to 12, from a start at 1e10. Nothing reads it
+  again. A diagonal start of variance 1e300 and mean 1e200 is refused as too far
+  by a fit, though the predictions accept its rows: mlpack squares the distance
+  before it divides. A covariance made by hand within a few rounding steps of
+  singular, such as a correlation of 1 − 2⁻⁵², gives densities that mean nothing;
+  only those that are not finite are caught.
 
 - **Hidden Markov models:** everything after the k-means runs on one thread. Ten
   steps on one sequence of 20,000 × 10 with 10 states took 3.9 s with diagonal

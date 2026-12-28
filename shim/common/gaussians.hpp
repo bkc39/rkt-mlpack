@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <mlpack/core.hpp>
 #include <string>
 #include <type_traits>
@@ -15,7 +17,29 @@
 
 namespace mlpackrkt {
 
-using full = mlpack::GaussianDistribution<>;
+constexpr double kInfinity = std::numeric_limits<double>::infinity();
+
+// For a row so far away that terms of both signs overflow, mlpack answers NaN,
+// or an infinite density where BLAS fuses a product with its sum.
+class full : public mlpack::GaussianDistribution<> {
+ public:
+  using mlpack::GaussianDistribution<>::GaussianDistribution;
+
+  double LogProbability(const arma::vec& row) const {
+    return finite(mlpack::GaussianDistribution<>::LogProbability(row));
+  }
+
+  void LogProbability(const arma::mat& rows, arma::vec& densities) const {
+    mlpack::GaussianDistribution<>::LogProbability(rows, densities);
+    densities.transform(finite);
+  }
+
+ private:
+  static double finite(double density) {
+    return std::isfinite(density) ? density : -kInfinity;
+  }
+};
+
 using diagonal = mlpack::DiagonalGaussianDistribution<>;
 
 template <class D>
@@ -45,7 +69,6 @@ inline bool factorises(const arma::vec& variances) {
          arma::vec(1 / variances).is_finite();
 }
 
-// 0, or a MLPACKRKT_GAUSSIAN_ code.
 inline int64_t flaw_of(const mlpackrkt_gaussians& m, size_t component) {
   const auto cols = static_cast<size_t>(m.n_features);
   if (m.diagonal)
@@ -80,7 +103,6 @@ std::vector<D> distributions_of(const mlpackrkt_gaussians& m) {
   return made;
 }
 
-// Calls body with the weights and a vector of either distribution.
 template <class Body>
 void with_mixture(const mlpackrkt_gaussians& m, Body&& body) {
   require(m.n_components >= 1, "weights: expected at least 1 element, got 0");
@@ -147,8 +169,7 @@ covariance_of<D> spread_of(const arma::mat& members) {
   }
 }
 
-// The share, mean and covariance of each cluster. One without rows has weight
-// 0, its centre and reg_covar alone.
+// A cluster without rows gets weight 0, its centre and reg_covar alone.
 template <class D>
 mixture<D> mixture_from_clusters(
     const arma::mat& points, const kmeans_found& found, double reg_covar,
