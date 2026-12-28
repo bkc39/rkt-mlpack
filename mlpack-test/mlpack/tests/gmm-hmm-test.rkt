@@ -4,8 +4,8 @@
          mlpack/core
          mlpack/mixture
          (only-in mlpack/table table->host-matrix)
-         (only-in racket/list append-map first make-list remove-duplicates second)
-         (only-in racket/match match-define)
+         (only-in racket/list append-map first make-list remove-duplicates second split-at-right)
+         (only-in racket/match match-define match-define-values)
          rackunit
          (only-in "private/gaussian-fields.rkt" both-types column)
          (only-in "private/hmms.rkt"
@@ -19,8 +19,8 @@
                   n-iter-of
                   parameters
                   symbols)
-         (prefix-in mixture: (only-in "private/mixtures.rkt" fields parameters))
          (only-in "private/laws.rkt" mean noise)
+         (prefix-in mixture: (only-in "private/mixtures.rkt" fields parameters))
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/moments.rkt" check-standard-error)
          (only-in "private/twin.rkt" check-near-largest check-relative))
@@ -70,7 +70,7 @@
     (for ([n-iter (in-list '(0 1 10))])
       (define fitted (continued start X #f n-iter))
       (define mixture (mixture-after n-iter #:warm-start mixture-start))
-      (match-define (list startprob transmat of-states ...) (parameters fitted))
+      (match-define (list* startprob transmat of-states) (parameters fitted))
       (check-equal? (list startprob transmat) '((1.0) ((1.0))))
       (for ([got (in-list of-states)]
             [want (in-list (mixture:parameters mixture))])
@@ -130,7 +130,7 @@
                               #:tol tol
                               #:max-iter 12
                               #:random-state 5)))
-    (match-define (list startprob transmat of-states ...) (parameters fitted))
+    (match-define (list* startprob transmat of-states) (parameters fitted))
     (check-equal? startprob '(1.0 0.0 0.0))
     (check-equal? transmat '((0.98 0.02 0.0) (0.0 0.98 0.02) (0.0 0.0 1.0)))
     (check-equal? of-states (apply map list (map mixture:parameters alone)))
@@ -209,7 +209,7 @@
                        '(((1 1) (2 2)) ((1 0) (7 8)))
                        (list (list unit unit) (list unit unit))))
     (define (second-state m)
-      (match-define (list _ (list _ transitions) of-states ...) (parameters m))
+      (match-define (list* _ (list _ transitions) of-states) (parameters m))
       (cons transitions (map second of-states)))
     (for ([n-iter (in-list '(1 6))])
       (define fitted (continued start X #f n-iter))
@@ -268,8 +268,8 @@
       (gmm-hmm-fit X #:n-components 3 #:n-mix 2 #:covariance-type covariance-type #:n-iter 0))
     (define (after-a-step reg-covar)
       (parameters (gmm-hmm-fit X #:warm-start start #:n-iter 1 #:reg-covar reg-covar)))
-    (match-define (list with ... with-spreads) (after-a-step 0.25))
-    (match-define (list without ... without-spreads) (after-a-step 0))
+    (match-define-values (with (list with-spreads)) (split-at-right (after-a-step 0.25) 1))
+    (match-define-values (without (list without-spreads)) (split-at-right (after-a-step 0) 1))
     (check-equal? with without)
     (define (raised spread)
       (for/list ([(row i) (in-indexed spread)])
@@ -329,7 +329,7 @@
   (define X (noise 200 2))
   (define starts
     (for/list ([seed (in-range 5)])
-      (match-define (list _ _ of-states ...)
+      (match-define (list* _ _ of-states)
         (parameters (gmm-hmm-fit X #:n-components 2 #:n-mix 3 #:n-iter 0 #:random-state seed)))
       of-states))
   (check > (length (remove-duplicates starts)) 1))

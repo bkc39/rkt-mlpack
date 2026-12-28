@@ -2,8 +2,8 @@
 
 (require mlpack/core
          mlpack/mixture
-         (only-in racket/list append* drop take)
-         (only-in racket/match match match-define match-lambda)
+         (only-in racket/list append* drop split-at-right take)
+         (only-in racket/match match match-define match-define-values match-lambda)
          rackunit
          (only-in "private/hmms.rkt"
                   answers
@@ -150,7 +150,7 @@
         (map (lambda (x) (scaled k x)) v)
         (* k v)))
   (define (enlarged m)
-    (match-define (list others ... means covariances) (parameters m))
+    (match-define-values (others (list means covariances)) (split-at-right (parameters m) 2))
     (made-like m (append others (list (scaled 128 means) (scaled 16384 covariances)))))
   (for-each-start (lambda (start X lengths)
                     (unless (categorical-hmm-result? start)

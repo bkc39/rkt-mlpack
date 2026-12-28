@@ -90,8 +90,8 @@
     ("n-components: expected an exact integer from 1 to 4, got 0" . ,(hash '#:n-components 0))
     ,@n-mix-faults
     ("covariance-type: expected one of diag, full, got 'tied" . ,(hash '#:covariance-type 'tied))
-    ("covariance-type: expected one of diag, full, got 'tied"
-     . ,(hash '#:warm-start start '#:covariance-type 'tied))
+    ("covariance-type: expected one of diag, full, got 'tied" . ,(hash '#:warm-start start
+                                                                       '#:covariance-type 'tied))
     ("covariance-type: expected diag, the type of warm-start, got full"
      . ,(hash '#:warm-start start '#:covariance-type 'full))
     ("tol: expected a finite real of at least 0, got -1" . ,(hash '#:tol -1))
@@ -370,14 +370,14 @@
                    (apply gaussian-hmm-result (->data startprob) rest)]
                   ["gaussian-hmm-result: expected float64 arrays, a boolean, a count and a flonum"
                    (apply gaussian-hmm-result (symbols 1 0) rest)])
-  (match-define (list chances transmat weights means covariances stopping ...)
+  (match-define (list* chances transmat weights of-means of-covariances stopping)
     (mixture-fields-with '()))
   (define types
     (string-append "gmm-hmm-result: expected float64 arrays and lists of them, a boolean, a count "
                    "and a flonum"))
   (define (made means covariances)
     (apply gmm-hmm-result chances transmat weights means covariances stopping))
-  (check-refusals [types (made (car means) covariances)]
-                  [types (made (map ->data means) covariances)]
-                  [types (made means (car (car covariances)))]
-                  [types (made means (map ->data covariances))]))
+  (check-refusals [types (made (car of-means) of-covariances)]
+                  [types (made (map ->data of-means) of-covariances)]
+                  [types (made of-means (car (car of-covariances)))]
+                  [types (made of-means (map ->data of-covariances))]))
