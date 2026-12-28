@@ -30,8 +30,9 @@ of, all of about three minutes:
 @examples[#:eval ev #:label #f
 (for/list ([chances (in-list (host-matrix->list* (hmm-predict-proba geyser minutes)))]
            [row (in-naturals)]
-           #:when (< (apply max chances) 0.9))
-  (list row (host-matrix-ref minutes row 0) (apply max chances)))
+           #:do [(define sure (apply max chances))]
+           #:when (< sure 0.9))
+  (list row (host-matrix-ref minutes row 0) sure))
 ]
 
 How many states? More of them fit the rows they were given better, so score the model on

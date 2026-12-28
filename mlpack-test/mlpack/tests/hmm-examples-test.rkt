@@ -46,8 +46,9 @@
   (define unsure
     (for/list ([chances (in-list (->data (hmm-predict-proba geyser X)))]
                [row (in-naturals)]
-               #:when (< (apply max chances) 0.9))
-      (list row (host-matrix-ref X row 0) (apply max chances))))
+               #:do [(define sure (apply max chances))]
+               #:when (< sure 0.9))
+      (list row (host-matrix-ref X row 0) sure)))
   (check-within unsure '((5 2.883 0.861) (23 3.067 0.889) (243 2.9 0.814)) 1e-3))
 
 (test-case "later eruptions score best with four states"

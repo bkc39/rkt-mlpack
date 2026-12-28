@@ -65,10 +65,13 @@ seeded by @racket[random-state]. It stops when the log-likelihood changes by les
 @racket[tol], or after @racket[n-iter] steps, which are often too few: see
 @racket[gaussian-hmm-result-converged]. It finds a local optimum, so another seed can give a
 better fit. With @racket[warm-start] it continues from another fit, or from a result made by
-hand; a transition of probability 0 there stays 0. @racket[reg-covar] is added to every
-variance.
+hand. A transition of probability 0 there stays 0, unless a step finds that no row leaves its
+state: all of that state's transitions then become equally likely. @racket[reg-covar] is added
+to every variance.
 
-A fit runs on one thread. On one long sequence it takes up to four times hmmlearn's time.}
+A fit runs on one thread. On one long sequence it takes up to 3 times as long as hmmlearn by
+default, and up to 7.7 times as long as hmmlearn with @tt{implementation="scaling"}. On many
+short ones it takes 0.33 to 1.8 times as long as hmmlearn by default.}
 
 @defproc[(gaussian-hmm-params [params (or/c #f hash?) #f]
                               [#:warm-start warm-start (or/c #f gaussian-hmm-result?) #f]

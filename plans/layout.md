@@ -173,6 +173,8 @@ Each is a rule for the shim, with a test.
 | Its diagonal Gaussian, with shares, divides by 1 - Σw² and not by their sum | The same emission type takes one step of mlpack's EM with one component |
 | `Generate` begins in state 0, whatever the initial probabilities | Draw the first state from them |
 | With known states, a state never left keeps a row of zeros | Make it uniform |
+| A step makes the transitions of a state that no row leaves equally likely, those of probability 0 in the start too. hmmlearn leaves a row of zeros there and refuses its own model afterwards | Accept it, and say so in the manual; upstream could keep the row it had |
+| A step's transitions from a state all but never left do not add up to 1, as they are shares of a number whose logarithm rounds | Divide them by their sum. What is lost stays lost: see the known limits |
 | Each step computes the densities twice, a row at a time | Accept it; report upstream |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
@@ -239,6 +241,23 @@ Each is a rule for the shim, with a test.
   covariances and 5.8 s with full ones, against hmmlearn's 1.5 and 2.4, or 0.5 and
   1.4 with `implementation="scaling"`. On 200 sequences of 100 rows they took 4.3
   and 4.5 against 2.4 and 6.3. Only full and diagonal covariances; no priors.
+
+- **Hidden Markov models, rows far off:** the transitions of a state that is all
+  but never left come from the logarithm of how often it is. Against exact
+  arithmetic, one step's were within 3e-9 where that was 10^-2e7, 3e-6 at 10^-2e11
+  and 2e-3 at 10^-2e13. At 10^-2e15 they mean nothing. mlpack squares a distance
+  before it divides by a diagonal variance, except for the first row of a path: a
+  row 1.4e154 away is out of reach, but as a first row `hmm-predict` and
+  `hmm-decode` answer it where `hmm-predict-proba` refuses it and `hmm-score` gives
+  `-inf.0`. A path can also score above its sequence, by rounding, where a full
+  covariance is all but singular: by up to 3e-8 of the score for fits of 2 to 3
+  rows of 3 to 4 columns with values up to 100, and 6e-5 up to 10,000. Asking for
+  every row by itself ends both, but took 1.1 to 1.5 times as long for diagonal
+  scores and probabilities, and up to 3.2 times for paths.
+
+- **Categorical hidden Markov models:** a table of probabilities may take 1 GiB. A
+  fit holds about four times that: with one state it took 258 MB for a table of 64,
+  and 1,025 for one of 256, so a fit at the limit needs 4 GiB.
 
 - **RADICAL** sorts every copy of the rows for each angle on one thread: 5.5 s for
   1,000 × 3. FastICA is to come (#26).
