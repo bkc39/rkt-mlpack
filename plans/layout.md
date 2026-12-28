@@ -299,8 +299,9 @@ Each is a rule for the shim, with a test.
   States of 3 components, 5 of them, took 2.0 s and 2.3 s on one sequence of that
   size against 1.3 and 1.8, and 1.4 and 1.8 on 200 against 4.5 and 9.4. On a
   busy machine, with the runs in turn, they took 3.1 and 3.6 against 1.7 and 2.9,
-  and 2.3 and 2.8 against 6.8 and 13.9. A fit held 11 MB beside its rows. A component whose weight falls to 0 can have a mean far
-  outside the rows, as in a Gaussian mixture.
+  and 2.3 and 2.8 against 6.8 and 13.9. A fit held 11 MB beside its rows. A
+  component whose weight falls to 0 can have a mean far outside the rows, as in a
+  Gaussian mixture.
 
 - **Hidden Markov models, rows far off:** the transitions of a state that is all
   but never left come from the logarithm of how often it is. Against exact
