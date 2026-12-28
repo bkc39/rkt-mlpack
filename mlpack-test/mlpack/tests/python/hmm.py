@@ -1,4 +1,4 @@
-"""hmmlearn's side of hmm-twin-test.rkt."""
+"""hmmlearn's side of hmm-twin-test.rkt and gmm-hmm-twin-test.rkt."""
 
 import logging
 
