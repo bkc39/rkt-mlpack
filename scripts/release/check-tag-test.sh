@@ -91,6 +91,9 @@ done
 everything 1.2
 ask mlpack-extras mlpack-lib 1.2 1.1
 expect 1 v1.2 "mlpack-extras/info.rkt asks for mlpack-lib 1.1"
+everything 1.2
+sed -i.bak 's/("mlpack-lib" #:version "1.2")/"mlpack-lib"/' "$tree/mlpack-extras/info.rkt"
+expect 1 v1.2 "mlpack-extras/info.rkt asks for no version of mlpack-lib"
 for name in "${natives[@]}"; do
   everything 1.2
   pin "$name" ' #:version "1.1"'
