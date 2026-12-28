@@ -37,7 +37,7 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
 | `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
 | `mlpack/naive-bayes` | Gaussian; in batches in `mlpack/extras` | none |
-| `mlpack/mixture` | Gaussian mixtures (full, diagonal) and hidden Markov models (Gaussian, categorical; mixtures to come) | none |
+| `mlpack/mixture` | Gaussian mixtures (full, diagonal) and hidden Markov models (Gaussian, Gaussian mixture, categorical) | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
 | `mlpack/neighbors` | nearest, furthest and range search, and votes and averages of neighbours; later kernel search | `rml-knn`, a small classifier |
@@ -179,6 +179,8 @@ Each is a rule for the shim, with a test.
 | Its diagonal Gaussian, with shares, divides by 1 - Σw² and not by their sum | The same emission type takes one step of mlpack's EM with one component |
 | `Generate` begins in state 0, whatever the initial probabilities | Draw the first state from them |
 | With known states, a state never left keeps a row of zeros | Make it uniform |
+| Each step starts a mixture emission again from k-means, which can lower the likelihood: by 45.8 on wine | An emission type of ours goes on from the mixture it has, by one step of mlpack's EM |
+| That step makes the weights of a state that no row can be in NaN | Skip the step: the state keeps its mixture |
 | A step makes the transitions of a state that no row leaves equally likely, those of probability 0 in the start too. hmmlearn leaves a row of zeros there and refuses its own model afterwards | Accept it, and say so in the manual; upstream could keep the row it had |
 | A step gives a state that no row can be in equal probabilities for all symbols, those that the data lacks too. hmmlearn leaves a row of zeros there | Accept it, and say so in the manual |
 | A step's transitions from a state all but never left do not add up to 1, as they are shares of a number whose logarithm rounds | Divide them by their sum. What is lost stays lost: see the known limits |

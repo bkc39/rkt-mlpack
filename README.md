@@ -11,7 +11,7 @@ Racket bindings to the classical machine learning algorithms of
 - **Trees:** decision trees, random forests and extra trees for classes and
   targets, and AdaBoost for two classes.
 - **Mixtures:** Gaussian, with full or diagonal covariances.
-- **Hidden Markov models:** Gaussian or categorical states.
+- **Hidden Markov models:** Gaussian, Gaussian mixture or categorical states.
 - **Naive Bayes:** Gaussian, from all rows at once or batch by batch.
 - **Also:** scalers, matrices from tables, and saving and loading models.
 
