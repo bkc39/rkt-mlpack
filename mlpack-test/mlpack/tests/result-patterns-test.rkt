@@ -100,7 +100,6 @@
   (for/list ([key (in-list keys)])
     ((evaluate (accessor name key)) m)))
 
-;; Values that a type's constructor takes. Most take any.
 (define (other-values name fields)
   (match name
     ['gaussian-mixture-result

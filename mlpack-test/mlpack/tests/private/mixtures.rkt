@@ -12,7 +12,8 @@
          (only-in "model-bytes.rkt" setting)
          (only-in "model-probes.rkt" ->data))
 
-(provide by-hand
+(provide both-types
+         by-hand
          column
          far-starts
          fields
@@ -21,7 +22,13 @@
          predictions
          problems
          two-groups
+         unit-spreads
          with-correlated)
+
+(define both-types '(full diag))
+
+;; The covariances of two components on a line, for each of both-types.
+(define unit-spreads '((((1)) ((1))) ((1) (1))))
 
 (define (column . values)
   (list*->host-matrix (map list values)))
@@ -34,7 +41,6 @@
     [(and rows (cons '() _)) (blank-matrix (length rows) 0)]
     [rows (list*->host-matrix rows)]))
 
-;; The fields of a correct result, but for the overrides.
 (define (fields-with overrides)
   (define (value-of key default)
     (setting overrides key default))
@@ -49,7 +55,6 @@
 
 (define unit '((1.0 0.0) (0.0 1.0)))
 
-;; A message, and the overrides that it refuses.
 (define problems
   `(("weights: expected at least 1 element, got 0" (weights ()))
     ("weights: expected finite values, got +nan.0 at element 1" (weights (1.0 +nan.0)))
@@ -60,11 +65,11 @@
     ("means: expected 2 rows, one for each component, got 1" (means ((0.0 0.0))))
     ("means: expected at least 1 column, got 0" (means (() ())))
     ("means: expected finite values" (means ((0.0 0.0) (0.0 -inf.0))))
-    ("covariances: expected one matrix for each component, 2 in all, got 1" (covariances (full ,unit)))
-    ("covariances: expected one matrix for each component, 1 in all, got 0"
-     (weights (1.0))
-     (means ((0.0 0.0)))
-     (covariances (full)))
+    ("covariances: expected one matrix for each component, 2 in all, got 1"
+     (covariances (full ,unit)))
+    ("covariances: expected one matrix for each component, 1 in all, got 0" (weights (1.0))
+                                                                            (means ((0.0 0.0)))
+                                                                            (covariances (full)))
     ("covariances: expected 2 by 2 for component 1, got 1 by 1" (covariances (full ,unit ((1.0)))))
     ("covariances: expected 2 by 2 for component 0, got 2 by 1" (covariances (full ((1.0) (1.0))
                                                                                    ,unit)))
@@ -104,24 +109,23 @@
       `((,v ,shared) (,shared ,v))))
   (by-hand 'full weights means matrices))
 
-;; Samples and a start for them, whose densities round to less than a unit or overflow.
+;; Samples, and a start whose log densities at them round by about 1 or overflow.
 (define (far-starts)
   (define shifted (column 1000000 1000001 1000002 1000010 1000011 1000012))
   (define plane (list*->host-matrix '((0 0) (1 2) (2 1) (3 3) (4 1) (1 5))))
   (define wide
     (list*->host-matrix '((1e153 5e152) (1.1e153 5e152) (0 0) (0.1 0.1) (0.2 0.1) (0.1 0.3))))
-  (append (list (list shifted (gaussian-mixture-fit two-groups #:n-components 2 #:reg-covar 1000)))
-          (for*/list ([mean (in-list '(1e5 1e6 1e8))]
-                      [variance (in-list '(1 1e-6))]
-                      [(covariance-type spread) (in-parallel '(full diag)
-                                                             (list `((,variance)) (list variance)))])
-            (define start
-              (by-hand covariance-type '(1/2 1/2) `((,mean) (,mean)) (list spread spread)))
-            (list two-groups start))
-          (for/list ([weights (in-list '((1/2 1/2) (1 0)))])
-            (list plane (with-correlated weights '((1 1) (1e200 5e199)) '(9 1) 0.9)))
-          (list (list wide
-                      (with-correlated '(1/2 1/2) '((0 0) (0 0)) '(1e305 1) (- 1 (expt 2.0 -30)))))))
+  (append
+   (list (list shifted (gaussian-mixture-fit two-groups #:n-components 2 #:reg-covar 1000)))
+   (for*/list ([mean (in-list '(1e5 1e6 1e8))]
+               [variance (in-list '(1 1e-6))]
+               [(covariance-type spread) (in-parallel '(full diag)
+                                                      (list `((,variance)) (list variance)))])
+     (define start (by-hand covariance-type '(1/2 1/2) `((,mean) (,mean)) (list spread spread)))
+     (list two-groups start))
+   (for/list ([weights (in-list '((1/2 1/2) (1 0)))])
+     (list plane (with-correlated weights '((1 1) (1e200 5e199)) '(9 1) 0.9)))
+   (list (list wide (with-correlated '(1/2 1/2) '((0 0) (0 0)) '(1e305 1) (- 1 (expt 2.0 -30)))))))
 
 (define (parameters m)
   (match-define (gaussian-mixture-result weights means covariances _ _ _) m)

@@ -6,13 +6,11 @@
          ;; whole-module: define-runtime-path needs bindings only-in strips
          racket/runtime-path
          rackunit
+         (only-in "private/laws.rkt" mean)
          (only-in "private/tree-oracle.rkt" column-means)
          (only-in "private/twin.rkt" ask-one ask-twin largest test-twin widest-gap))
 
 (define-runtime-path forest.py "python/forest.py")
-
-(define (mean xs)
-  (/ (apply + xs) (length xs)))
 
 (define (r-squared found truth)
   (define centre (mean truth))

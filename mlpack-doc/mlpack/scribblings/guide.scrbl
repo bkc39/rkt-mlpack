@@ -330,8 +330,9 @@ where it put them:
 (for/list ([chances (in-list
                      (host-matrix->list* (gaussian-mixture-predict-proba mixture X)))]
            [flower (in-naturals)]
-           #:when (< (apply max chances) 0.9))
-  (list flower (apply max chances)))
+           #:do [(define sure (apply max chances))]
+           #:when (< sure 0.9))
+  (list flower sure))
 ]
 
 A mixture is a density too. It is low for a flower like none of the others:

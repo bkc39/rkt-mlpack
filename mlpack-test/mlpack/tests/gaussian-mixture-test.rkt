@@ -7,12 +7,19 @@
          (only-in racket/match match-define match-lambda)
          (only-in racket/math nan? pi sqr)
          rackunit
-         (only-in "private/laws.rkt" noise)
-         (only-in "private/mixtures.rkt" by-hand column fields parameters predictions two-groups with-correlated)
+         (only-in "private/laws.rkt" mean noise)
+         (only-in "private/mixtures.rkt"
+                  both-types
+                  by-hand
+                  column
+                  fields
+                  parameters
+                  predictions
+                  two-groups
+                  unit-spreads
+                  with-correlated)
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/twin.rkt" check-near-largest))
-
-(define both-types '(full diag))
 
 (define (diagonal-of covariance)
   (for/list ([row (in-list covariance)]
@@ -30,7 +37,8 @@
     (define fitted
       (gaussian-mixture-fit two-groups #:n-components 2 #:covariance-type covariance-type))
     (match-define (list weights means _ converged n-iter lower-bound) (fields fitted))
-    (define order (if (< (first (first means)) 6) values reverse))
+    (match-define (list (list first-mean) _) means)
+    (define order (if (< first-mean 6) values reverse))
     (check-within weights '(0.5 0.5) 1e-9)
     (check-within (order means) '((1.0) (11.0)) 1e-9)
     (check-within (variances-of fitted) (make-list 2 (list (+ 2/3 1e-6))) 1e-9)
@@ -38,9 +46,6 @@
     (check-within lower-bound -1.90935315971 1e-9)
     (define labels (->data (gaussian-mixture-predict fitted two-groups)))
     (check-equal? (order (remove-duplicates labels)) '(0 1))))
-
-(define (mean xs)
-  (/ (apply + xs) (length xs)))
 
 (define (covariance-of rows)
   (define columns (apply map list rows))
@@ -157,7 +162,7 @@
 
 (test-case "a component that reaches no row gets weight 0, and its fit predicts and continues"
   (for ([covariance-type (in-list both-types)]
-        [variances (in-list '((((1)) ((1))) ((1) (1))))])
+        [variances (in-list unit-spreads)])
     (define far (by-hand covariance-type '(1/2 1/2) '((6) (10000)) variances))
     (define fitted (gaussian-mixture-fit two-groups #:warm-start far))
     (match-define (list weights (list (list near) _) _ converged _ _) (fields fitted))
@@ -201,7 +206,7 @@
 
 (test-case "a component that reaches no row keeps its weight where a fit may take no step"
   (for ([covariance-type (in-list both-types)]
-        [spread (in-list '((((1)) ((1))) ((1) (1))))])
+        [spread (in-list unit-spreads)])
     (define start (by-hand covariance-type '(1/4 3/4) '((1e200) (5)) spread))
     (check-equal? (parameters (gaussian-mixture-fit two-groups #:warm-start start #:max-iter 0))
                   (parameters start))))
@@ -215,6 +220,13 @@
                             #:tol 1e308))
     (check-equal? (gaussian-mixture-result-n-iter fitted) 2)
     (check-true (gaussian-mixture-result-converged fitted))))
+
+(test-case "with a tolerance of 0 a fit converges once a step changes nothing"
+  (for ([covariance-type (in-list both-types)])
+    (define fitted
+      (gaussian-mixture-fit two-groups #:n-components 2 #:covariance-type covariance-type #:tol 0))
+    (check-true (gaussian-mixture-result-converged fitted))
+    (check < (gaussian-mixture-result-n-iter fitted) 10)))
 
 (test-case "a row out of every component's reach has the log density -inf.0, and no effect on others"
   (for ([mixture (in-list (list (by-hand 'full '(1) '((0 0)) '(((2 1) (1 2))))
@@ -267,13 +279,12 @@
       (define count (length drawn))
       (check-standard-error (/ count draws) share (sqrt (* share (- 1 share))) draws)
       (define got (covariance-of drawn))
-      (for ([i (in-range 2)])
-        (define variance (list-ref (list-ref spread i) i))
-        (check-standard-error (mean (map (lambda (row) (list-ref row i)) drawn))
-                              (list-ref centre i)
-                              (sqrt variance)
-                              count)
-        (check-standard-error (list-ref (list-ref got i) i) variance (* (sqrt 2) variance) count))
+      (for ([variance (in-list (diagonal-of spread))]
+            [drawn-variance (in-list (diagonal-of got))]
+            [middle (in-list centre)]
+            [xs (in-list (apply map list drawn))])
+        (check-standard-error (mean xs) middle (sqrt variance) count)
+        (check-standard-error drawn-variance variance (* (sqrt 2) variance) count))
       (match-define (list (list a b) (list _ c)) spread)
       (define covariance (if correlated? b 0))
       (check-standard-error (second (first got))

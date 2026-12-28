@@ -6,15 +6,20 @@
          mlpack/mixture
          (only-in mlpack/model bytes->model model->bytes)
          (only-in mlpack/table table->host-matrix)
-         (only-in racket/list append* first group-by last make-list shuffle)
+         (only-in racket/list append* first group-by last make-list rest shuffle)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-threads-agree noise)
-         (only-in "private/mixtures.rkt" by-hand far-starts fields parameters predictions two-groups)
+         (only-in "private/mixtures.rkt"
+                  both-types
+                  by-hand
+                  far-starts
+                  fields
+                  parameters
+                  predictions
+                  two-groups)
          (only-in "private/model-probes.rkt" ->data)
          (only-in "private/twin.rkt" check-near-largest))
-
-(define both-types '(full diag))
 
 (define (measured name class)
   (define table (load-dataset-table name))
@@ -26,8 +31,7 @@
 (define (load-wine)
   (measured 'wine "cultivar"))
 
-;; The manual's guide shows this fit.
-(test-case "a fit of three components puts all flowers but five with their species"
+(test-case "the guide's fit of iris gives the species, chances, steps and densities it shows"
   (define iris (load-iris))
   (define species (vector->list (dataset-table-column (load-dataset-table 'iris) "species")))
   (define fitted (gaussian-mixture-fit iris #:n-components 3))
@@ -36,8 +40,9 @@
   (define unsure
     (for/list ([chances (in-list probabilities)]
                [flower (in-naturals)]
-               #:when (< (apply max chances) 0.9))
-      (list flower (apply max chances))))
+               #:do [(define sure (apply max chances))]
+               #:when (< sure 0.9))
+      (list flower sure)))
   (check-within unsure '((77 0.629427) (84 0.856135) (133 0.760692)) 1e-5)
   (check-equal? (gaussian-mixture-result-n-iter fitted) 17)
   (check-within
@@ -70,7 +75,7 @@
                                                                    #:reg-covar 0))))
     (check < (first bounds) (last bounds))
     (for ([before (in-list bounds)]
-          [after (in-list (cdr bounds))])
+          [after (in-list (rest bounds))])
       (check >= after (- before 1e-12)))))
 
 (test-case "a fit continued twice is the fit of as many steps, to the bit"
@@ -123,12 +128,13 @@
   (for* ([data+start (in-list (far-starts))]
          [max-iter (in-list '(1 100))])
     (match-define (list X start) data+start)
-    (with-check-info (['start (fields start)] ['max-iter max-iter])
-      (define fitted (gaussian-mixture-fit X #:warm-start start #:max-iter max-iter))
-      (check-within (apply + (first (parameters fitted))) 1.0 1e-12)
-      (check-true (gaussian-mixture-result? (gaussian-mixture-fit X #:warm-start fitted)))
-      (check-equal? (map length (predictions fitted X)) '(6 6 6))
-      (check-equal? (fields (bytes->model (model->bytes fitted))) (fields fitted)))))
+    (with-check-info
+     (['start (fields start)] ['max-iter max-iter])
+     (define fitted (gaussian-mixture-fit X #:warm-start start #:max-iter max-iter))
+     (check-within (apply + (first (parameters fitted))) 1.0 1e-12)
+     (check-true (gaussian-mixture-result? (gaussian-mixture-fit X #:warm-start fitted)))
+     (check-equal? (map length (predictions fitted X)) '(6 6 6))
+     (check-equal? (fields (bytes->model (model->bytes fitted))) (fields fitted)))))
 
 (test-case "a fit that may take steps takes at least one"
   (for* ([data+start (in-list (far-starts))]

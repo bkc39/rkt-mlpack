@@ -9,9 +9,15 @@
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-all-refusals check-refusals noise)
-         (only-in "private/mixtures.rkt" by-hand column fields fields-with problems two-groups))
-
-(define both-types '(full diag))
+         (only-in "private/mixtures.rkt"
+                  both-types
+                  by-hand
+                  column
+                  fields
+                  fields-with
+                  problems
+                  two-groups
+                  unit-spreads))
 
 (define (one-group covariance-type)
   (by-hand covariance-type
@@ -27,14 +33,13 @@
 (test-case "a fit refuses each wrong argument"
   (define X (noise 10 2))
   (define start (one-group 'diag))
-  (define short (make-string 3 #\x))
   (check-refusals
    ["gaussian-mixture-fit: X: expected a host-matrix, got '((0.0))" (gaussian-mixture-fit '((0.0)))]
    ["gaussian-mixture-fit: X: expected at least 2 rows, got 1" (gaussian-mixture-fit (column 1))]
    ["gaussian-mixture-fit: X: expected at least 1 column, got 0"
     (gaussian-mixture-fit (blank-matrix 2 0))]
    ["gaussian-mixture-fit: warm-start: expected a gaussian-mixture-result or #f, got \"xxx\""
-    (gaussian-mixture-fit X #:warm-start short)]
+    (gaussian-mixture-fit X #:warm-start "xxx")]
    ["gaussian-mixture-fit: X: expected 2 columns, got 1"
     (gaussian-mixture-fit two-groups #:warm-start start)]
    ["gaussian-mixture-fit: n-components: expected 1, the components of warm-start, got 2"
@@ -95,7 +100,7 @@
 
 (test-case "a component left without variance by a step is refused"
   (for ([covariance-type (in-list both-types)]
-        [spread (in-list '((((1)) ((1))) ((1) (1))))])
+        [spread (in-list unit-spreads)])
     (define start (by-hand covariance-type '(1/2 1/2) '((0) (1000)) spread))
     (define X (column 0 1 2 1000))
     (check-refusals [too-little (gaussian-mixture-fit X #:warm-start start #:reg-covar 0)])
@@ -116,7 +121,7 @@
 
 (test-case "a sample that no component of a start reaches is refused"
   (for ([covariance-type (in-list both-types)]
-        [spread (in-list '((((1)) ((1))) ((1) (1))))])
+        [spread (in-list unit-spreads)])
     (define far (by-hand covariance-type '(1/2 1/2) '((1e200) (1e200)) spread))
     (define half (by-hand covariance-type '(1 0) '((1e200) (0)) spread))
     (define message "gaussian-mixture-fit: X: row 0 is too far from every component of warm-start")
@@ -130,10 +135,9 @@
   (define fitted (one-group 'full))
   (define X (noise 3 2))
   (check-all-refusals
-   (for*/list ([(ask name)
-                (in-hash (hash gaussian-mixture-predict "gaussian-mixture-predict"
-                               gaussian-mixture-predict-proba "gaussian-mixture-predict-proba"
-                               gaussian-mixture-score-samples "gaussian-mixture-score-samples"))]
+   (for*/list ([ask (in-list (list gaussian-mixture-predict
+                                   gaussian-mixture-predict-proba
+                                   gaussian-mixture-score-samples))]
                [row (in-list (list (list "result: expected a gaussian-mixture-result, got 7" 7 X)
                                    (list "X: expected a host-matrix, got 7" fitted 7)
                                    (list "X: expected 2 columns, got 1" fitted two-groups)
@@ -141,7 +145,7 @@
                                          fitted
                                          (list*->host-matrix '((0 0) (+nan.0 0))))))])
      (match-define (list message result asked) row)
-     (cons (string-append name ": " message) (lambda () (ask result asked)))))
+     (cons (format "~a: ~a" (object-name ask) message) (lambda () (ask result asked)))))
   (check-refusals
    ["gaussian-mixture-sample: result: expected a gaussian-mixture-result, got 7"
     (gaussian-mixture-sample 7)]
@@ -185,8 +189,8 @@
   (define neither "covariances: expected a float64 host-matrix, or a list of them")
   (define whole-numbers (blank-matrix 2 2 'int64))
   (match-define (list weights means covariances converged n-iter lower-bound) (fields-with '()))
-  (define ((made . given))
-    (apply gaussian-mixture-result given))
+  (define (made . fields)
+    (lambda () (apply gaussian-mixture-result fields)))
   (check-result-refusals
    (list mistyped (made '(0.5 0.5) means covariances converged n-iter lower-bound))
    (list mistyped (made weights whole-numbers covariances converged n-iter lower-bound))
@@ -206,7 +210,8 @@
     (gaussians-problem count means covariances #:noun "state"))
   (check-false (problem 2 (list unit unit)))
   (check-equal? (problem 3 (list unit unit)) "means: expected 3 rows, one for each state, got 2")
-  (check-equal? (problem 2 (list unit)) "covariances: expected one matrix for each state, 2 in all, got 1")
+  (check-equal? (problem 2 (list unit))
+                "covariances: expected one matrix for each state, 2 in all, got 1")
   (check-equal? (problem 2 (list unit (column 1)))
                 "covariances: expected 2 by 2 for state 1, got 1 by 1")
   (check-equal? (problem 2 (list unit means)) "covariances: state 1 is not symmetric")

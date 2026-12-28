@@ -24,6 +24,7 @@
          floats
          huge
          huge-shown
+         mean
          noise
          settled-memory-use
          wait-for)
@@ -36,6 +37,9 @@
      (for/flvector #:length (* rows cols) ([_ (in-range (* rows cols))]) (random))
      rows
      cols)))
+
+(define (mean xs)
+  (/ (apply + xs) (length xs)))
 
 (define (floats . xs)
   (list->host-vector xs))
