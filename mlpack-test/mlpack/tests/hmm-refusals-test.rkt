@@ -90,6 +90,8 @@
     ("n-components: expected an exact integer from 1 to 4, got 0" . ,(hash '#:n-components 0))
     ,@n-mix-faults
     ("covariance-type: expected one of diag, full, got 'tied" . ,(hash '#:covariance-type 'tied))
+    ("covariance-type: expected one of diag, full, got 'tied"
+     . ,(hash '#:warm-start start '#:covariance-type 'tied))
     ("covariance-type: expected diag, the type of warm-start, got full"
      . ,(hash '#:warm-start start '#:covariance-type 'full))
     ("tol: expected a finite real of at least 0, got -1" . ,(hash '#:tol -1))
