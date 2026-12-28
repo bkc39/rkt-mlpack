@@ -70,15 +70,14 @@
         now
         (loop now (add1 tries)))))
 
-(define (wait-for done? #:collect? [collect? #t])
+(define (wait-for done?)
   (define deadline (+ (current-inexact-monotonic-milliseconds) 30000))
   (let wait ()
     (cond
       [(done?) #t]
       [(> (current-inexact-monotonic-milliseconds) deadline) #f]
       [else
-       (when collect?
-         (collect-garbage))
+       (collect-garbage)
        (sleep 0.001)
        (wait)])))
 
