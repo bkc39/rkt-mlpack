@@ -388,7 +388,7 @@
   (match-define (list* chances
                        transmat
                        weights
-                       (and of-means (cons means _))
+                       (and of-means (cons one-means _))
                        (and of-covariances (cons (cons covariance _) _))
                        stopping)
     (mixture-fields-with '()))
@@ -397,7 +397,7 @@
                    "and a flonum"))
   (define (made means covariances)
     (apply gmm-hmm-result chances transmat weights means covariances stopping))
-  (check-refusals [types (made means of-covariances)]
+  (check-refusals [types (made one-means of-covariances)]
                   [types (made (map ->data of-means) of-covariances)]
                   [types (made of-means covariance)]
                   [types (made of-means (map ->data of-covariances))]))
