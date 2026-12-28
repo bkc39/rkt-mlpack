@@ -5,6 +5,7 @@
          mlpack/decomposition
          mlpack/density
          mlpack/model
+         mlpack/naive-bayes
          mlpack/neighbors
          mlpack/preprocessing
          mlpack/table
@@ -15,6 +16,7 @@
                        mlpack/decomposition
                        mlpack/density
                        mlpack/model
+                       mlpack/naive-bayes
                        mlpack/neighbors
                        mlpack/preprocessing
                        mlpack/table

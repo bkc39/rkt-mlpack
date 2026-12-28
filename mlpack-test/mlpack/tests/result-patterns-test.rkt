@@ -38,7 +38,8 @@
     (extra-trees-classifier-result opaque classes n-features-in feature-importances)
     (random-forest-regressor-result opaque n-features-in feature-importances)
     (extra-trees-regressor-result opaque n-features-in feature-importances)
-    (adaboost-classifier-result opaque classes n-features-in estimator-weights)))
+    (adaboost-classifier-result opaque classes n-features-in estimator-weights)
+    (gaussian-nb-result opaque classes class-count class-prior theta var epsilon n-features-in)))
 
 (define names (map car types))
 (define whole-types

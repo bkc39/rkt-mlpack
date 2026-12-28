@@ -14,6 +14,7 @@ section's part.
 @include-section["cluster.scrbl"]
 @include-section["decomposition.scrbl"]
 @include-section["density.scrbl"]
+@include-section["naive-bayes.scrbl"]
 @include-section["neighbors.scrbl"]
 @include-section["preprocessing.scrbl"]
 @include-section["tree.scrbl"]

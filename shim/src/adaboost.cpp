@@ -69,14 +69,8 @@ int mlpackrkt_adaboost_fit(mlpackrkt_call* call,
                                static_cast<size_t>(o.cols))
             .points;
     mlpackrkt::require_finite(points, "X");
-    arma::Row<size_t> codes(points.n_cols);
-    for (size_t row = 0; row < codes.n_elem; ++row) {
-      require(0 <= y[row] && y[row] < o.n_classes,
-              "y: expected codes from 0 to " + std::to_string(o.n_classes - 1) +
-                  ", got " + std::to_string(y[row]) + " at row " +
-                  std::to_string(row));
-      codes[row] = static_cast<size_t>(y[row]);
-    }
+    const arma::Row<size_t> codes =
+        mlpackrkt::codes_of(y, points.n_cols, o.n_classes);
     auto set = std::make_unique<mlpackrkt_trees>();
     mlpackrkt::on_stack(
         mlpackrkt::stack_for(o.max_depth, o.min_samples_leaf, points.n_cols),

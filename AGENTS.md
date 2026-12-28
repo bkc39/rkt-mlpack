@@ -117,10 +117,11 @@ version, and it drafts both archives.
 
 ## Adding an entry
 
-1. Declare it in `shim/include/mlpackrkt.h`. It takes a `mlpackrkt_call*` first,
-   returns `int`, and has at most eight integer or pointer arguments: put the
-   rest in an options struct. Changing an existing entry raises
-   `MLPACKRKT_ABI_VERSION`, and `abi-version` in `native.rkt`.
+1. Declare it in `shim/include/mlpackrkt.h`, or in a header of its family that
+   that one includes. It takes a `mlpackrkt_call*` first, returns `int`, and has
+   at most eight integer or pointer arguments: put the rest in an options
+   struct. Changing an existing entry raises `MLPACKRKT_ABI_VERSION`, and
+   `abi-version` in `native.rkt`.
 2. Wrap the body in `guarded`. Throw before any OpenMP region, since an
    exception inside one ends the process, or use `for_blocks`.
 3. Bind it with `define-native` and `#:blocking? #t`, and run it through

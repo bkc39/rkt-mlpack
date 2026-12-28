@@ -398,6 +398,17 @@ on all the wines puts the new wine in the first cultivar:
                                         new-wine)
 ]
 
+@section[#:tag "wines-by-their-averages"]{Wines by their averages}
+
+@racket[gaussian-nb-fit] keeps only the mean and the variance of each column in each
+cultivar. It takes the columns to be independent, which those of the wines are not, yet
+it gets most of the held-out wines right:
+
+@examples[#:eval ev #:label #f
+(held-out gaussian-nb-fit gaussian-nb-predict)
+(gaussian-nb-predict-proba (gaussian-nb-fit wines cultivars) new-wine)
+]
+
 @section[#:tag "density-of-samples"]{The density of samples}
 
 A histogram depends on where its bars start. @racket[kernel-density-fit] puts a

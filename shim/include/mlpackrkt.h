@@ -474,4 +474,6 @@ MLPACKRKT_API int mlpackrkt_adaboost_predict(mlpackrkt_call* call,
 }
 #endif
 
+#include "mlpackrkt_naive_bayes.h"
+
 #endif

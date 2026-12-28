@@ -29,6 +29,7 @@
 (provide decode-labels
          encode-labels
          labels-classes
+         labels->codes
          labels-codec
          labels-codes
          labels-problem
@@ -88,6 +89,9 @@
   (if (labels-vector? fitted)
       (list->host-vector decoded #:dtype 'int64)
       decoded))
+
+(define (labels->codes fitted)
+  (list->host-vector (vector->list (labels-codes fitted)) #:dtype 'int64))
 
 (define (shares->labels fitted shares)
   (define places (range (host-matrix-cols shares)))

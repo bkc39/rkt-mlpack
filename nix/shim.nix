@@ -11,7 +11,7 @@
 
 stdenv.mkDerivation {
   pname = "mlpackrkt${lib.optionalString (sanitize != "") "-sanitized"}";
-  version = "0.1";
+  version = "0.2";
   src = ../shim;
   nativeBuildInputs = [
     cmake

@@ -11,6 +11,7 @@
          (only-in (submod mlpack/decomposition/private/radical model) radical-kind)
          (only-in (submod mlpack/decomposition/private/tsvd model) tsvd-kind)
          (only-in (submod mlpack/density/private/kernel-density model) kernel-density-kind)
+         (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-kind)
          (only-in (submod mlpack/neighbors/private/kneighbors-classifier model)
                   kneighbors-classifier-kind)
          (only-in (submod mlpack/neighbors/private/kneighbors-regressor model)
@@ -53,6 +54,7 @@
         random-forest-regressor-kind
         extra-trees-regressor-kind
         adaboost-classifier-kind
+        gaussian-nb-kind
         nearest-neighbors-kind
         kneighbors-classifier-kind
         kneighbors-regressor-kind

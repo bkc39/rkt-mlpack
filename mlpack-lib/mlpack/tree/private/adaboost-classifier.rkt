@@ -21,6 +21,7 @@
          (only-in mlpack/core/private/labels
                   decode-labels
                   encode-labels
+                  labels->codes
                   labels-classes
                   labels-problem)
          (only-in mlpack/core/private/native call-native define-native)
@@ -39,7 +40,6 @@
                   flat-tree->arrays
                   flat-tree-n-features
                   flat-tree-starts
-                  labels->codes
                   mlpackrkt-trees-free
                   resolve-min-samples-leaf
                   tree-problem))

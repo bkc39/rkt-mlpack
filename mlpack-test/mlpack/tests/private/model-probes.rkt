@@ -265,6 +265,19 @@
                                         adaboost-classifier-result-estimator-weights)
                       #:predictions (list adaboost-classifier-predict)
                       #:close-predictions (list adaboost-classifier-predict-proba)))
+   (probe "gaussian-nb-result"
+          (lambda () (gaussian-nb-fit six3 six3-classes))
+          (lambda (m)
+            (append ((stored gaussian-nb-result-classes
+                             gaussian-nb-result-class-count
+                             gaussian-nb-result-class-prior
+                             gaussian-nb-result-theta
+                             gaussian-nb-result-var
+                             gaussian-nb-result-epsilon
+                             gaussian-nb-result-n-features-in)
+                     m)
+                    (list (computed 'exact gaussian-nb-predict m six3-query)
+                          (computed 'close gaussian-nb-predict-proba m six3-query)))))
    (probe "nearest-neighbors-result"
           (lambda () (nearest-neighbors-fit powers #:n-neighbors 2 #:radius 4.0 #:metric 'manhattan))
           neighbors-probe)
