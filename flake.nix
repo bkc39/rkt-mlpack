@@ -107,6 +107,8 @@
           };
 
           pythonTwins = pkgs.python3.withPackages (p: [
+            # Its own tests turn NumPy's deprecations into errors.
+            (p.hmmlearn.overridePythonAttrs { doCheck = false; })
             p.numpy
             p.scikit-learn
             p.scipy

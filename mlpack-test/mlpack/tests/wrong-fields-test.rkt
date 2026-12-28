@@ -2,7 +2,7 @@
 
 (require (only-in mlpack/core exn:fail:mlpack? list*->host-matrix list->host-vector)
          (only-in (submod mlpack/density/private/kernel-density model) kernel-density-result)
-         (only-in mlpack/mixture gaussian-mixture-result)
+         (only-in mlpack/mixture categorical-hmm-result gaussian-hmm-result gaussian-mixture-result)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-result)
          (only-in (submod mlpack/neighbors/private/nearest-neighbors model) nearest-neighbors-result)
          (only-in (submod mlpack/tree/private/adaboost-classifier model) adaboost-classifier-result)
@@ -34,29 +34,32 @@
                    [(make field ...) (list field ...)])) ...))
 
 (define types
-  (checked-types [decision-tree-classifier-result tree labels]
-                 [decision-tree-regressor-result tree]
-                 [random-forest-classifier-result tree labels]
-                 [random-forest-regressor-result tree labels]
-                 [extra-trees-classifier-result tree labels]
-                 [extra-trees-regressor-result tree labels]
-                 [adaboost-classifier-result tree labels weights]
-                 [gaussian-mixture-result weights means covariances converged n-iter lower-bound]
-                 [gaussian-nb-result labels class-count theta raw-var epsilon var-smoothing priors]
-                 [nearest-neighbors-result tree n-samples-fit n-features-in n-neighbors radius]
-                 [kernel-density-result tree n-samples-fit n-features-in bandwidth kernel rtol]
-                 [flat-tree
-                  n-features
-                  width
-                  starts
-                  feature
-                  left
-                  right
-                  n-node-samples
-                  threshold
-                  weighted-n-node-samples
-                  impurity
-                  value]))
+  (checked-types
+   [decision-tree-classifier-result tree labels]
+   [decision-tree-regressor-result tree]
+   [random-forest-classifier-result tree labels]
+   [random-forest-regressor-result tree labels]
+   [extra-trees-classifier-result tree labels]
+   [extra-trees-regressor-result tree labels]
+   [adaboost-classifier-result tree labels weights]
+   [categorical-hmm-result startprob transmat emissionprob converged n-iter log-likelihood]
+   [gaussian-hmm-result startprob transmat means covariances converged n-iter log-likelihood]
+   [gaussian-mixture-result weights means covariances converged n-iter lower-bound]
+   [gaussian-nb-result labels class-count theta raw-var epsilon var-smoothing priors]
+   [nearest-neighbors-result tree n-samples-fit n-features-in n-neighbors radius]
+   [kernel-density-result tree n-samples-fit n-features-in bandwidth kernel rtol]
+   [flat-tree
+    n-features
+    width
+    starts
+    feature
+    left
+    right
+    n-node-samples
+    threshold
+    weighted-n-node-samples
+    impurity
+    value]))
 
 (define (fitted name)
   (match name
@@ -80,6 +83,10 @@
 (define valid
   '((random-forest-regressor-result labels false "a regressor has no labels")
     (extra-trees-regressor-result labels false "a regressor has no labels")
+    (categorical-hmm-result converged false "a fit can stop at its limit")
+    (categorical-hmm-result log-likelihood flonum "a log-likelihood is any flonum")
+    (gaussian-hmm-result converged false "a fit can stop at its limit")
+    (gaussian-hmm-result log-likelihood flonum "a log-likelihood is any flonum")
     (gaussian-mixture-result converged false "a fit can stop at its limit")
     (gaussian-mixture-result lower-bound flonum "a mean log density is any flonum")
     (gaussian-nb-result epsilon flonum "a variance's added part is a flonum of at least 0")

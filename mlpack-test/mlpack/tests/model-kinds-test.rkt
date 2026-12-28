@@ -19,11 +19,13 @@
 
 (test-case "the table holds every kind of model this library can save"
   (check-equal? (sort (map model-kind-name kinds) string<?)
-                '("adaboost-classifier-result" "dbscan-result"
+                '("adaboost-classifier-result" "categorical-hmm-result"
+                                               "dbscan-result"
                                                "decision-tree-classifier-result"
                                                "decision-tree-regressor-result"
                                                "extra-trees-classifier-result"
                                                "extra-trees-regressor-result"
+                                               "gaussian-hmm-result"
                                                "gaussian-mixture-result"
                                                "gaussian-nb-result"
                                                "kernel-density-result"
@@ -51,7 +53,8 @@
     (for*/list ([phase+names (in-list variables)]
                 #:when (eqv? (car phase+names) 0)
                 [entry (in-list (cdr phase+names))]
-                #:when (string-suffix? (symbol->string (car entry)) "-result?"))
+                #:when (string-suffix? (symbol->string (car entry)) "-result?")
+                #:unless (eq? (car entry) 'hmm-result?))
       (car entry)))
   (check-equal? (length predicates) (length probes))
   (define kind-predicates (map model-kind-predicate kinds))
