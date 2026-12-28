@@ -1,7 +1,7 @@
 #lang racket/base
 
 (require (only-in json json-null read-json write-json)
-         (only-in racket/list take)
+         (only-in racket/list flatten take)
          (only-in racket/match == match match-define)
          (only-in racket/math infinite?)
          (only-in racket/port with-input-from-string with-output-to-string)
@@ -15,6 +15,7 @@
          ask-twin
          check-close
          check-defaults
+         check-near-largest
          check-relative
          check-twin
          largest
@@ -78,6 +79,16 @@
     (if (list? g)
         (check-relative g w tolerance)
         (check-within g w (* tolerance (abs w))))))
+
+;; Within tolerance times the largest absolute value wanted: where a value can
+;; cancel to nearly 0, check-relative asks too much of it.
+(define (check-near-largest got want tolerance)
+  (define wanted (flatten want))
+  (define scale (apply max (map abs wanted)))
+  (check-equal? (length (flatten got)) (length wanted))
+  (for ([g (in-list (flatten got))]
+        [w (in-list wanted)])
+    (check-within g w (* tolerance scale))))
 
 (define (largest k xs)
   (define ranked

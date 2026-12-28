@@ -39,6 +39,7 @@
   (cond
     [(host-matrix? v) (host-matrix->list* v)]
     [(host-vector? v) (host-vector->list v)]
+    [(list? v) (map ->data v)]
     [else v]))
 
 (define (found->lists found)
