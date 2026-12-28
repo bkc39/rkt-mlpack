@@ -3,7 +3,7 @@
 #|review: ignore|#
 
 (define collection 'multi)
-(define version "0.1")
+(define version "0.2")
 (define deps '("base"))
 (define build-deps
   '("compiler-lib" ("datasets-core" #:version "0.4") "mlpack-extras" "mlpack-lib" "rackunit-lib"))
