@@ -6,7 +6,7 @@
          mlpack/extras
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model)
                   [gaussian-nb-result assembled])
-         (only-in racket/list last split-at)
+         (only-in racket/list drop last take)
          (only-in racket/match match match-define)
          (only-in racket/math sqr)
          rackunit
@@ -15,6 +15,7 @@
 
 (provide batch-fits
          check-same-fit
+         column
          exact-statistics
          exact-variance
          (struct-out fields)
@@ -31,38 +32,35 @@
             (labels-classes labels)
             (map ->data (list class-count theta raw-var epsilon var-smoothing priors)))]))
 
+(define (column . values)
+  (list*->host-matrix (map list values)))
+
 (define (fit-rows rows y)
   (gaussian-nb-fit (list*->host-matrix rows) y))
 
-;; The fits after each batch. ends counts the rows up to the end of each.
+;; ends counts the rows up to the end of each batch.
 (define (batch-fits rows
                     y
                     ends
                     #:weights [weights #f]
                     #:after [start #f]
                     #:var-smoothing [var-smoothing absent])
-  (for/fold ([result start]
-             [place 0]
-             [rows rows]
-             [y y]
-             [weights weights]
-             [fits '()]
+  (for/fold ([fits '()]
              #:result (reverse fits))
-            ([end (in-list ends)])
-    (define n (- end place))
-    (define-values (batch later) (split-at rows n))
-    (define-values (batch-y later-y) (split-at y n))
-    (define-values (batch-weights later-weights)
-      (if weights
-          (split-at weights n)
-          (values #f #f)))
-    (define next
-      (gaussian-nb-partial-fit result
-                               (list*->host-matrix batch)
-                               batch-y
-                               #:sample-weight (and batch-weights (list->host-vector batch-weights))
-                               #:var-smoothing var-smoothing))
-    (values next end later later-y later-weights (cons next fits))))
+            ([from (in-list (cons 0 ends))]
+             [to (in-list ends)])
+    (define (cut xs)
+      (take (drop xs from) (- to from)))
+    (define previous
+      (match fits
+        ['() start]
+        [(cons fit _) fit]))
+    (cons (gaussian-nb-partial-fit previous
+                                   (list*->host-matrix (cut rows))
+                                   (cut y)
+                                   #:sample-weight (and weights (list->host-vector (cut weights)))
+                                   #:var-smoothing var-smoothing)
+          fits)))
 
 (define (fit-batches rows y ends #:weights [weights #f] #:after [start #f])
   (last (batch-fits rows y ends #:weights weights #:after start)))
@@ -95,13 +93,11 @@
   (check-relative raw-var want-raw-var tolerance)
   (check-relative (list epsilon) (list want-epsilon) tolerance))
 
-;; The weighted mean and variance of xs, exact rationals.
 (define (exact-statistics xs [weights (map (lambda (_) 1) xs)])
   (define exact (map inexact->exact xs))
-  (define shares
-    (let* ([exact-weights (map inexact->exact weights)]
-           [total (apply + exact-weights)])
-      (map (lambda (weight) (/ weight total)) exact-weights)))
+  (define exact-weights (map inexact->exact weights))
+  (define total (apply + exact-weights))
+  (define shares (map (lambda (weight) (/ weight total)) exact-weights))
   (define mean (apply + (map * shares exact)))
   (values mean (apply + (map (lambda (share x) (* share (sqr (- x mean)))) shares exact))))
 

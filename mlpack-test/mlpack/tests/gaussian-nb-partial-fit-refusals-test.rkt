@@ -15,11 +15,14 @@
                   huge-shown)
          (only-in "private/model-laws.rkt" bars)
          (only-in "private/model-probes.rkt" ->data)
-         (only-in "private/nb-batches.rkt" check-same-fit fields fields-of fit-batches fit-rows)
+         (only-in "private/nb-batches.rkt"
+                  check-same-fit
+                  column
+                  fields
+                  fields-of
+                  fit-batches
+                  fit-rows)
          (only-in "private/twin.rkt" check-relative))
-
-(define (column . values)
-  (list*->host-matrix (map list values)))
 
 (define four (column 0 1 3 4))
 (define ab '(a a b b))
@@ -30,7 +33,6 @@
 (define (refusal text)
   (string-append "gaussian-nb-partial-fit: " text))
 
-;; Each case is a refusal and a call that takes the fit so far.
 (define (check-refused-first-and-later . cases)
   (check-all-refusals (for*/list ([result (in-list (list #f (first-fit)))]
                                   [case (in-list cases)])
@@ -272,8 +274,7 @@
                (for/list ([_ (in-range rows)])
                  (pick stream-weights)))))
 
-;; What the library does not take of an answer, or #f. A row at the mean of a class whose
-;; prior has rounded to 0 may be too far from every other.
+;; A row at the mean of a class whose prior has rounded to 0 may be too far from every other.
 (define (answer-problem fitted)
   (define priors (->data (gaussian-nb-result-class-prior fitted)))
   (define asked
@@ -296,17 +297,15 @@
     [(list _ text) text]
     [_ (string-append "not of " who ": " message)]))
 
-(define (refusal-text who thunk)
+(define (answer-or-refusal who thunk)
   (with-handlers ([exn:fail? (lambda (e) (text-after who (exn-message e)))])
-    (thunk)
-    #f))
+    (thunk)))
 
-;; A list of what is wrong with a refusal, for the rows of all batches with this one.
 (define (wrong-refusal text rows y weighted?)
   (define one-fit
     (if weighted?
         text
-        (refusal-text "gaussian-nb-fit" (lambda () (fit-rows rows y)))))
+        (answer-or-refusal "gaussian-nb-fit" (lambda () (fit-rows rows y)))))
   (if (and (equal? text one-fit) (ormap (lambda (sentence) (regexp-match? sentence text)) sentences))
       '()
       (list (list text one-fit rows y))))
@@ -323,18 +322,20 @@
     (define-values (new-rows new-y new-weights) (random-batch cols weighted?))
     (define all-rows (append rows new-rows))
     (define all-y (append y new-y))
-    (define (added)
-      (gaussian-nb-partial-fit result
-                               (list*->host-matrix new-rows)
-                               new-y
-                               #:sample-weight (and new-weights (apply floats new-weights))))
-    (define text (refusal-text "gaussian-nb-partial-fit" added))
+    (define answer
+      (answer-or-refusal "gaussian-nb-partial-fit"
+                         (lambda ()
+                           (gaussian-nb-partial-fit result
+                                                    (list*->host-matrix new-rows)
+                                                    new-y
+                                                    #:sample-weight
+                                                    (and new-weights (apply floats new-weights))))))
     (cond
-      [text (values result rows y (append (wrong-refusal text all-rows all-y weighted?) wrong))]
+      [(string? answer)
+       (values result rows y (append (wrong-refusal answer all-rows all-y weighted?) wrong))]
       [else
-       (define fitted (added))
-       (define problem (answer-problem fitted))
-       (values fitted
+       (define problem (answer-problem answer))
+       (values answer
                all-rows
                all-y
                (if problem

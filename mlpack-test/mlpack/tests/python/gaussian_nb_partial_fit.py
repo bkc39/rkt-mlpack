@@ -7,7 +7,6 @@ from twin import answer
 
 
 def arranged(request):
-    """The rows, labels, weights and queries, in the order the request names."""
     loaded = rows_and_labels({"data": request["data"]})
     x, y = numpy.array(loaded["X"]), numpy.array(loaded["y"])
     random = numpy.random.RandomState(0)
@@ -19,7 +18,6 @@ def arranged(request):
 
 
 def ends(request, rows):
-    """Where 2, 4 or about rows / 10 batches end."""
     cuts = {
         2: [rows // 2],
         4: [rows // 4, rows // 4 + 1, rows // 2],
@@ -58,7 +56,6 @@ def whole(request):
 
 
 def fitted(request):
-    """One fit of all rows."""
     model = whole(request)
     x, _, _, queries = arranged(request)
     return state(model) | {
@@ -68,7 +65,6 @@ def fitted(request):
 
 
 def continued(request):
-    """The state of partial_fit after each batch."""
     x, y, weights, _ = arranged(request)
     model = GaussianNB(var_smoothing=request["var-smoothing"])
     states, start = [], 0

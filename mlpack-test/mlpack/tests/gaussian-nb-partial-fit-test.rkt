@@ -12,6 +12,7 @@
          (only-in "private/nb-batches.rkt"
                   batch-fits
                   check-same-fit
+                  column
                   exact-statistics
                   exact-variance
                   fields
@@ -25,9 +26,6 @@
                   fit-batches
                   fit-rows)
          (only-in "private/twin.rkt" check-relative))
-
-(define (column . values)
-  (list*->host-matrix (map list values)))
 
 (define (seeded seed draw)
   (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
@@ -114,7 +112,7 @@
 (test-case "a fit made by gaussian-nb-fit goes on, and a saved one goes on to the same bits"
   (for ([offset (in-list offsets)])
     (define rows (noise-rows 600 3 #:offset offset))
-    (match-define (list start) (batch-fits (take rows 90) (take three 90) '(90)))
+    (define start (fit-batches (take rows 90) (take three 90) '(90)))
     (define (continued from)
       (fit-batches (list-tail rows 90) (list-tail three 90) '(1 100 510) #:after from))
     (for ([from (in-list (list start (fit-rows (take rows 90) (take three 90))))])
@@ -148,11 +146,12 @@
 
 (define (check-exact-epsilon rows ends)
   (define y (cycle (length rows) 'a 'b))
-  (define largest (apply max (map exact-variance (apply map list rows))))
-  (define ratio (apply max (map (lambda (row) (abs (first row))) rows)))
+  (define columns (apply map list rows))
+  (define largest (apply max (map exact-variance columns)))
+  (define magnitude (apply max (map abs (first columns))))
   (check-relative (list (gaussian-nb-result-epsilon (fit-batches rows y ends)))
                   (list (* 1e-9 (real->double-flonum largest)))
-                  (+ 1e-13 (* 1e-15 (/ ratio (sqrt largest))))))
+                  (+ 1e-13 (* 1e-15 (/ magnitude (sqrt largest))))))
 
 (test-case "epsilon is a share of the exact variance of all rows, whatever the last batch holds"
   (for ([offset (in-list offsets)])

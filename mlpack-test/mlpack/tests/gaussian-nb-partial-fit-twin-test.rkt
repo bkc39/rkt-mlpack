@@ -32,7 +32,6 @@
             (for/list ([request (in-list requests)])
               (hash-set request 'ask function))))
 
-;; Calls check with the arranged data and scikit-learn's answer to each request.
 (define (check-against function requests check)
   (for ([request (in-list requests)]
         [data (in-list (ask "batches" requests))]
