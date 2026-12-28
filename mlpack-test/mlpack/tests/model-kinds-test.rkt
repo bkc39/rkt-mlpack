@@ -28,6 +28,7 @@
                                                "gaussian-hmm-result"
                                                "gaussian-mixture-result"
                                                "gaussian-nb-result"
+                                               "gmm-hmm-result"
                                                "kernel-density-result"
                                                "kernel-pca-result"
                                                "kmeans-result"

@@ -14,6 +14,7 @@
                   check-converged-as
                   continued
                   gaussian-by-hand
+                  mixture-by-hand
                   parameters
                   symbols)
          (only-in "private/twin.rkt"
@@ -41,6 +42,16 @@
                                                     500)
                                                  30)))
 
+(define mixture-steps '(1 5 20))
+(define mixture-cases
+  '(("iris" 3 (50 60 40)) ("wine" 3 (178)) ("short-sequences" 3 (300 1 2 597))))
+
+(define (mixture-requests)
+  (for*/list ([kind (in-list '("full" "diag"))]
+              [case (in-list mixture-cases)]
+              [n-mix (in-list '(1 2 3))])
+    (hash-set* (apply request-for kind case) 'n-mix n-mix 'steps mixture-steps)))
+
 (define (request-for kind data states lengths [n-features #f])
   (hasheq 'kind kind
           'data data
@@ -60,6 +71,8 @@
   (match-define (hash* ['startprob startprob] ['transmat transmat]) theirs)
   (match theirs
     [(hash* ['emissionprob emissionprob]) (categorical-by-hand startprob transmat emissionprob)]
+    [(hash* ['weights weights] ['means means] ['covariances covariances])
+     (mixture-by-hand (string->symbol kind) startprob transmat weights means covariances)]
     [(hash* ['means means] ['covariances covariances])
      (gaussian-by-hand (string->symbol kind) startprob transmat means covariances)]))
 
@@ -104,6 +117,35 @@
       (with-check-info (['request request] ['limit limit])
                        (check (hash-ref request 'kind) limit fitted theirs)))))
 
+(define mixture-fits
+  (delay
+    (define asked
+      (for/list ([request (in-list (mixture-requests))])
+        (hash-set request 'ask "started")))
+    (define starts (ask-twin hmm.py asked))
+    (define all-theirs (ask-twin hmm.py (with-ask "stepped" asked 'start starts)))
+    (for/list ([request (in-list asked)]
+               [start (in-list starts)]
+               [theirs (in-list all-theirs)])
+      (match-define (hash* ['kind kind] ['data data] ['lengths lengths]) request)
+      (define X (samples-of kind data))
+      (define ours (model-of kind start))
+      (define fits
+        (for/list ([n-iter (in-list mixture-steps)])
+          (continued ours X lengths n-iter)))
+      (answered request X ours fits theirs))))
+
+(test-twin "a mixture's parameters are hmmlearn's, once its covariances are about the new means"
+  (for ([answer (in-list (force mixture-fits))])
+    (match-define (answered request _ _ fits all-theirs) answer)
+    (for ([n-iter (in-list mixture-steps)]
+          [fitted (in-list fits)]
+          [theirs (in-list all-theirs)])
+      (with-check-info (['request request] ['n-iter n-iter])
+                       (for ([got (in-list (parameters fitted))]
+                             [key (in-list '(startprob transmat weights means covariances))])
+                         (check-near-largest got (hash-ref theirs key) 1e-10))))))
+
 (test-twin "every parameter is hmmlearn's from the same start"
   (check-fits (lambda (kind _limit fitted theirs)
                 (define-values (keys tolerance)
@@ -122,7 +164,7 @@
                   (check-converged-as fitted converged n-iter)))))
 
 (test-twin "scores, probabilities and paths are hmmlearn's under the model it fitted"
-  (define fits (force all-fits))
+  (define fits (append (force all-fits) (force mixture-fits)))
   (define models
     (for/list ([answer (in-list fits)])
       (last (answered-theirs answer))))
@@ -154,6 +196,7 @@
   (check-defaults hmm.py
                   (without (gaussian-hmm-params) 'warm-start 'reg-covar)
                   (hasheq 'kind "gaussian"))
+  (check-defaults hmm.py (without (gmm-hmm-params) 'warm-start 'reg-covar) (hasheq 'kind "mixture"))
   (check-defaults hmm.py
                   (without (categorical-hmm-params) 'warm-start 'n-features)
                   (hasheq 'kind "categorical")))

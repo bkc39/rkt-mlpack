@@ -305,6 +305,18 @@
                     (list (computed 'exact gaussian-mixture-predict m six3-query)
                           (computed 'close gaussian-mixture-predict-proba m six3-query)
                           (computed 'close gaussian-mixture-score-samples m six3-query)))))
+   (probe "gmm-hmm-result"
+          (lambda ()
+            (gmm-hmm-fit six3 #:n-components 2 #:n-mix 2 #:covariance-type 'full #:reg-covar 1.0))
+          (hmm-probe (list gmm-hmm-result-startprob
+                           gmm-hmm-result-transmat
+                           gmm-hmm-result-weights
+                           gmm-hmm-result-means
+                           gmm-hmm-result-covariances
+                           gmm-hmm-result-converged
+                           gmm-hmm-result-n-iter
+                           gmm-hmm-result-log-likelihood)
+                     six3-query))
    (probe "gaussian-nb-result"
           (lambda () (gaussian-nb-fit six3 six3-classes))
           (lambda (m)

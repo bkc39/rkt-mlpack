@@ -3,7 +3,7 @@
 (require mlpack/core
          mlpack/mixture
          (only-in mlpack/model bytes->model model->bytes)
-         (only-in racket/list append*)
+         (only-in racket/list append* append-map)
          (only-in racket/match match match-define match-lambda)
          rackunit
          (only-in "private/hmms.rkt"
@@ -15,6 +15,8 @@
                   fit-like
                   gaussian-fields-with
                   gaussian-problems
+                  mixture-fields-with
+                  mixture-problems
                   starts
                   symbols)
          (only-in "private/laws.rkt" check-all-refusals check-refusals)
@@ -47,13 +49,25 @@
 (define (covariances-items covariances)
   (if (host-matrix? covariances)
       `((u8 0) ,(matrix-item covariances))
-      `((u8 1) (count ,(length covariances)) ,@(map matrix-item covariances))))
+      `((u8 1) ,@(listed (map matrix-item covariances)))))
 
 (define (stopping-items converged n-iter log-likelihood)
   `((u8 ,(if converged 1 0)) (count ,n-iter) (f64 ,log-likelihood)))
 
+(define (listed items)
+  `((count ,(length items)) ,@items))
+
 (define (items fields #:covariances [forged #f])
   (match fields
+    [(list startprob transmat weights means covariances converged n-iter log-likelihood)
+     `((str "gmm-hmm-result") ,mlpack-u16s
+                              (f64s ,@(host-vector->list startprob))
+                              ,(matrix-item transmat)
+                              ,(matrix-item weights)
+                              ,@(listed (map matrix-item means))
+                              (count ,(length covariances))
+                              ,@(append-map covariances-items covariances)
+                              ,@(stopping-items converged n-iter log-likelihood))]
     [(list startprob transmat means covariances converged n-iter log-likelihood)
      `((str "gaussian-hmm-result") ,mlpack-u16s
                                    (f64s ,@(host-vector->list startprob))
@@ -73,6 +87,9 @@
                              (gaussian-fields-with '((covariances (diag (1.0 2.0) (3.0 4.0)))
                                                      (converged #f)
                                                      (log-likelihood -inf.0)))
+                             (mixture-fields-with '())
+                             (mixture-fields-with '((covariances ((diag (1.0 2.0) (3.0 4.0))
+                                                                  (diag (5.0 6.0) (7.0 8.0))))))
                              (categorical-fields-with '())))])
     (define b (sealed (items made)))
     (define m (bytes->model b))
@@ -93,6 +110,7 @@
             (lambda () (bytes->model (sealed (items (fields-with overrides))))))))
   (check-all-refusals
    (append (refusals "gaussian-hmm-result" gaussian-problems gaussian-fields-with)
+           (refusals "gmm-hmm-result" mixture-problems mixture-fields-with)
            (refusals "categorical-hmm-result" categorical-problems categorical-fields-with)))
   (check-refusals [(invalid "gaussian-hmm-result" "covariances" "a kind of 2")
                    (bytes->model (sealed (items (gaussian-fields-with '())

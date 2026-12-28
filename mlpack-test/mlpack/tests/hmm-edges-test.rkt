@@ -16,6 +16,7 @@
                   fit-like
                   gaussian-by-hand
                   log-likelihood-of
+                  mixture-by-hand
                   n-iter-of
                   parameters
                   symbols)
@@ -37,6 +38,11 @@
   (check-equal? (parameters (again 0)) (parameters m))
   (for ([n-iter (in-list '(1 5))])
     (check-true (hmm-result? (again n-iter)))))
+
+(define (check-weights m)
+  (match-define (list _ _ weights _ _) (parameters m))
+  (for ([row (in-list weights)])
+    (check-within (apply + row) 1.0 1e-12)))
 
 (define near '((1 2) (2 1) (0 1) (1 0) (2 2)))
 
@@ -154,6 +160,26 @@
     (for ([n-iter (in-list '(0 1 5))])
       (check-equal? (outcome 0.9 n-iter) (outcome 0 n-iter)))))
 
+(test-case "a component whose exponent has infinite terms of both signs is one out of reach"
+  (define X (list*->host-matrix near))
+  (define (outcome r n-iter)
+    (define m
+      (mixture-by-hand 'full
+                       '(1)
+                       '((1))
+                       '((0.5 0.5))
+                       '(((1 1) (1e200 5e199)))
+                       `((((9 0) (0 9)) ((1 ,r) (,r 1))))))
+    (define fitted (gmm-hmm-fit X #:warm-start m #:n-iter n-iter #:tol 0))
+    (check-equal? (n-iter-of fitted) n-iter)
+    (check-accepted fitted X)
+    (match-define (list _ _ weights (list (list mean far-mean)) (list (list covariance _)))
+      (parameters fitted))
+    (check-equal? far-mean '(1e200 5e199))
+    (list (answers m X) weights mean covariance (log-likelihood-of fitted)))
+  (for ([n-iter (in-list '(0 1 5))])
+    (check-equal? (outcome 0.9 n-iter) (outcome 0 n-iter))))
+
 (test-case "a start with every state out of reach is refused, not converged"
   (define m
     (gaussian-by-hand 'full
@@ -189,6 +215,32 @@
     (with-check-info (['start (list covariance-type variance first-centre centre n-iter)] ['X X])
                      (define fitted (gaussian-hmm-fit X #:warm-start start #:n-iter n-iter #:tol 0))
                      (check-equal? (n-iter-of fitted) n-iter)
+                     (check-accepted fitted X))))
+
+(test-case "a mixture's fit is a start and a model too, however far its start and its components"
+  (for* ([covariance-type (in-list both-types)]
+         [variance (in-list '(1 1e-3 1e-6))]
+         [centre (in-list '(10 1e3 1e6))]
+         [first-centre (in-list (list centre 0.5))]
+         [X (in-list (list (column 0 1 0 1 1) ends-far-off))]
+         [n-iter (in-list '(1 2 30))])
+    (define spread
+      (case covariance-type
+        [(diag) (list variance)]
+        [else (list (list variance))]))
+    (define means (list (list first-centre) (list centre)))
+    (define spreads (list spread spread))
+    (define start
+      (mixture-by-hand covariance-type
+                       '(0.5 0.5)
+                       '((0.7 0.3) (0.4 0.6))
+                       '((0.7 0.3) (0.5 0.5))
+                       (list means means)
+                       (list spreads spreads)))
+    (with-check-info (['start (list covariance-type variance first-centre centre n-iter)] ['X X])
+                     (define fitted (gmm-hmm-fit X #:warm-start start #:n-iter n-iter #:tol 0))
+                     (check-equal? (n-iter-of fitted) n-iter)
+                     (check-weights fitted)
                      (check-accepted fitted X))))
 
 (test-case "a fit at the defaults takes sequences whose last row is a state of its own"

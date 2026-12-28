@@ -16,6 +16,9 @@
                   gaussian-by-hand
                   gaussian-fields-with
                   gaussian-problems
+                  mixture-by-hand
+                  mixture-fields-with
+                  mixture-problems
                   symbols)
          (only-in "private/laws.rkt"
                   check-all-refusals
@@ -33,7 +36,7 @@
                  (map (lambda (key) (hash-ref arguments key)) keywords)
                  (list (hash-ref arguments '#:X))))
 
-(define asked-of-a-start '(#:n-components #:n-features #:covariance-type))
+(define asked-of-a-start '(#:n-components #:n-mix #:n-features #:covariance-type))
 
 ;; Whether the second fault can be made beside the first without changing its message.
 (define (joins? arguments other)
@@ -70,7 +73,8 @@
 (define (rows . lists)
   (list*->host-matrix lists))
 
-(define (gaussian-faults start)
+;; Of a fit to rows. The faults of n-mix come after those of n-components.
+(define (rows-faults start name #:n-mix [n-mix-faults '()])
   `(("X: expected a host-matrix, got 7" . ,(hash '#:X 7))
     ("X: expected at least 1 row, got 0" . ,(hash '#:X (blank-matrix 0 2)))
     ("X: expected at least 1 column, got 0" . ,(hash '#:X (blank-matrix 4 0)))
@@ -78,12 +82,13 @@
     ("lengths: expected a list of positive integers or #f, got '(4 0)" . ,(hash '#:lengths '(4 0)))
     ("lengths: expected a sum of 4, the rows of X, got 5" . ,(hash '#:lengths '(2 3)))
     ("lengths: expected a sum of 4, the rows of X, got 0" . ,(hash '#:lengths '()))
-    ("warm-start: expected a gaussian-hmm-result or #f, got 7" . ,(hash '#:warm-start 7))
+    (,(format "warm-start: expected a ~a or #f, got 7" name) . ,(hash '#:warm-start 7))
     ("X: expected 2 columns, got 1" . ,(hash '#:warm-start start '#:X (column 1 2 3 4)))
     ("n-components: expected 2, the states of warm-start, got 3" . ,(hash '#:warm-start start
                                                                           '#:n-components 3))
     ("n-components: expected an exact integer from 1 to 4, got 5" . ,(hash '#:n-components 5))
     ("n-components: expected an exact integer from 1 to 4, got 0" . ,(hash '#:n-components 0))
+    ,@n-mix-faults
     ("covariance-type: expected one of diag, full, got 'tied" . ,(hash '#:covariance-type 'tied))
     ("covariance-type: expected diag, the type of warm-start, got full"
      . ,(hash '#:warm-start start '#:covariance-type 'full))
@@ -109,6 +114,12 @@
     ("states: expected values from 0 to 2, got -1 at element 1" . ,(hash '#:states (symbols 2 -1 7 0)
                                                                          '#:n-components 3))
     ("states: no row is in state 1" . ,(hash '#:states (symbols 0 0 3 3) '#:n-components 4))))
+
+(define (n-mix-faults start)
+  `(("n-mix: expected 2, the components of each state of warm-start, got 1" . ,(hash '#:warm-start start
+                                                                                     '#:n-mix 1))
+    ("n-mix: expected an exact integer from 1 to 4, got 5" . ,(hash '#:n-mix 5))
+    ("n-mix: expected an exact integer from 1 to 4, got 0" . ,(hash '#:n-mix 0))))
 
 (define (categorical-faults start)
   `(("X: expected an int64 host-vector, got 7" . ,(hash '#:X 7))
@@ -137,13 +148,27 @@
                                                       '#:warm-start start))
     ,@(states-faults)))
 
+(define (two-in-each means variances)
+  (mixture-by-hand 'diag
+                   '(0.5 0.5)
+                   '((0.9 0.1) (0.2 0.8))
+                   '((0.5 0.5) (0.5 0.5))
+                   (list means means)
+                   (list variances variances)))
+
 (test-case "a fit refuses each wrong argument, and the first of two"
   (check-faults
    "gaussian-hmm-fit"
    gaussian-hmm-fit
    (hash '#:X (rows '(0 1) '(1 0) '(5 5) '(6 5)))
-   (gaussian-faults
-    (gaussian-by-hand 'diag '(0.5 0.5) '((0.5 0.5) (0.5 0.5)) '((0 0) (5 5)) '((1 1) (1 1)))))
+   (rows-faults
+    (gaussian-by-hand 'diag '(0.5 0.5) '((0.5 0.5) (0.5 0.5)) '((0 0) (5 5)) '((1 1) (1 1)))
+    "gaussian-hmm-result"))
+  (define mixture (two-in-each '((0 0) (5 5)) '((1 1) (1 1))))
+  (check-faults "gmm-hmm-fit"
+                gmm-hmm-fit
+                (hash '#:X (rows '(0 1) '(1 0) '(5 5) '(6 5)))
+                (rows-faults mixture "gmm-hmm-result" #:n-mix (n-mix-faults mixture)))
   (check-faults "categorical-hmm-fit"
                 categorical-hmm-fit
                 (hash '#:X (symbols 0 1 1 0))
@@ -179,6 +204,43 @@
     (check-refusals
      ["gaussian-hmm-fit: reg-covar: the value is too large for the variances of X"
       (gaussian-hmm-fit (column 0 1e153) #:covariance-type covariance-type #:reg-covar 1.797e308)])))
+
+(test-case "a known state of too few rows for its components is refused"
+  (define X (column 0 1 2 3 4 5))
+  (define (fit n-mix . states)
+    (gmm-hmm-fit X #:states (apply symbols states) #:n-components 2 #:n-mix n-mix))
+  (check-refusals
+   ["gmm-hmm-fit: states: expected at least 2 rows in state 1, got 1" (fit 1 0 0 0 0 0 1)]
+   ["gmm-hmm-fit: states: expected at least 2 rows in state 0, got 1" (fit 2 0 1 1 1 1 1)]
+   ["gmm-hmm-fit: states: expected at least 3 rows in state 1, got 2" (fit 3 0 0 0 0 1 1)]
+   ["gmm-hmm-fit: states: no row is in state 1" (fit 6 0 0 0 0 0 0)])
+  (check-true (gmm-hmm-result? (fit 3 0 0 0 1 1 1))))
+
+(test-case "a component without variance is refused, and a larger reg-covar accepts it"
+  (define message "gmm-hmm-fit: X: a component has too little variance, even with reg-covar")
+  (define X (column 0 0 0 5))
+  (define nearer (column 0 1 2 1000))
+  (define start (two-in-each '((0) (1000)) '((1) (1))))
+  (for ([covariance-type (in-list both-types)])
+    (define (fit reg-covar #:states [states #f] #:n-mix [n-mix 2])
+      (gmm-hmm-fit X
+                   #:n-components 2
+                   #:n-mix n-mix
+                   #:covariance-type covariance-type
+                   #:states states
+                   #:reg-covar reg-covar))
+    (define states (symbols 0 0 1 1))
+    (check-refusals [message (fit 0)]
+                    [message (fit 0 #:n-mix 1)]
+                    [message (fit 0 #:states states)])
+    (check-true (hmm-result? (fit 1e-6)))
+    (check-true (hmm-result? (fit 1e-6 #:n-mix 4)))
+    (check-true (hmm-result? (fit 1e-6 #:states states)))
+    (check-refusals
+     ["gmm-hmm-fit: reg-covar: the value is too large for the variances of X"
+      (gmm-hmm-fit (column 0 1e153) #:covariance-type covariance-type #:reg-covar 1.797e308)]))
+  (check-refusals [message (gmm-hmm-fit nearer #:warm-start start #:reg-covar 0)])
+  (check-true (hmm-result? (gmm-hmm-fit nearer #:warm-start start #:reg-covar 1e-6))))
 
 (define asks
   (list (cons "hmm-predict" hmm-predict)
@@ -228,14 +290,16 @@
   (define held (categorical-by-hand '(1 0) '((1 0) (0 1)) '((1 0) (0 1))))
   (define far
     (gaussian-by-hand 'diag '(0.5 0.5) '((0.5 0.5) (0.5 0.5)) '((0) (1)) '((1e-300) (1e-300))))
+  (define far-mixture (two-in-each '((0) (1)) '((1e-300) (1e-300))))
   (define good '(0 1 0 1 1))
   (for ([row (in-list `((,never-2 ,(symbols 0 2 1) #f 1)
                         (,never-2 ,(apply symbols (append* (list good '(0 2 1)))) (5 3) 6)
                         (,held ,(symbols 0 0 1 0) #f 2)
                         (,held ,(symbols 0 0 1 0) (2 2) 2)
-                        (,far ,(column 0 1 1e10) #f 2)))])
+                        (,far ,(column 0 1 1e10) #f 2)
+                        (,far-mixture ,(column 0 1 1e10) #f 2)))])
     (match-define (list m X lengths impossible) row)
-    (define name (if (gaussian-hmm-result? m) "gaussian-hmm-fit" "categorical-hmm-fit"))
+    (define name (symbol->string (object-name (fit-like m))))
     (define (message under)
       (format "X: row ~a is impossible under ~a" impossible under))
     (check-equal? (hmm-score m X #:lengths lengths) -inf.0)
@@ -252,6 +316,7 @@
 
 (test-case "a symbol, count or length far too large is refused at no cost that grows with it"
   (define enormous (expt 10 200000))
+  (define many (blank-matrix 100000 1))
   (check-cheap-refusals
    [(string-append "categorical-hmm-fit: X: a table of 2 by 1000000000001 probabilities, for the "
                    "symbol at element 1, is too large, expected at most 134217728")
@@ -268,14 +333,21 @@
    [(string-append "categorical-hmm-fit: n-components: a table of 1000000000 by 1000000000 "
                    "probabilities is too large, expected at most 134217728")
     (categorical-hmm-fit (symbols 0 1) #:n-components 1000000000)]
+   [(string-append "gmm-hmm-fit: n-components: a table of 100000 by 100000 probabilities is too "
+                   "large, expected at most 134217728")
+    (gmm-hmm-fit many #:n-components 100000)]
+   [(string-append "gmm-hmm-fit: n-mix: a table of 10000 by 100000 probabilities is too large, "
+                   "expected at most 134217728")
+    (gmm-hmm-fit many #:n-components 10000 #:n-mix 100000)]
    [(string-append "gaussian-hmm-fit: lengths: expected a sum of 2, the rows of X, got "
                    "#<exact number of more than 1024 bits>")
     (gaussian-hmm-fit (column 0 1) #:lengths (list enormous))]))
 
-(define (check-problems name result fields-with problems)
+;; types is what a value of the wrong type should have been.
+(define (check-problems name result fields-with problems #:types [types "float64 arrays"])
   (check-all-refusals
    (append (for/list ([overrides (in-list '(((converged 1)) ((n-iter 1.0)) ((log-likelihood 1))))])
-             (cons (string-append name ": expected float64 arrays, a boolean, a count and a flonum")
+             (cons (format "~a: expected ~a, a boolean, a count and a flonum" name types)
                    (lambda () (apply result (fields-with overrides)))))
            (for/list ([problem (in-list problems)])
              (match-define (cons message overrides) problem)
@@ -284,6 +356,11 @@
 
 (test-case "a result refuses fields that are not a model's"
   (check-problems "gaussian-hmm-result" gaussian-hmm-result gaussian-fields-with gaussian-problems)
+  (check-problems "gmm-hmm-result"
+                  gmm-hmm-result
+                  mixture-fields-with
+                  mixture-problems
+                  #:types "float64 arrays and lists of them")
   (check-problems "categorical-hmm-result"
                   categorical-hmm-result
                   categorical-fields-with
@@ -292,4 +369,15 @@
   (check-refusals ["gaussian-hmm-result: expected float64 arrays, a boolean, a count and a flonum"
                    (apply gaussian-hmm-result (->data startprob) rest)]
                   ["gaussian-hmm-result: expected float64 arrays, a boolean, a count and a flonum"
-                   (apply gaussian-hmm-result (symbols 1 0) rest)]))
+                   (apply gaussian-hmm-result (symbols 1 0) rest)])
+  (match-define (list chances transmat weights means covariances stopping ...)
+    (mixture-fields-with '()))
+  (define types
+    (string-append "gmm-hmm-result: expected float64 arrays and lists of them, a boolean, a count "
+                   "and a flonum"))
+  (define (made means covariances)
+    (apply gmm-hmm-result chances transmat weights means covariances stopping))
+  (check-refusals [types (made (car means) covariances)]
+                  [types (made (map ->data means) covariances)]
+                  [types (made means (car covariances))]
+                  [types (made means (map ->data covariances))]))

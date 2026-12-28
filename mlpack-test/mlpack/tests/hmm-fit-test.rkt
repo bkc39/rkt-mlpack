@@ -3,9 +3,8 @@
 (require mlpack/core
          mlpack/mixture
          (only-in racket/list append* drop take)
-         (only-in racket/match match match-define)
+         (only-in racket/match match match-define match-lambda)
          rackunit
-         (only-in "private/gaussian-fields.rkt" both-types)
          (only-in "private/hmms.rkt"
                   answers
                   categorical-by-hand
@@ -17,8 +16,8 @@
                   fit-like
                   for-each-start
                   gaussian-by-hand
-                  load-iris
                   log-likelihood-of
+                  mixture-by-hand
                   n-iter-of
                   parameters
                   permuted
@@ -26,7 +25,7 @@
                   symbols)
          (only-in "private/laws.rkt" check-threads-agree noise)
          (only-in "private/model-probes.rkt" ->data)
-         (only-in "private/twin.rkt" check-near-largest check-relative))
+         (only-in "private/twin.rkt" check-relative))
 
 (test-case "the log-likelihood never falls from step to step"
   (for-each-start (lambda (start X lengths)
@@ -69,18 +68,26 @@
       (continued m X #f 100)))
   (check-parameters-near whole in-parts 1e-9))
 
+(define type-of
+  (match-lambda
+    [(or (gaussian-hmm-result #:covariances (? host-matrix?))
+         (gmm-hmm-result #:covariances (cons (? host-matrix?) _)))
+     'diag]
+    [_ 'full]))
+
+;; A model like m of other parameters.
+(define (made-like m parameters)
+  (match parameters
+    [(list _ _ _) (apply categorical-by-hand parameters)]
+    [(list _ _ _ _) (apply gaussian-by-hand (type-of m) parameters)]
+    [_ (apply mixture-by-hand (type-of m) parameters)]))
+
 (define (with-states-in order m)
-  (match (parameters m)
-    [(list startprob transmat means covariances)
-     (gaussian-by-hand (if (host-matrix? (gaussian-hmm-result-covariances m)) 'diag 'full)
-                       (permuted order startprob)
-                       (permuted order (map (lambda (row) (permuted order row)) transmat))
-                       (permuted order means)
-                       (permuted order covariances))]
-    [(list startprob transmat emissionprob)
-     (categorical-by-hand (permuted order startprob)
-                          (permuted order (map (lambda (row) (permuted order row)) transmat))
-                          (permuted order emissionprob))]))
+  (define (ordered xs)
+    (permuted order xs))
+  (match-define (list* startprob transmat of-states) (parameters m))
+  (made-like m
+             (list* (ordered startprob) (ordered (map ordered transmat)) (map ordered of-states))))
 
 (test-case "a start with its states in another order gives them back in that order"
   (define order '(2 0 1))
@@ -143,23 +150,18 @@
     (if (list? v)
         (map (lambda (x) (scaled k x)) v)
         (* k v)))
-  (define X (load-iris))
-  (for ([covariance-type (in-list both-types)])
-    (define start (gaussian-hmm-fit X #:n-components 3 #:covariance-type covariance-type #:n-iter 0))
-    (match-define (list startprob transmat means covariances) (parameters start))
-    (define larger-start
-      (gaussian-by-hand covariance-type
-                        startprob
-                        transmat
-                        (scaled 128 means)
-                        (scaled 16384 covariances)))
-    (define larger (continued larger-start (like X (scaled 128 (->data X))) #f 10))
-    (define plain (continued start X #f 10))
-    (match-define (list _ _ plain-means plain-covariances) (parameters plain))
-    (match-define (list _ _ larger-means larger-covariances) (parameters larger))
-    (check-near-largest larger-means (scaled 128 plain-means) 1e-12)
-    (check-near-largest larger-covariances (scaled 16384 plain-covariances) 1e-12)
-    (check-within (log-likelihood-of larger) (- (log-likelihood-of plain) (* 150 4 (log 128))) 1e-9)))
+  (define (enlarged m)
+    (match-define (list others ... means covariances) (parameters m))
+    (made-like m (append others (list (scaled 128 means) (scaled 16384 covariances)))))
+  (for-each-start
+   (lambda (start X lengths)
+     (unless (categorical-hmm-result? start)
+       (define larger (continued (enlarged start) (like X (scaled 128 (->data X))) lengths 10))
+       (define plain (continued start X lengths 10))
+       (check-parameters-near larger (enlarged plain) 1e-12)
+       (check-within (log-likelihood-of larger)
+                     (- (log-likelihood-of plain) (* 150 4 (log 128)))
+                     1e-9)))))
 
 (test-case "sequences scored together are the sum of each alone, with the same bits elsewhere"
   (for-each-start
@@ -178,9 +180,12 @@
   (define X (noise 5000 10))
   (check-threads-agree
    (lambda ()
-     (define m (gaussian-hmm-fit X #:n-components 4 #:covariance-type 'full #:random-state 3))
-     (define-values (rows states) (hmm-sample m 100 #:random-state 3))
-     (list (fields m) (answers m X) (->data rows) (->data states)))
+     (for/list ([m (in-list
+                    (list
+                     (gaussian-hmm-fit X #:n-components 4 #:covariance-type 'full #:random-state 3)
+                     (gmm-hmm-fit X #:n-components 4 #:n-mix 2 #:random-state 3)))])
+       (define-values (rows states) (hmm-sample m 100 #:random-state 3))
+       (list (fields m) (answers m X) (->data rows) (->data states))))
    #:check check-equal?
    #:threads '(1 2 8)))
 
@@ -221,6 +226,10 @@
   (check-equal? (fields (gaussian-hmm-fit steps #:params gaussian)) (gaussian-by-keyword 4))
   (check-equal? (fields (gaussian-hmm-fit steps #:params gaussian #:n-iter 2))
                 (gaussian-by-keyword 2))
+  (define mixture (gmm-hmm-params #:n-components 2 #:n-mix 2 #:n-iter 3 #:tol 0 #:reg-covar 0.5))
+  (check-equal?
+   (fields (gmm-hmm-fit steps #:params mixture #:n-mix 3))
+   (fields (gmm-hmm-fit steps #:n-components 2 #:n-mix 3 #:n-iter 3 #:tol 0 #:reg-covar 0.5)))
   (define X (symbols 0 1 2 1 0 0 2 1))
   (define categorical (categorical-hmm-params #:n-components 2 #:n-features 4 #:n-iter 3 #:tol 0))
   (check-equal? (fields (categorical-hmm-fit X #:params categorical))
@@ -229,9 +238,10 @@
 (test-case "parameters made with a start take the states of the start"
   (for-each-start (lambda (start X _lengths)
                     (define-values (fit params)
-                      (if (gaussian-hmm-result? start)
-                          (values gaussian-hmm-fit gaussian-hmm-params)
-                          (values categorical-hmm-fit categorical-hmm-params)))
+                      (match start
+                        [(? gaussian-hmm-result?) (values gaussian-hmm-fit gaussian-hmm-params)]
+                        [(? gmm-hmm-result?) (values gmm-hmm-fit gmm-hmm-params)]
+                        [_ (values categorical-hmm-fit categorical-hmm-params)]))
                     (define made (params #:warm-start start #:n-iter 2))
                     (check-equal? (hash-ref made 'n-components) 3)
                     (check-equal? (fields (fit X #:params made))

@@ -2,7 +2,11 @@
 
 (require (only-in mlpack/core exn:fail:mlpack? list*->host-matrix list->host-vector)
          (only-in (submod mlpack/density/private/kernel-density model) kernel-density-result)
-         (only-in mlpack/mixture categorical-hmm-result gaussian-hmm-result gaussian-mixture-result)
+         (only-in mlpack/mixture
+                  categorical-hmm-result
+                  gaussian-hmm-result
+                  gaussian-mixture-result
+                  gmm-hmm-result)
          (only-in (submod mlpack/naive-bayes/private/gaussian-nb model) gaussian-nb-result)
          (only-in (submod mlpack/neighbors/private/nearest-neighbors model) nearest-neighbors-result)
          (only-in (submod mlpack/tree/private/adaboost-classifier model) adaboost-classifier-result)
@@ -45,6 +49,7 @@
    [categorical-hmm-result startprob transmat emissionprob converged n-iter log-likelihood]
    [gaussian-hmm-result startprob transmat means covariances converged n-iter log-likelihood]
    [gaussian-mixture-result weights means covariances converged n-iter lower-bound]
+   [gmm-hmm-result startprob transmat weights means covariances converged n-iter log-likelihood]
    [gaussian-nb-result labels class-count theta raw-var epsilon var-smoothing priors]
    [nearest-neighbors-result tree n-samples-fit n-features-in n-neighbors radius]
    [kernel-density-result tree n-samples-fit n-features-in bandwidth kernel rtol]
@@ -89,6 +94,8 @@
     (gaussian-hmm-result log-likelihood flonum "a log-likelihood is any flonum")
     (gaussian-mixture-result converged false "a fit can stop at its limit")
     (gaussian-mixture-result lower-bound flonum "a mean log density is any flonum")
+    (gmm-hmm-result converged false "a fit can stop at its limit")
+    (gmm-hmm-result log-likelihood flonum "a log-likelihood is any flonum")
     (gaussian-nb-result epsilon flonum "a variance's added part is a flonum of at least 0")
     (gaussian-nb-result var-smoothing flonum "a smoothing is a flonum of at least 0")
     (gaussian-nb-result priors false "a fit without priors takes the classes' shares")
