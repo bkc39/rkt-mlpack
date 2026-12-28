@@ -15,7 +15,11 @@
     nixfmt.enable = true;
     ruff-check.enable = true;
     ruff-format.enable = true;
-    shellcheck.enable = true;
+    shellcheck = {
+      enable = true;
+      external-sources = true;
+      source-path = "SCRIPTDIR";
+    };
     shfmt = {
       enable = true;
       indent_size = 2;
