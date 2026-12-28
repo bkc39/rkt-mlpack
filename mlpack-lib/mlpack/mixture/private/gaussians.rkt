@@ -20,6 +20,7 @@
                   host-vector-length
                   host-vector-memory
                   host-vector-ref)
+         (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/native call-native define-native)
          (only-in mlpack/core/private/saved
                   codec
@@ -36,10 +37,13 @@
 (provide _gaussians-pointer
          block->covariances
          call-with-gaussians
+         check-covariance-type
          copied-block
+         covariance-type-codes
          covariances-codec
          gaussians-problem
-         mixture-problem)
+         mixture-problem
+         type-of)
 
 (define-cstruct _gaussians
   ([weights _pointer]
@@ -52,6 +56,19 @@
 
 (define-native mlpackrkt-gaussians-check
                (_fun #:blocking? #t _pointer _gaussians-pointer _pointer _pointer -> _int))
+
+(define covariance-type-codes (hasheq 'full 0 'diag 1))
+
+(define (type-of covariances)
+  (if (host-matrix? covariances) 'diag 'full))
+
+(define (check-covariance-type who covariance-type covariances)
+  (define type (type-of covariances))
+  (unless (eq? covariance-type type)
+    (raise-mlpack who
+                  "covariance-type: expected ~a, the type of warm-start, got ~a"
+                  type
+                  covariance-type)))
 
 (define covariances-expected "a float64 host-matrix, or a list of them")
 

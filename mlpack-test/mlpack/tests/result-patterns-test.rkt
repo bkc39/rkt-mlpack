@@ -1,7 +1,7 @@
 #lang racket/base
 
-(require (only-in mlpack/core exn:fail:mlpack?)
-         (only-in mlpack/mixture gaussian-mixture-fit)
+(require (only-in mlpack/core exn:fail:mlpack? list->host-vector)
+         (only-in mlpack/mixture categorical-hmm-fit gaussian-hmm-fit gaussian-mixture-fit)
          (only-in racket/list append-map filter-map remove-duplicates)
          (only-in racket/match == match match-define match-lambda)
          rackunit
@@ -40,6 +40,8 @@
     (random-forest-regressor-result opaque n-features-in feature-importances)
     (extra-trees-regressor-result opaque n-features-in feature-importances)
     (adaboost-classifier-result opaque classes n-features-in estimator-weights)
+    (categorical-hmm-result whole startprob transmat emissionprob converged n-iter log-likelihood)
+    (gaussian-hmm-result whole startprob transmat means covariances converged n-iter log-likelihood)
     (gaussian-mixture-result whole weights means covariances converged n-iter lower-bound)
     (gaussian-nb-result opaque classes class-count class-prior theta var epsilon n-features-in)))
 
@@ -102,6 +104,9 @@
 
 (define (other-values name fields)
   (match name
+    ['categorical-hmm-result
+     (by-accessor name fields (categorical-hmm-fit (list->host-vector '(0 1 1)) #:n-components 2))]
+    ['gaussian-hmm-result (by-accessor name fields (gaussian-hmm-fit three-rows #:n-components 2))]
     ['gaussian-mixture-result
      (by-accessor name fields (gaussian-mixture-fit three-rows #:n-components 2))]
     [_ fields]))
@@ -123,7 +128,9 @@
 (test-case "the table holds every result type that mlpack exports, and all its accessors"
   (define-values (variables syntaxes) (module->exports 'mlpack))
   (define values-exported (exports-at-phase-0 variables))
-  (check-equal? (matching-names #rx"-result[?]$" values-exported) (sorted (map predicate names)))
+  ;; hmm-result? holds for each of several types.
+  (check-equal? (matching-names #rx"-result[?]$" (remq 'hmm-result? values-exported))
+                (sorted (map predicate names)))
   (check-equal? (matching-names #rx"-result$" (exports-at-phase-0 syntaxes))
                 (sorted (cons 'let-result names)))
   (check-false (memq 'prop:accessors values-exported))

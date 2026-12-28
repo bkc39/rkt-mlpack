@@ -1,20 +1,18 @@
 #lang racket/base
 
 (require (only-in mlpack/core list*->host-matrix list->host-vector)
-         (only-in mlpack/core/private/array blank-matrix)
          (only-in mlpack/mixture
                   gaussian-mixture-fit
                   gaussian-mixture-predict
                   gaussian-mixture-predict-proba
                   gaussian-mixture-result
                   gaussian-mixture-score-samples)
-         (only-in racket/match match match-define match-lambda)
+         (only-in racket/match match-define)
+         (only-in "gaussian-fields.rkt" column covariances->host matrix unit)
          (only-in "model-bytes.rkt" setting)
          (only-in "model-probes.rkt" ->data))
 
-(provide both-types
-         by-hand
-         column
+(provide by-hand
          far-starts
          fields
          fields-with
@@ -22,38 +20,20 @@
          predictions
          problems
          two-groups
-         unit-spreads
          with-correlated)
 
-(define both-types '(full diag))
-
-;; The covariances of two components on a line, for each of both-types.
-(define unit-spreads '((((1)) ((1))) ((1) (1))))
-
-(define (column . values)
-  (list*->host-matrix (map list values)))
-
 (define two-groups (column 0 1 2 10 11 12))
-
-;; list*->host-matrix refuses rows without a column.
-(define matrix
-  (match-lambda
-    [(and rows (cons '() _)) (blank-matrix (length rows) 0)]
-    [rows (list*->host-matrix rows)]))
 
 (define (fields-with overrides)
   (define (value-of key default)
     (setting overrides key default))
   (list (list->host-vector (value-of 'weights '(0.25 0.75)))
         (matrix (value-of 'means '((0.0 0.0) (3.0 3.0))))
-        (match (value-of 'covariances '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0))))
-          [(cons 'full matrices) (map list*->host-matrix matrices)]
-          [(cons 'diag rows) (list*->host-matrix rows)])
+        (covariances->host (value-of 'covariances
+                                     '(full ((1.0 0.0) (0.0 1.0)) ((2.0 1.0) (1.0 2.0)))))
         (value-of 'converged #t)
         (value-of 'n-iter 2)
         (value-of 'lower-bound -1.0)))
-
-(define unit '((1.0 0.0) (0.0 1.0)))
 
 (define problems
   `(("weights: expected at least 1 element, got 0" (weights ()))
@@ -94,9 +74,7 @@
 (define (by-hand covariance-type weights means covariances)
   (gaussian-mixture-result (list->host-vector (map real->double-flonum weights))
                            (list*->host-matrix means)
-                           (case covariance-type
-                             [(diag) (list*->host-matrix covariances)]
-                             [else (map list*->host-matrix covariances)])
+                           (covariances->host (cons covariance-type covariances))
                            #f
                            0
                            -inf.0))

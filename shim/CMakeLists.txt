@@ -43,15 +43,16 @@ if(MLPACKRKT_SANITIZE)
 endif()
 
 add_library(mlpackrkt SHARED src/adaboost.cpp src/core.cpp src/dbscan.cpp src/decision_tree.cpp src/density.cpp
-  src/kernel_pca.cpp
+  src/hmm.cpp src/kernel_pca.cpp
   src/kmeans.cpp src/mean_shift.cpp src/mixture.cpp src/naive_bayes.cpp src/neighbors.cpp src/nmf.cpp src/nystroem.cpp src/pca.cpp
   src/projection.cpp src/radical.cpp src/scalers.cpp src/single_linkage.cpp
   src/trees.cpp src/tsvd.cpp)
 target_link_libraries(mlpackrkt PRIVATE mlpackrkt_options)
 # Clang fuses a product with its sum on arm64, which rounds differently: not in
 # the trees, mlpack's gains included, so that they are the same everywhere, nor
-# in the mixtures, so that a test can hold them to mlpack's own steps.
-set_source_files_properties(src/adaboost.cpp src/decision_tree.cpp src/mixture.cpp
+# in the mixtures and hidden Markov models, so that a test can hold them to
+# mlpack's own steps.
+set_source_files_properties(src/adaboost.cpp src/decision_tree.cpp src/hmm.cpp src/mixture.cpp
   PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 set_target_properties(mlpackrkt PROPERTIES
   CXX_VISIBILITY_PRESET hidden
@@ -65,7 +66,7 @@ else()
   set_target_properties(mlpackrkt PROPERTIES LINK_DEPENDS ${exports})
 endif()
 install(TARGETS mlpackrkt LIBRARY DESTINATION lib)
-install(FILES include/mlpackrkt.h include/mlpackrkt_mixture.h include/mlpackrkt_naive_bayes.h DESTINATION include)
+install(FILES include/mlpackrkt.h include/mlpackrkt_hmm.h include/mlpackrkt_mixture.h include/mlpackrkt_naive_bayes.h DESTINATION include)
 
 if(BUILD_TESTING)
   enable_testing()
@@ -74,7 +75,7 @@ if(BUILD_TESTING)
   add_executable(mlpackrkt_tests
     tests/adaboost_test.cpp tests/boosted_test.cpp tests/core_test.cpp tests/dbscan_test.cpp tests/deep_trees_test.cpp
     tests/density_test.cpp tests/kernel_test.cpp
-    tests/kmeans_test.cpp tests/mean_shift_test.cpp tests/mixture_test.cpp tests/naive_bayes_test.cpp tests/neighbors_test.cpp tests/nmf_test.cpp
+    tests/hmm_test.cpp tests/kmeans_test.cpp tests/mean_shift_test.cpp tests/mixture_test.cpp tests/naive_bayes_test.cpp tests/neighbors_test.cpp tests/nmf_test.cpp
     tests/pca_test.cpp tests/radical_test.cpp tests/rebuild_test.cpp tests/scalers_test.cpp
     tests/forest_test.cpp tests/single_linkage_test.cpp tests/tree_on_stack_test.cpp tests/tree_test.cpp tests/tree_split_test.cpp tests/tsvd_test.cpp
     tests/turns_test.cpp)

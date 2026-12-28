@@ -32,6 +32,7 @@
 ;; neighbours tie.
 (define powers (list*->host-matrix '((0) (1) (3) (7) (15) (31))))
 (define powers-query (list*->host-matrix '((4.5) (20) (-2))))
+(define six-symbols (list->host-vector '(0 0 1 2 2 1)))
 (define six3-classes '(a b a b b a))
 (define six3-targets (list->host-vector '(1.0 2.0 3.0 5.0 8.0 13.0)))
 
@@ -97,6 +98,12 @@
   (for/list ([a (in-list features)])
     (for/list ([b (in-list features)])
       (for/sum ([x (in-list a)] [y (in-list b)]) (* x y)))))
+
+(define ((hmm-probe accessors X) m)
+  (append ((apply stored accessors) m)
+          (list (computed 'exact hmm-predict m X)
+                (computed 'close hmm-predict-proba m X)
+                (computed 'close hmm-score m X))))
 
 (define ((tree-probe tree-of
                      #:accessors accessors
@@ -266,6 +273,25 @@
                                         adaboost-classifier-result-estimator-weights)
                       #:predictions (list adaboost-classifier-predict)
                       #:close-predictions (list adaboost-classifier-predict-proba)))
+   (probe "categorical-hmm-result"
+          (lambda () (categorical-hmm-fit six-symbols #:n-components 2))
+          (hmm-probe (list categorical-hmm-result-startprob
+                           categorical-hmm-result-transmat
+                           categorical-hmm-result-emissionprob
+                           categorical-hmm-result-converged
+                           categorical-hmm-result-n-iter
+                           categorical-hmm-result-log-likelihood)
+                     six-symbols))
+   (probe "gaussian-hmm-result"
+          (lambda () (gaussian-hmm-fit six3 #:n-components 2 #:covariance-type 'full #:reg-covar 1.0))
+          (hmm-probe (list gaussian-hmm-result-startprob
+                           gaussian-hmm-result-transmat
+                           gaussian-hmm-result-means
+                           gaussian-hmm-result-covariances
+                           gaussian-hmm-result-converged
+                           gaussian-hmm-result-n-iter
+                           gaussian-hmm-result-log-likelihood)
+                     six3-query))
    (probe "gaussian-mixture-result"
           (lambda () (gaussian-mixture-fit six3 #:n-components 2 #:reg-covar 1.0))
           (lambda (m)
