@@ -140,18 +140,19 @@
 
 (test-case "the fit to known states has converged only if every state's has"
   (define X (column 0 1 0 1 0 1 0 1 0 1 1.5 2 3 2.5 4 5))
-  (define states (append (make-list 2 0) (make-list 14 1)))
-  (define (fit n-iter)
-    (gmm-hmm-fit X
-                 #:states (apply symbols states)
-                 #:n-components 2
-                 #:n-mix 2
-                 #:n-iter n-iter
-                 #:tol 1e-9))
-  (define needed (n-iter-of (fit 500)))
-  (check > needed 3)
-  (check-converged-as (fit needed) #t needed)
-  (check-converged-as (fit 3) #f 3))
+  (for ([slow (in-list '(0 1))])
+    (define states (append (make-list 2 (- 1 slow)) (make-list 14 slow)))
+    (define (fit n-iter)
+      (gmm-hmm-fit X
+                   #:states (apply symbols states)
+                   #:n-components 2
+                   #:n-mix 2
+                   #:n-iter n-iter
+                   #:tol 1e-9))
+    (define needed (n-iter-of (fit 500)))
+    (check > needed 3)
+    (check-converged-as (fit needed) #t needed)
+    (check-converged-as (fit 3) #f 3)))
 
 (test-case "a fit never loses likelihood on data where mlpack's own training does"
   (define table (load-dataset-table 'wine))
