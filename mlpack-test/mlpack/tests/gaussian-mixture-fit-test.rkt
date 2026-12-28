@@ -1,11 +1,11 @@
 #lang racket/base
 
-(require (only-in datasets/core dataset-table-names load-dataset-table)
+(require (only-in datasets/core dataset-table-column dataset-table-names load-dataset-table)
          mlpack/core
          (only-in mlpack/core/private/native most-threads)
          mlpack/mixture
          (only-in mlpack/table table->host-matrix)
-         (only-in racket/list append* first last range second shuffle third)
+         (only-in racket/list append* first group-by last shuffle)
          (only-in racket/match match-define)
          rackunit
          (only-in "private/laws.rkt" check-threads-agree noise)
@@ -24,6 +24,26 @@
 
 (define (load-wine)
   (measured 'wine "cultivar"))
+
+;; The manual's guide shows this fit.
+(test-case "a fit of three components puts all flowers but five with their species"
+  (define iris (load-iris))
+  (define species (vector->list (dataset-table-column (load-dataset-table 'iris) "species")))
+  (define fitted (gaussian-mixture-fit iris #:n-components 3))
+  (match-define (list labels probabilities _) (predictions fitted iris))
+  (check-equal? (sort (map length (group-by values (map cons species labels))) <) '(5 45 50 50))
+  (define unsure
+    (for/list ([chances (in-list probabilities)]
+               [flower (in-naturals)]
+               #:when (< (apply max chances) 0.9))
+      (list flower (apply max chances))))
+  (check-within unsure '((77 0.629427) (84 0.856135) (133 0.760692)) 1e-5)
+  (check-equal? (gaussian-mixture-result-n-iter fitted) 17)
+  (check-within
+   (->data (gaussian-mixture-score-samples fitted
+                                           (list*->host-matrix '((5.8 2.7 4.1 1.0) (9 4 1 3)))))
+   '(-2.941184 -279.194)
+   1e-3))
 
 (define (ten-steps X start)
   (gaussian-mixture-fit X #:warm-start start #:max-iter 10 #:tol 0 #:reg-covar 0))
@@ -67,6 +87,16 @@
     (check-equal? (parameters in-parts) (parameters whole))
     (check-equal? (gaussian-mixture-result-lower-bound in-parts)
                   (gaussian-mixture-result-lower-bound whole))))
+
+(test-case "a fit that converges is, to the bit, the fit of as many steps without a tolerance"
+  (for* ([X (in-list (list (load-iris) (load-wine)))]
+         [covariance-type (in-list both-types)])
+    (define start (start-of X covariance-type))
+    (define converged (gaussian-mixture-fit X #:warm-start start))
+    (define steps (gaussian-mixture-result-n-iter converged))
+    (check-true (gaussian-mixture-result-converged converged))
+    (check-equal? (parameters (gaussian-mixture-fit X #:warm-start start #:tol 0 #:max-iter steps))
+                  (parameters converged))))
 
 (test-case "a fit that may take no step is the start it is given, to the bit"
   (define iris (load-iris))
