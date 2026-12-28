@@ -14,7 +14,7 @@ absolute() {
 archive=$(absolute "$1")
 installer=$(absolute "$2")
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-packages=(mlpack-lib mlpack-doc mlpack-test mlpack)
+packages=(mlpack-lib mlpack-extras mlpack-doc mlpack-test mlpack)
 name=${PKG_BUILD_NAME:-mlpack-pkg-build}-$$
 
 sources=$(mktemp -d)

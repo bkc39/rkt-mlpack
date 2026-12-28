@@ -16,6 +16,6 @@ trap 'rm -rf "$PLTADDONDIR"' EXIT
 unset MLPACK_NATIVE_LIB_PATH
 
 raco pkg install --batch --copy --deps search-auto --scope user \
-  "$archive" ./mlpack ./mlpack-doc ./mlpack-lib ./mlpack-test
+  "$archive" ./mlpack ./mlpack-doc ./mlpack-lib ./mlpack-extras ./mlpack-test
 racket nix/docs-check.rkt README.md
 raco test --process --timeout 300 --package mlpack-test
