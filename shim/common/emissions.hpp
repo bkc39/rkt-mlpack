@@ -91,8 +91,7 @@ struct gaussian_emission {
   }
 
   void Train(const arma::mat& x, const arma::vec& shares) {
-    if (arma::accu(shares) > 0)
-      step(x, shares);
+    step(x, shares);
     if (clock)
       clock->tick();
   }

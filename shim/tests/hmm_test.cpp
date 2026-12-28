@@ -334,21 +334,36 @@ TEST(Hmm, AnOutputThatIsNotAskedForChangesNothing) {
   }
 }
 
-TEST(Hmm, DrawsAStateForEveryRowWhateverTheTransitionsAddUpTo) {
-  model m = kSymbols;
-  for (double& chance : m.transmat)
-    chance /= 4;
+struct sampled {
+  codes symbols = codes(1000, -1), states = codes(1000, -1);
+};
+
+sampled sample(model m) {
   const mlpackrkt_hmm borrowed = m.borrowed();
-  codes symbols(1000, -1), states(1000, -1);
+  sampled out;
   mlpackrkt_call call = {1, {}};
-  ASSERT_EQ(mlpackrkt_hmm_sample(&call, &borrowed, 0, 1000, nullptr,
-                                 symbols.data(), states.data()),
+  EXPECT_EQ(mlpackrkt_hmm_sample(&call, &borrowed, 0, 1000, nullptr,
+                                 out.symbols.data(), out.states.data()),
             0)
       << call.message;
-  for (size_t row = 0; row < states.size(); ++row) {
-    ASSERT_TRUE(0 <= states[row] && states[row] < 3) << row;
-    ASSERT_TRUE(0 <= symbols[row] && symbols[row] < 4) << row;
-  }
+  return out;
+}
+
+// mlpack leaves a state unset where its draw is more than the sum of the
+// transitions, which rounding can put below 1.
+TEST(Hmm, DrawsTheSameStatesWhateverTheTransitionsAddUpTo) {
+  model quarter = kSymbols;
+  for (double& chance : quarter.transmat)
+    chance /= 4;
+  const sampled whole = sample(kSymbols), scaled = sample(quarter);
+  EXPECT_EQ(scaled.states, whole.states);
+  EXPECT_EQ(scaled.symbols, whole.symbols);
+}
+
+TEST(Hmm, UsesSharesAsTheyAreGiven) {
+  model m = kOneState;
+  m.emissionprob = {0.5, 0.5 + 8e-9, 0, 0};
+  EXPECT_DOUBLE_EQ(predict(m, {{}, {1}, {1}}).score, std::log(0.5 + 8e-9));
 }
 
 std::string refusal(const model& m, const data& x,
