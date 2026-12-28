@@ -79,8 +79,8 @@
                         #:reg-covar 0)
       (categorical-hmm-fit X #:warm-start start #:lengths lengths #:tol tol #:n-iter n-iter)))
 
-(define (with-ask ask requests key values)
-  (for/list ([request (in-list requests)]
+(define (with-ask ask asked key values)
+  (for/list ([request (in-list asked)]
              [value (in-list values)])
     (hash-set* request 'ask ask key value)))
 

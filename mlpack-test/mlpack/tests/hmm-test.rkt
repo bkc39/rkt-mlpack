@@ -54,7 +54,7 @@
   (/ (exp (/ (sqr (- x mean)) -2.0)) (sqrt (* 2 pi))))
 
 (define (check-every-path m X densities)
-  (match-define (list startprob transmat _ ...) (parameters m))
+  (match-define (list* startprob transmat _) (parameters m))
   (match-define (list path probabilities best decoded score) (answers m X))
   (define weighed (weighed-paths startprob transmat densities))
   (define total (sum (map cdr weighed)))
@@ -179,9 +179,8 @@
   (check-within shares '(0.4 0.0 0.6) 1e-15))
 
 (test-case "reg-covar adds itself to every variance and to nothing else"
-  (match-define (list spec ...) (starts))
   (for ([covariance-type (in-list both-types)]
-        [spec (in-list spec)])
+        [spec (in-list (starts))])
     (match-define (list start X lengths) spec)
     (define (covariances reg-covar)
       (match-define (list _ _ _ covariances)
@@ -343,7 +342,7 @@
     [(list _ _ means covariances)
      (define spread
        (match (list-ref covariances state)
-         [(list (? list? rows) ...) rows]
+         [(and rows (cons (? list?) _)) rows]
          [(list a b) (list (list a 0) (list 0 b))]))
      (check-moments-of (list-ref means state) spread drawn)]))
 

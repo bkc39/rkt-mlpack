@@ -71,7 +71,6 @@
   (list*->host-matrix lists))
 
 (define (gaussian-faults start)
-  (define X (rows '(0 1) '(1 0) '(5 5) '(6 5)))
   `(("X: expected a host-matrix, got 7" . ,(hash '#:X 7))
     ("X: expected at least 1 row, got 0" . ,(hash '#:X (blank-matrix 0 2)))
     ("X: expected at least 1 column, got 0" . ,(hash '#:X (blank-matrix 4 0)))
@@ -159,10 +158,9 @@
                                                 #:warm-start (dice)))))
 
 (test-case "a state without variance is refused, and a larger reg-covar accepts it"
-  (define X (column 0 0 0 5))
   (define message "gaussian-hmm-fit: X: a state has too little variance, even with reg-covar")
   (for ([covariance-type (in-list both-types)])
-    (define (fit reg-covar #:states [states #f] #:warm-start [start #f] #:X [X X])
+    (define (fit reg-covar #:states [states #f] #:warm-start [start #f] #:X [X (column 0 0 0 5)])
       (gaussian-hmm-fit X
                         #:n-components 2
                         #:covariance-type covariance-type
@@ -285,7 +283,7 @@
                   categorical-hmm-result
                   categorical-fields-with
                   categorical-problems)
-  (match-define (list startprob rest ...) (gaussian-fields-with '()))
+  (match-define (cons startprob rest) (gaussian-fields-with '()))
   (check-refusals ["gaussian-hmm-result: expected float64 arrays, a boolean, a count and a flonum"
                    (apply gaussian-hmm-result (->data startprob) rest)]
                   ["gaussian-hmm-result: expected float64 arrays, a boolean, a count and a flonum"
