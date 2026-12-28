@@ -73,8 +73,8 @@
 (define (rows . lists)
   (list*->host-matrix lists))
 
-;; Of a fit to rows. The faults of n-mix come after those of n-components.
-(define (rows-faults start name #:n-mix [n-mix-faults '()])
+;; The faults of n-mix come after those of n-components.
+(define (rows-faults start name #:n-mix [of-n-mix '()])
   `(("X: expected a host-matrix, got 7" . ,(hash '#:X 7))
     ("X: expected at least 1 row, got 0" . ,(hash '#:X (blank-matrix 0 2)))
     ("X: expected at least 1 column, got 0" . ,(hash '#:X (blank-matrix 4 0)))
@@ -88,7 +88,7 @@
                                                                           '#:n-components 3))
     ("n-components: expected an exact integer from 1 to 4, got 5" . ,(hash '#:n-components 5))
     ("n-components: expected an exact integer from 1 to 4, got 0" . ,(hash '#:n-components 0))
-    ,@n-mix-faults
+    ,@of-n-mix
     ("covariance-type: expected one of diag, full, got 'tied" . ,(hash '#:covariance-type 'tied))
     ("covariance-type: expected one of diag, full, got 'tied" . ,(hash '#:warm-start start
                                                                        '#:covariance-type 'tied))
@@ -359,11 +359,10 @@
    [later-fault (gmm-hmm-fit (blank-matrix 128 1024) #:n-mix 128 #:covariance-type 'full #:tol -1)]
    [later-fault (gmm-hmm-fit (blank-matrix 1024 128) #:n-components 1024 #:n-mix 1024 #:tol -1)]))
 
-;; types is what a value of the wrong type should have been.
-(define (check-problems name result fields-with problems #:types [types "float64 arrays"])
+(define (check-problems name result fields-with problems #:expected [expected "float64 arrays"])
   (check-all-refusals
    (append (for/list ([overrides (in-list '(((converged 1)) ((n-iter 1.0)) ((log-likelihood 1))))])
-             (cons (format "~a: expected ~a, a boolean, a count and a flonum" name types)
+             (cons (format "~a: expected ~a, a boolean, a count and a flonum" name expected)
                    (lambda () (apply result (fields-with overrides)))))
            (for/list ([problem (in-list problems)])
              (match-define (cons message overrides) problem)
@@ -376,7 +375,7 @@
                   gmm-hmm-result
                   mixture-fields-with
                   mixture-problems
-                  #:types "float64 arrays and lists of them")
+                  #:expected "float64 arrays and lists of them")
   (check-problems "categorical-hmm-result"
                   categorical-hmm-result
                   categorical-fields-with
@@ -386,14 +385,19 @@
                    (apply gaussian-hmm-result (->data startprob) rest)]
                   ["gaussian-hmm-result: expected float64 arrays, a boolean, a count and a flonum"
                    (apply gaussian-hmm-result (symbols 1 0) rest)])
-  (match-define (list* chances transmat weights of-means of-covariances stopping)
+  (match-define (list* chances
+                       transmat
+                       weights
+                       (and of-means (cons means _))
+                       (and of-covariances (cons (cons covariance _) _))
+                       stopping)
     (mixture-fields-with '()))
   (define types
     (string-append "gmm-hmm-result: expected float64 arrays and lists of them, a boolean, a count "
                    "and a flonum"))
   (define (made means covariances)
     (apply gmm-hmm-result chances transmat weights means covariances stopping))
-  (check-refusals [types (made (car of-means) of-covariances)]
+  (check-refusals [types (made means of-covariances)]
                   [types (made (map ->data of-means) of-covariances)]
-                  [types (made of-means (car (car of-covariances)))]
+                  [types (made of-means covariance)]
                   [types (made of-means (map ->data of-covariances))]))

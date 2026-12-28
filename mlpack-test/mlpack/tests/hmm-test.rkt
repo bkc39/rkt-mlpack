@@ -21,6 +21,7 @@
                   n-iter-of
                   parameters
                   permuted
+                  rows-in
                   steps
                   symbols
                   throws)
@@ -189,10 +190,7 @@
   (define states (apply symbols (map (lambda (s) (index-of kinds s)) species)))
   (define groups
     (for/list ([kind (in-list kinds)])
-      (for/list ([row (in-list (->data X))]
-                 [s (in-list species)]
-                 #:when (equal? s kind))
-        row)))
+      (rows-in kind (->data X) species)))
   (for ([covariance-type (in-list both-types)])
     (define m
       (gaussian-hmm-fit X
@@ -281,12 +279,6 @@
         state))
     (check-share (share-of (lambda (s) (= s 1)) firsts) 0.75 200)))
 
-(define (drawn-in state drawn states)
-  (for/list ([row (in-list drawn)]
-             [s (in-list states)]
-             #:when (= s state))
-    row))
-
 (define (check-moments-of centre spread drawn)
   (define count (length drawn))
   (define variances (diagonal-of spread))
@@ -353,7 +345,7 @@
           n))
       (match-define (list _ chance) chances)
       (check-share (share-of (lambda (n) (= n 1)) next) chance (length next))
-      (check-emission m state (drawn-in state drawn states)))))
+      (check-emission m state (rows-in state drawn states)))))
 
 (define pair-code
   (match-lambda

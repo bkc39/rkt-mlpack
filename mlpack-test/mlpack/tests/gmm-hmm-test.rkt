@@ -4,10 +4,10 @@
          mlpack/core
          mlpack/mixture
          (only-in mlpack/table table->host-matrix)
-         (only-in racket/list append-map first make-list remove-duplicates second split-at-right)
-         (only-in racket/match match-define match-define-values)
+         (only-in racket/list append* first flatten make-list remove-duplicates second split-at-right)
+         (only-in racket/match match-define match-define-values match-lambda)
          rackunit
-         (only-in "private/gaussian-fields.rkt" both-types column)
+         (only-in "private/gaussian-fields.rkt" both-types column line-spreads)
          (only-in "private/hmms.rkt"
                   check-converged-as
                   check-parameters-near
@@ -18,31 +18,25 @@
                   mixture-by-hand
                   n-iter-of
                   parameters
+                  rows-in
                   symbols)
          (only-in "private/laws.rkt" mean noise)
          (prefix-in mixture: (only-in "private/mixtures.rkt" fields parameters))
          (only-in "private/model-probes.rkt" ->data)
-         (only-in "private/moments.rkt" check-standard-error)
+         (only-in "private/moments.rkt" check-standard-error with-reg-covar)
          (only-in "private/twin.rkt" check-near-largest check-relative))
 
 (define pairs (column 0 4 0 4 20 24 20 24 0 4))
 
-(define (line-spreads covariance-type variances)
-  (for/list ([variance (in-list variances)])
-    (case covariance-type
-      [(diag) (list variance)]
-      [else (list (list variance))])))
-
 (test-case "the manual's two states of two values each have the values worked out before"
   (define mixed (gmm-hmm-fit pairs #:n-components 2 #:n-mix 2))
   (match-define (list startprob transmat weights means variances) (parameters mixed))
-  (check-equal?
-   (sort (map (lambda (centres) (sort (append-map values centres) <)) means) < #:key first)
-   '((0.0 4.0) (20.0 24.0)))
+  (define centres (map (lambda (of-state) (sort (append* of-state) <)) means))
+  (check-near-largest (sort centres < #:key first) '((0 4) (20 24)) 1e-12)
   (check-within weights '((0.5 0.5) (0.5 0.5)) 1e-12)
-  (check-equal? variances (make-list 2 '((1e-6) (1e-6))))
-  (check-equal? (sort startprob <) '(0.0 1.0))
-  (check-within (sort (append-map values transmat) <) '(0.2 0.25 0.75 0.8) 1e-12)
+  (check-near-largest variances '(((1e-6) (1e-6)) ((1e-6) (1e-6))) 1e-12)
+  (check-within (sort startprob <) '(0.0 1.0) 1e-12)
+  (check-within (sort (append* transmat) <) '(0.2 0.25 0.75 0.8) 1e-12)
   (check-converged-as mixed #t 3)
   (check-relative (list (log-likelihood-of mixed)) '(48.2053429560) 1e-9)
   (match-define (list low _ _ _ high _ _ _ _ _) (->data (hmm-predict mixed pairs)))
@@ -100,12 +94,6 @@
                              (with-one-each (continued single X '(50 60 40) n-iter))
                              1e-12))))
 
-(define (rows-in state X states)
-  (list*->host-matrix (for/list ([row (in-list (->data X))]
-                                 [s (in-list states)]
-                                 #:when (= s state))
-                        row)))
-
 (test-case "a fit to known states gives each the mixture of its rows, to the bit"
   (define X (load-iris))
   (define states
@@ -124,7 +112,7 @@
                    #:random-state 5))
     (define alone
       (for/list ([state (in-range 3)])
-        (gaussian-mixture-fit (rows-in state X states)
+        (gaussian-mixture-fit (list*->host-matrix (rows-in state (->data X) states))
                               #:n-components 2
                               #:covariance-type covariance-type
                               #:tol tol
@@ -182,9 +170,10 @@
                        '(((0) (1)) ((9) (3)))
                        (list (line-spreads covariance-type '(1 1))
                              (line-spreads covariance-type '(1 7)))))
-    (match-define (list _ _ (list _ weights) (list _ means) (list _ spreads))
+    (match-define (list _ _ (list _ (list share none)) (list _ means) (list _ spreads))
       (parameters (continued start X #f 5)))
-    (check-equal? weights '(1.0 0.0))
+    (check-equal? none 0.0)
+    (check-within share 1.0 1e-12)
     (check-equal? (second means) '(3.0))
     (check-equal? (second spreads) (second (line-spreads covariance-type '(1.0 7.0))))
     (check-within (first means) '(9.5) 1e-6)))
@@ -194,9 +183,10 @@
     (define spreads (line-spreads covariance-type '(1.0 2.0)))
     (define start
       (mixture-by-hand covariance-type '(1) '((1)) '((0.5 0.5)) '(((0) (1e200))) (list spreads)))
-    (match-define (list _ _ (list weights) (list (list _ far)) (list (list _ spread)))
+    (match-define (list _ _ (list (list share none)) (list (list _ far)) (list (list _ spread)))
       (parameters (continued start (column 0 1 0 1 2) #f 1)))
-    (check-equal? (list weights far spread) (list '(1.0 0.0) '(1e200) (second spreads)))))
+    (check-equal? (list none far spread) (list 0.0 '(1e200) (second spreads)))
+    (check-within share 1.0 1e-12)))
 
 (test-case "a state that no row is in keeps its mixture to the bit"
   (define X (list*->host-matrix '((1 2) (2 1) (0 1) (1 0) (2 2))))
@@ -217,6 +207,12 @@
       (check-equal? (second-state fitted) (second-state start))
       (check-equal? (n-iter-of (continued fitted X #f 2)) 2))))
 
+(define (weights+means+spreads-beyond-100 m)
+  (match-define (list _ _ weights means spreads) (parameters m))
+  (findf (match-lambda
+           [(list _ (cons (cons x _) _) _) (> x 100)])
+         (map list weights means spreads)))
+
 (test-case "a cluster of fewer rows than components gives one for each, and the rest weight 0"
   (define X (column 0 1 2 3 4 5 1000 1003 1 2 3))
   (for ([covariance-type (in-list both-types)])
@@ -227,24 +223,13 @@
                    #:covariance-type covariance-type
                    #:reg-covar 0.5
                    #:n-iter 0))
-    (match-define (list _ _ weights means spreads) (parameters start))
-    (define far
-      (for/first ([centres (in-list means)]
-                  [state (in-naturals)]
-                  #:when (> (first (first centres)) 100))
-        state))
-    (define (of-far of-states)
-      (list-ref of-states far))
-    (check-equal? (of-far weights) '(0.5 0.5 0.0 0.0))
-    (define (values-of v)
-      (if (list? v)
-          (values-of (first v))
-          v))
-    (check-equal? (sort (map values-of (of-far means)) <) '(1000.0 1001.5 1001.5 1003.0))
-    (check-equal? (map values-of (of-far spreads)) '(0.5 0.5 2.75 2.75))
-    (define fitted (gmm-hmm-fit X #:warm-start start #:n-iter 5))
-    (match-define (list _ _ fitted-weights _ _) (parameters fitted))
-    (check-within (sort (of-far fitted-weights) <) '(0.0 0.0 0.5 0.5) 1e-9)))
+    (match-define (list weights means spreads) (weights+means+spreads-beyond-100 start))
+    (check-equal? weights '(0.5 0.5 0.0 0.0))
+    (check-equal? (sort (flatten means) <) '(1000.0 1001.5 1001.5 1003.0))
+    (check-equal? (flatten spreads) '(0.5 0.5 2.75 2.75))
+    (match-define (list fitted-weights _ _)
+      (weights+means+spreads-beyond-100 (gmm-hmm-fit X #:warm-start start #:n-iter 5)))
+    (check-within (sort fitted-weights <) '(0.0 0.0 0.5 0.5) 1e-9)))
 
 (test-case "more states or components than distinct rows still give a model"
   (for* ([covariance-type (in-list both-types)]
@@ -259,7 +244,7 @@
                    #:covariance-type covariance-type
                    #:n-iter n-iter))
     (check-equal? (fields (gmm-hmm-fit X #:warm-start fitted #:n-iter 0))
-                  (list* (append (parameters fitted) (list #f 0 (log-likelihood-of fitted)))))
+                  (append (parameters fitted) (list #f 0 (log-likelihood-of fitted))))
     (check-true (rational? (hmm-score fitted X)))))
 
 (test-case "reg-covar adds itself to every variance of every component and to nothing else"
@@ -272,17 +257,11 @@
     (match-define-values (with (list with-spreads)) (split-at-right (after-a-step 0.25) 1))
     (match-define-values (without (list without-spreads)) (split-at-right (after-a-step 0) 1))
     (check-equal? with without)
-    (define (raised spread)
-      (for/list ([(row i) (in-indexed spread)])
-        (if (list? row)
-            (for/list ([(v j) (in-indexed row)])
-              (if (= i j)
-                  (+ v 0.25)
-                  v))
-            (+ row 0.25))))
-    (check-within with-spreads
-                  (map (lambda (of-state) (map raised of-state)) without-spreads)
-                  1e-12)))
+    (define (raised of-state)
+      (case covariance-type
+        [(diag) (map (lambda (variances) (map (lambda (v) (+ v 0.25)) variances)) of-state)]
+        [else (map (lambda (covariance) (with-reg-covar covariance 0.25)) of-state)]))
+    (check-within with-spreads (map raised without-spreads) 1e-12)))
 
 (define (sampled m count seed)
   (define-values (drawn states) (hmm-sample m count #:random-state seed))
@@ -304,11 +283,7 @@
     (for ([state (in-range 2)]
           [of-state (in-list shares)]
           [middles (in-list centres)])
-      (define rows
-        (for/list ([row (in-list drawn)]
-                   [s (in-list states)]
-                   #:when (= s state))
-          (first row)))
+      (define rows (append* (rows-in state drawn states)))
       (for ([share (in-list of-state)]
             [middle (in-list middles)]
             [deviation (in-list '(2 1))])

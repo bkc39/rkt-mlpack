@@ -68,19 +68,18 @@
       (continued m X #f 100)))
   (check-parameters-near whole in-parts 1e-9))
 
-(define type-of
+(define covariance-type-of
   (match-lambda
     [(or (gaussian-hmm-result #:covariances (? host-matrix?))
          (gmm-hmm-result #:covariances (cons (? host-matrix?) _)))
      'diag]
     [_ 'full]))
 
-;; A model like m of other parameters.
 (define (made-like m parameters)
-  (match parameters
-    [(list _ _ _) (apply categorical-by-hand parameters)]
-    [(list _ _ _ _) (apply gaussian-by-hand (type-of m) parameters)]
-    [_ (apply mixture-by-hand (type-of m) parameters)]))
+  (match m
+    [(? categorical-hmm-result?) (apply categorical-by-hand parameters)]
+    [(? gaussian-hmm-result?) (apply gaussian-by-hand (covariance-type-of m) parameters)]
+    [_ (apply mixture-by-hand (covariance-type-of m) parameters)]))
 
 (define (with-states-in order m)
   (define (ordered xs)

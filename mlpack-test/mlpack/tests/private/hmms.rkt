@@ -35,6 +35,8 @@
          correlated-far
          dice
          drawn-symbols
+         far-covariances
+         far-means
          fields
          fit-like
          for-each-start
@@ -49,6 +51,7 @@
          n-iter-of
          parameters
          permuted
+         rows-in
          starts
          steps
          symbols
@@ -97,13 +100,14 @@
 (define (dice)
   (categorical-by-hand '(0.5 0.5) '((0.8 0.2) (0.2 0.8)) '((0.9 0.1) (0.2 0.8))))
 
-;; The second state's exponent has infinite terms of both signs at every ordinary row.
+;; The second's exponent has infinite terms of both signs at every ordinary row.
+(define far-means '((1 1) (1e200 5e199)))
+
+(define (far-covariances r)
+  `(((9 0) (0 9)) ((1 ,r) (,r 1))))
+
 (define (correlated-far startprob #:correlation [r 0.9])
-  (gaussian-by-hand 'full
-                    startprob
-                    '((0.5 0.5) (0.5 0.5))
-                    '((1 1) (1e200 5e199))
-                    `(((9 0) (0 9)) ((1 ,r) (,r 1)))))
+  (gaussian-by-hand 'full startprob '((0.5 0.5) (0.5 0.5)) far-means (far-covariances r)))
 
 (define parameters
   (match-lambda
@@ -216,6 +220,12 @@
   (define v (list->vector xs))
   (for/list ([i (in-list order)])
     (vector-ref v i)))
+
+(define (rows-in state rows states)
+  (for/list ([row (in-list rows)]
+             [s (in-list states)]
+             #:when (equal? s state))
+    row))
 
 (define vector-of
   (match-lambda

@@ -7,6 +7,7 @@
 (provide both-types
          column
          covariances->host
+         line-spreads
          matrix
          unit
          unit-spreads)
@@ -15,6 +16,12 @@
 
 ;; The covariances of two components or states on a line, for each of both-types.
 (define unit-spreads '((((1)) ((1))) ((1) (1))))
+
+(define (line-spreads covariance-type variances)
+  (for/list ([variance (in-list variances)])
+    (case covariance-type
+      [(diag) (list variance)]
+      [else (list (list variance))])))
 
 (define unit '((1.0 0.0) (0.0 1.0)))
 

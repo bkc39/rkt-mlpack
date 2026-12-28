@@ -50,10 +50,10 @@
 
 (define (mixture-requests)
   (for*/list ([kind (in-list '("full" "diag"))]
-              [case (in-list mixture-cases)]
+              [data+chain (in-list mixture-cases)]
               [n-mix (in-list '(1 2 3))])
-    (match-define (cons data _) case)
-    (hash-set* (apply request-for kind case)
+    (match-define (cons data _) data+chain)
+    (hash-set* (apply request-for kind data+chain)
                'n-mix
                n-mix
                'steps
@@ -71,10 +71,10 @@
 
 (define (requests)
   (append (for*/list ([kind (in-list '("full" "diag"))]
-                      [case (in-list gaussian-cases)])
-            (apply request-for kind case))
-          (for/list ([case (in-list categorical-cases)])
-            (apply request-for "categorical" case))))
+                      [data+chain (in-list gaussian-cases)])
+            (apply request-for kind data+chain))
+          (for/list ([data+chain (in-list categorical-cases)])
+            (apply request-for "categorical" data+chain))))
 
 (define (model-of kind theirs)
   (match-define (hash* ['startprob startprob] ['transmat transmat]) theirs)

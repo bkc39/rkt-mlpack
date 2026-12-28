@@ -6,12 +6,14 @@
          (only-in racket/list make-list)
          (only-in racket/match match-define)
          rackunit
-         (only-in "private/gaussian-fields.rkt" both-types column)
+         (only-in "private/gaussian-fields.rkt" both-types column line-spreads)
          (only-in "private/hmms.rkt"
                   answers
                   categorical-by-hand
                   correlated-far
                   drawn-symbols
+                  far-covariances
+                  far-means
                   fields
                   fit-like
                   gaussian-by-hand
@@ -164,12 +166,7 @@
   (define X (list*->host-matrix near))
   (define (outcome r n-iter)
     (define m
-      (mixture-by-hand 'full
-                       '(1)
-                       '((1))
-                       '((0.5 0.5))
-                       '(((1 1) (1e200 5e199)))
-                       `((((9 0) (0 9)) ((1 ,r) (,r 1))))))
+      (mixture-by-hand 'full '(1) '((1)) '((0.5 0.5)) (list far-means) (list (far-covariances r))))
     (define fitted (gmm-hmm-fit X #:warm-start m #:n-iter n-iter #:tol 0))
     (check-equal? (n-iter-of fitted) n-iter)
     (check-accepted fitted X)
@@ -202,16 +199,12 @@
          [first-centre (in-list (list centre 0.5))]
          [X (in-list (list (column 0 1 0 1 1) ends-far-off))]
          [n-iter (in-list '(1 2 30))])
-    (define spread
-      (case covariance-type
-        [(diag) (list variance)]
-        [else (list (list variance))]))
     (define start
       (gaussian-by-hand covariance-type
                         '(0.5 0.5)
                         '((0.7 0.3) (0.4 0.6))
                         (list (list first-centre) (list centre))
-                        (list spread spread)))
+                        (line-spreads covariance-type (list variance variance))))
     (with-check-info (['start (list covariance-type variance first-centre centre n-iter)] ['X X])
                      (define fitted (gaussian-hmm-fit X #:warm-start start #:n-iter n-iter #:tol 0))
                      (check-equal? (n-iter-of fitted) n-iter)
@@ -224,12 +217,8 @@
          [first-centre (in-list (list centre 0.5))]
          [X (in-list (list (column 0 1 0 1 1) ends-far-off))]
          [n-iter (in-list '(1 2 30))])
-    (define spread
-      (case covariance-type
-        [(diag) (list variance)]
-        [else (list (list variance))]))
     (define means (list (list first-centre) (list centre)))
-    (define spreads (list spread spread))
+    (define spreads (line-spreads covariance-type (list variance variance)))
     (define start
       (mixture-by-hand covariance-type
                        '(0.5 0.5)
