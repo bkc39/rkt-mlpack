@@ -31,7 +31,7 @@ compared them with scikit-learn, SciPy or a known answer.
 | `mlpack/decomposition` | PCA, truncated SVD, NMF, kernel PCA, Nystroem, ICA; later sparse coding | none |
 | `mlpack/preprocessing` | standard, min-max and max-abs scaling; later PCA and ZCA whitening | none |
 | `mlpack/naive-bayes` | Gaussian; later incremental updates | none |
-| `mlpack/mixture` | Gaussian mixtures (full, diagonal); later hidden Markov models | none |
+| `mlpack/mixture` | Gaussian mixtures (full, diagonal) and hidden Markov models (Gaussian, categorical; mixtures to come) | none |
 | `mlpack/metric-learning` | NCA, LMNN | none |
 | `mlpack/recommend` | collaborative filtering, matrix completion | none |
 | `mlpack/neighbors` | nearest, furthest and range search, and votes and averages of neighbours; later kernel search | `rml-knn`, a small classifier |
@@ -166,6 +166,12 @@ Each is a rule for the shim, with a test.
 | `Classify` gives ties to the last component, and underflows for diagonal covariances | Take the first largest of the log densities |
 | `DiscreteDistribution` draws its last value, however unlikely, where the running sum of its probabilities rounds to more than 1: with 0.3, 0.1, 0.6 and 0 the component of weight 0 was drawn most often | Scale the weights just below a sum of 1 before drawing |
 | Each step computes the densities twice, and a diagonal covariance through a dense product | Accept it; report upstream |
+| A hidden Markov model's fit has a fixed limit of 1,000 steps, and stops a step before hmmlearn | An emission type of ours counts the steps and sets the tolerance; take one more after it converges |
+| Its first comparison is with a log-likelihood of 0 | The same emission type: a tolerance of 0 until the first step |
+| Its diagonal Gaussian, with shares, divides by 1 - Σw² and not by their sum | The same emission type takes one step of mlpack's EM with one component |
+| `Generate` begins in state 0, whatever the initial probabilities | Draw the first state from them |
+| With known states, a state never left keeps a row of zeros | Make it uniform |
+| Each step computes the densities twice, a row at a time | Accept it; report upstream |
 | Linear SVM "probabilities" are raw scores | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
 

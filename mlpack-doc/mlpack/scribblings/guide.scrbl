@@ -440,6 +440,7 @@ it gets most of the held-out wines right:
 ]
 
 @include-section["guide-density.scrbl"]
+@include-section["guide-states.scrbl"]
 
 @section[#:tag "sharing-parameters"]{Sharing parameters}
 

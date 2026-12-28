@@ -6,7 +6,7 @@
                      racket/contract/base
                      racket/match))
 
-@title[#:tag "mixture"]{Mixtures}
+@title[#:tag "mixture"]{Mixtures and hidden Markov models}
 
 @defmodule[mlpack/mixture #:no-declare]
 @declare-exporting[mlpack/mixture mlpack]
@@ -166,3 +166,5 @@ Rows drawn from the mixture, and the component of each.
 ]}
 
 @(close-eval ev)
+
+@include-section["hmm.scrbl"]
