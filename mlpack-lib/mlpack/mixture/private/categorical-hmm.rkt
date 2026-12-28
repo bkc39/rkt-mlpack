@@ -18,13 +18,12 @@
                   check-n-components
                   check-sequences
                   check-symbols
-                  check-training
                   copied-chain
-                  fit-model
                   largest-symbol
                   model
                   shares-table-problem
-                  stopping-problem))
+                  stopping-problem
+                  train))
 
 (provide categorical-hmm-fit
          categorical-hmm-model
@@ -47,7 +46,6 @@
     [(shares-table-problem 'emissionprob emissionprob (host-vector-length startprob))]
     [else (stopping-problem n-iter log-likelihood)]))
 
-;; n-features is #f until a fit sees X.
 (define-hyperparameters categorical-hmm-params
   [warm-start #f]
   [n-components
@@ -61,16 +59,16 @@
   [n-iter 10]
   [random-state 0])
 
-;; How many symbols there are.
-(define (checked-n-features who warm-start X n-components n-features)
+(define (starting who warm-start X n-components n-features)
   (match warm-start
     [#f
      (check-count who 'n-components n-components)
-     (define symbols (or n-features (add1 (largest-symbol X))))
-     (check-count who 'n-features symbols)
-     (check-symbols who X symbols)
-     (check-cells who 'n-features n-components symbols)
-     symbols]
+     (check-cells who 'n-components n-components n-components)
+     (define symbols
+       (if n-features
+           (checked-n-features who X n-components n-features)
+           (symbols-of who X n-components)))
+     (values #f (lambda () (blank-model n-components symbols)))]
     [(categorical-hmm-result startprob _ emissionprob _ _ _)
      (check-n-components who n-components startprob)
      (define symbols (host-matrix-cols emissionprob))
@@ -80,8 +78,21 @@
                      symbols
                      n-features))
      (check-symbols who X symbols)
-     symbols]
+     (values #t (lambda () (categorical-hmm-model warm-start)))]
     [_ (raise-mlpack who "warm-start: expected a categorical-hmm-result or #f, got ~e" warm-start)]))
+
+(define (checked-n-features who X n-components n-features)
+  (check-count who 'n-features n-features)
+  (check-symbols who X n-features)
+  (check-cells who 'n-features n-components n-features)
+  n-features)
+
+(define (symbols-of who X n-components)
+  (define-values (largest element) (largest-symbol X))
+  (define symbols (add1 largest))
+  (check-symbols who X symbols)
+  (check-cells who 'X n-components symbols #:for (format ", for the symbol at element ~a," element))
+  symbols)
 
 (define (blank-model n-components symbols)
   (define-values (startprob transmat) (blank-chain n-components))
@@ -105,29 +116,18 @@
                                  #:lengths [lengths #f]
                                  #:hyperparameters categorical-hmm-params)
   (check-sequences who 'categorical X lengths)
-  (define symbols (checked-n-features who warm-start X n-components n-features))
-  (check-training who
-                  X
-                  #:warm-start warm-start
-                  #:states states
-                  #:n-components n-components
-                  #:tol tol
-                  #:n-iter n-iter
-                  #:random-state random-state)
-  (define fitted
-    (if warm-start
-        (categorical-hmm-model warm-start)
-        (blank-model n-components symbols)))
-  (define stopping
-    (fit-model who
-               fitted
-               X
-               #:lengths lengths
-               #:states states
-               #:given? (and warm-start #t)
-               #:tol tol
-               #:n-iter n-iter
-               #:random-state random-state))
+  (define-values (given? make-model) (starting who warm-start X n-components n-features))
+  (define-values (fitted stopping)
+    (train who
+           X
+           make-model
+           #:given? given?
+           #:lengths lengths
+           #:states states
+           #:n-components n-components
+           #:tol tol
+           #:n-iter n-iter
+           #:random-state random-state))
   (match-define (model _ _ startprob transmat _ _ emissionprob) fitted)
   (define fields (list* startprob transmat emissionprob stopping))
   (apply check-fields who categorical-hmm-problem fields)

@@ -3,16 +3,15 @@
 (require (only-in mlpack/core/private/array
                   blank-matrix
                   blank-vector
-                  host-matrix-rows
-                  host-matrix?
                   host-vector-length
                   host-vector-ref)
          (only-in mlpack/core/private/define-who define/who)
          (only-in mlpack/core/private/exn raise-mlpack)
          (only-in mlpack/core/private/scalars check-count)
+         (only-in racket/match match)
          (only-in "categorical-hmm.rkt" categorical-hmm-model categorical-hmm-result?)
          (only-in "gaussian-hmm.rkt" gaussian-hmm-model gaussian-hmm-result?)
-         (only-in "hmm-model.rkt" ask-model check-asked model-startprob sample-model))
+         (only-in "hmm-model.rkt" ask-model check-asked model-startprob rows-of sample-model))
 
 (provide hmm-decode
          hmm-predict
@@ -25,20 +24,15 @@
   (or (gaussian-hmm-result? v) (categorical-hmm-result? v)))
 
 (define (checked-model who result)
-  (cond
-    [(gaussian-hmm-result? result) (gaussian-hmm-model result)]
-    [(categorical-hmm-result? result) (categorical-hmm-model result)]
-    [else (raise-mlpack who "result: expected a hidden Markov model, got ~e" result)]))
+  (match result
+    [(? gaussian-hmm-result?) (gaussian-hmm-model result)]
+    [(? categorical-hmm-result?) (categorical-hmm-model result)]
+    [_ (raise-mlpack who "result: expected a hidden Markov model, got ~e" result)]))
 
 (define (asked-model who result X lengths)
   (define m (checked-model who result))
   (check-asked who m X lengths)
   m)
-
-(define (rows-of X)
-  (if (host-matrix? X)
-      (host-matrix-rows X)
-      (host-vector-length X)))
 
 (define/who (hmm-predict who result X #:lengths [lengths #f])
   (define m (asked-model who result X lengths))

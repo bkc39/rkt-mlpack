@@ -8,7 +8,6 @@
                   host-matrix-cols
                   host-matrix-memory
                   host-matrix-rows
-                  host-matrix?
                   host-vector-length
                   host-vector-memory
                   host-vector-ref
@@ -34,8 +33,11 @@
                   _gaussians-pointer
                   block->covariances
                   call-with-gaussians
+                  check-covariance-type
                   copied-block
-                  mixture-problem))
+                  covariance-type-codes
+                  mixture-problem
+                  type-of))
 
 (provide gaussian-mixture-fit
          gaussian-mixture-params
@@ -67,9 +69,6 @@
 (define (width-of result)
   (host-matrix-cols (gaussian-mixture-result-means result)))
 
-(define (type-of result)
-  (if (host-matrix? (gaussian-mixture-result-covariances result)) 'diag 'full))
-
 (define-hyperparameters gaussian-mixture-params
   [warm-start #f]
   [n-components
@@ -78,7 +77,7 @@
        1)]
   [covariance-type
    (if (gaussian-mixture-result? warm-start)
-       (type-of warm-start)
+       (type-of (gaussian-mixture-result-covariances warm-start))
        'full)]
   [tol 1e-3]
   [reg-covar 1e-6]
@@ -111,8 +110,6 @@
                (_fun #:blocking? #t _pointer _gaussians-pointer _int64 _int64 _pointer _pointer
                      -> _int))
 
-(define type-codes (hasheq 'full 0 'diag 1))
-
 (define (check-shape who rows cols)
   (when (< rows 2)
     (raise-mlpack who "X: expected at least 2 rows, got ~a" rows))
@@ -130,12 +127,9 @@
   (check-count who 'n-components n-components #:most rows))
 
 (define (covariance-code who warm-start covariance-type)
-  (define code (choice-code who 'covariance-type type-codes covariance-type))
-  (when (and warm-start (not (eq? covariance-type (type-of warm-start))))
-    (raise-mlpack who
-                  "covariance-type: expected ~a, the type of warm-start, got ~a"
-                  (type-of warm-start)
-                  covariance-type))
+  (define code (choice-code who 'covariance-type covariance-type-codes covariance-type))
+  (when warm-start
+    (check-covariance-type who covariance-type (gaussian-mixture-result-covariances warm-start)))
   code)
 
 (define/who (gaussian-mixture-fit who X #:hyperparameters gaussian-mixture-params)

@@ -5,7 +5,6 @@
                   copy-matrix
                   host-matrix-cols
                   host-matrix-rows
-                  host-matrix?
                   host-vector-length)
          (only-in mlpack/core/private/define-result define-result)
          (only-in mlpack/core/private/define-who define/who)
@@ -18,17 +17,23 @@
                   float64-matrix?
                   float64-vector?)
          (only-in racket/match match match-define)
-         (only-in "gaussians.rkt" block->covariances copied-block gaussians-problem)
+         (only-in "gaussians.rkt"
+                  block->covariances
+                  check-covariance-type
+                  copied-block
+                  covariance-type-codes
+                  gaussians-problem
+                  type-of)
          (only-in "hmm-model.rkt"
                   blank-chain
                   chain-problem
+                  check-cells
                   check-n-components
                   check-sequences
-                  check-training
                   copied-chain
-                  fit-model
                   model
-                  stopping-problem))
+                  stopping-problem
+                  train))
 
 (provide gaussian-hmm-fit
          gaussian-hmm-model
@@ -51,9 +56,6 @@
     [(gaussians-problem (host-vector-length startprob) means covariances #:noun "state")]
     [else (stopping-problem n-iter log-likelihood)]))
 
-(define (type-of covariances)
-  (if (host-matrix? covariances) 'diag 'full))
-
 (define-hyperparameters gaussian-hmm-params
   [warm-start #f]
   [n-components
@@ -69,23 +71,19 @@
   [n-iter 10]
   [random-state 0])
 
-(define type-codes (hasheq 'full 0 'diag 1))
-
-(define (check-start who warm-start X n-components covariance-type)
+(define (starting who warm-start X n-components covariance-type)
   (match warm-start
     [#f
      (check-count who 'n-components n-components #:most (host-matrix-rows X))
-     (choice-code who 'covariance-type type-codes covariance-type)]
+     (choice-code who 'covariance-type covariance-type-codes covariance-type)
+     (check-cells who 'n-components n-components n-components)
+     (values #f (lambda () (blank-model n-components covariance-type (host-matrix-cols X))))]
     [(gaussian-hmm-result startprob _ means covariances _ _ _)
      (check-width who 'X X (host-matrix-cols means))
      (check-n-components who n-components startprob)
-     (choice-code who 'covariance-type type-codes covariance-type)
-     (define type (type-of covariances))
-     (unless (eq? covariance-type type)
-       (raise-mlpack who
-                     "covariance-type: expected ~a, the type of warm-start, got ~a"
-                     type
-                     covariance-type))]
+     (choice-code who 'covariance-type covariance-type-codes covariance-type)
+     (check-covariance-type who covariance-type covariances)
+     (values #t (lambda () (gaussian-hmm-model warm-start)))]
     [_ (raise-mlpack who "warm-start: expected a gaussian-hmm-result or #f, got ~e" warm-start)]))
 
 (define (blank-model n-components covariance-type cols)
@@ -120,34 +118,21 @@
                               #:lengths [lengths #f]
                               #:hyperparameters gaussian-hmm-params)
   (check-sequences who 'gaussian X lengths)
-  (check-start who warm-start X n-components covariance-type)
-  (check-training who
-                  X
-                  #:warm-start warm-start
-                  #:states states
-                  #:n-components n-components
-                  #:tol tol
-                  #:reg-covar reg-covar
-                  #:n-iter n-iter
-                  #:random-state random-state)
-  (define cols (host-matrix-cols X))
-  (define fitted
-    (if warm-start
-        (gaussian-hmm-model warm-start)
-        (blank-model n-components covariance-type cols)))
-  (define stopping
-    (fit-model who
-               fitted
-               X
-               #:lengths lengths
-               #:states states
-               #:given? (and warm-start #t)
-               #:tol tol
-               #:reg-covar reg-covar
-               #:n-iter n-iter
-               #:random-state random-state))
-  (match-define (model _ _ startprob transmat means block _) fitted)
-  (define covariances (block->covariances block cols #:diagonal? (eq? covariance-type 'diag)))
+  (define-values (given? make-model) (starting who warm-start X n-components covariance-type))
+  (define-values (fitted stopping)
+    (train who
+           X
+           make-model
+           #:given? given?
+           #:lengths lengths
+           #:states states
+           #:n-components n-components
+           #:tol tol
+           #:reg-covar reg-covar
+           #:n-iter n-iter
+           #:random-state random-state))
+  (match-define (model type cols startprob transmat means block _) fitted)
+  (define covariances (block->covariances block cols #:diagonal? (eq? type 'diag)))
   (define fields (list* startprob transmat means covariances stopping))
   (apply check-fields who gaussian-hmm-problem fields)
   (apply gaussian-hmm-result fields))

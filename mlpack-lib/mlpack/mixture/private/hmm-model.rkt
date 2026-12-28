@@ -34,7 +34,8 @@
                   check-nonnegative
                   check-width
                   count-problem)
-         (only-in racket/math nan?))
+         (only-in racket/math nan?)
+         (only-in racket/set list->seteqv set-member?))
 
 (provide (struct-out model)
          ask-model
@@ -45,13 +46,13 @@
          check-n-components
          check-sequences
          check-symbols
-         check-training
          copied-chain
-         fit-model
          largest-symbol
+         rows-of
          sample-model
          shares-table-problem
-         stopping-problem)
+         stopping-problem
+         train)
 
 ;; The arrays that the shim reads, and a fit writes. means and block are #f for symbols,
 ;; and emissionprob for Gaussians. block is laid out as C reads the covariances.
@@ -164,8 +165,7 @@
 
 (define (check-sequences who kind X lengths)
   (check-rows who kind X)
-  (when lengths
-    (check-lengths who X lengths)))
+  (check-lengths who X lengths))
 
 (define (check-rows who kind X)
   (cond
@@ -185,18 +185,17 @@
   (and (host-vector? v) (eq? (host-vector-dtype v) 'int64)))
 
 (define (check-lengths who X lengths)
-  (unless (and (list? lengths) (andmap exact-positive-integer? lengths))
+  (unless (or (not lengths) (and (list? lengths) (andmap exact-positive-integer? lengths)))
     (raise-mlpack who "lengths: expected a list of positive integers or #f, got ~e" lengths))
   (define rows (rows-of X))
-  (define sum (apply + lengths))
+  (define sum (apply + (or lengths (list rows))))
   (unless (= sum rows)
     (raise-mlpack who
-                  "lengths: expected a sum of ~a, the ~a of X, got ~a"
+                  "lengths: expected a sum of ~a, the ~a of X, got ~e"
                   rows
                   (if (host-matrix? X) "rows" "elements")
                   sum)))
 
-;; That n-components is the number of states of a start with this startprob.
 (define (check-n-components who n-components startprob)
   (define states (host-vector-length startprob))
   (unless (equal? n-components states)
@@ -208,19 +207,25 @@
 ;; 1 GiB. The system may promise a table that it cannot give.
 (define most-cells (expt 2 27))
 
-(define (check-cells who key rows cols)
+(define (check-cells who key rows cols #:for [cause ""])
   (unless (<= (* rows cols) most-cells)
     (raise-mlpack who
-                  "~a: a table of ~a by ~a probabilities is too large, expected at most ~a"
+                  "~a: a table of ~a by ~a probabilities~a is too large, expected at most ~a"
                   key
                   rows
                   cols
+                  cause
                   most-cells)))
 
 (define (largest-symbol X)
   (define memory (host-vector-memory X))
-  (for/fold ([largest 0]) ([i (in-range (host-vector-length X))])
-    (max largest (ptr-ref memory _int64 i))))
+  (for/fold ([largest 0]
+             [element 0])
+            ([i (in-range (host-vector-length X))])
+    (define symbol (ptr-ref memory _int64 i))
+    (if (> symbol largest)
+        (values symbol i)
+        (values largest element))))
 
 (define (check-integers who key what v most)
   (define memory (host-vector-memory v))
@@ -234,7 +239,7 @@
 
 (define (check-training who
                         X
-                        #:warm-start warm-start
+                        #:given? given?
                         #:states states
                         #:n-components n-components
                         #:tol tol
@@ -246,24 +251,54 @@
   (check-count who 'n-iter n-iter #:least 0)
   (check-count who 'random-state random-state #:least 0)
   (when states
-    (when warm-start
+    (when given?
       (raise-mlpack who "states: expected #f with a warm-start"))
-    (check-states who states (rows-of X) n-components))
-  (check-cells who 'n-components n-components n-components))
+    (check-states who states (rows-of X) n-components)))
 
 (define (check-states who states rows n-components)
   (unless (int64-vector? states)
     (raise-mlpack who "states: expected an int64 host-vector or #f, got ~e" states))
   (check-length who 'states states rows)
   (check-integers who 'states "values" states (sub1 n-components))
-  (define found (host-vector->list states))
-  (define seen (make-hasheqv (map (lambda (state) (cons state #t)) found)))
+  (define seen (list->seteqv (host-vector->list states)))
   (for ([state (in-range n-components)]
-        #:unless (hash-has-key? seen state))
+        #:unless (set-member? seen state))
     (raise-mlpack who "states: no row is in state ~a" state)))
 
-;; Fits m, whose arrays hold the start if given? is true and the fitted model afterwards.
-;; Gives the last fields of a result: converged, n-iter and log-likelihood.
+(define (train who
+               X
+               make-model
+               #:given? given?
+               #:lengths lengths
+               #:states states
+               #:n-components n-components
+               #:tol tol
+               #:reg-covar [reg-covar 0]
+               #:n-iter n-iter
+               #:random-state random-state)
+  (check-training who
+                  X
+                  #:given? given?
+                  #:states states
+                  #:n-components n-components
+                  #:tol tol
+                  #:reg-covar reg-covar
+                  #:n-iter n-iter
+                  #:random-state random-state)
+  (define m (make-model))
+  (define stopping
+    (fit-model who
+               m
+               X
+               #:lengths lengths
+               #:states states
+               #:given? given?
+               #:tol tol
+               #:reg-covar reg-covar
+               #:n-iter n-iter
+               #:random-state random-state))
+  (values m stopping))
+
 (define (fit-model who
                    m
                    X
@@ -306,11 +341,8 @@
   (if (host-matrix? X)
       (check-width who 'X X n-features)
       (check-symbols who X n-features))
-  (when lengths
-    (check-lengths who X lengths)))
+  (check-lengths who X lengths))
 
-;; Fills the arrays that are given: the likeliest path, its log-probability, the
-;; probabilities of the states and the log-likelihood.
 (define (ask-model who
                    m
                    X
@@ -354,7 +386,6 @@
 
 (define sum-tolerance 1e-8)
 
-;; What keeps rows by cols numbers from being probabilities whose rows add up to 1, or #f.
 (define (rows-problem key memory rows cols #:where [where (lambda (_) "")])
   (define (every? ok?)
     (for/and ([i (in-range (* rows cols))])
@@ -388,7 +419,6 @@
      (format "transmat: expected ~a by ~a, got ~a by ~a" states states rows cols)]
     [else (table-problem 'transmat transmat)]))
 
-;; The same of a matrix with a row of probabilities for each state.
 (define (shares-table-problem key m states)
   (define rows (host-matrix-rows m))
   (cond
