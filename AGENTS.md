@@ -151,7 +151,7 @@ In order:
    beside the declaration, an entry in `model/private/kinds.rkt`, a probe in
    `mlpack-test/mlpack/tests/private/model-probes.rkt`, and a committed file
    written by `mlpack-test/mlpack/tests/models/write.rkt`. Never rewrite a
-   committed model file: a change of format adds `models/v2/`.
+   model file that a release has: a change of format then adds `models/v2/`.
 8. If a private result's fields can be wrong, one procedure says how, and
    `define-model-kind` takes it as `#:problem`. `define-result` takes it too when
    it is cheap beside a fit, and the fit then runs it first with `check-fields`,
