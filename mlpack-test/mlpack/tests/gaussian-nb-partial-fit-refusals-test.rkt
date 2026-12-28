@@ -3,7 +3,7 @@
 (require mlpack
          (only-in mlpack/core/private/array blank-matrix)
          mlpack/extras
-         (only-in racket/list append* take)
+         (only-in racket/list append* make-list range take)
          (only-in racket/match match match-define)
          rackunit
          (only-in "private/laws.rkt"
@@ -190,6 +190,24 @@
     (gaussian-nb-partial-fit start four ab #:priors huge)]
    [(refusal (string-append "var-smoothing: expected a finite real of at least 0, got " huge-shown))
     (gaussian-nb-partial-fit start four ab #:var-smoothing huge)]))
+
+(define (least-processor-time thunk)
+  (define (once)
+    (define start (current-process-milliseconds (current-thread)))
+    (thunk)
+    (- (current-process-milliseconds (current-thread)) start))
+  (collect-garbage)
+  (min (once) (once) (once)))
+
+(test-case "refusing a new class takes about the time of a batch, at 20,000 classes"
+  (define n 20000)
+  (define priors (list->host-vector (make-list n (/ 1.0 n))))
+  (define fitted (gaussian-nb-partial-fit #f (apply column (range n)) (range n) #:priors priors))
+  (define accepted (least-processor-time (lambda () ((batch (column 1) '(0)) fitted))))
+  (define refused
+    (least-processor-time
+     (lambda () (check-exn #rx"and 20000 is new" (lambda () ((batch (column 1) (list n)) fitted))))))
+  (check < refused (* 10 (max 1 accepted))))
 
 (define (check-worked fitted counts means variances)
   (match-define (fields _ got-counts got-means got-variances _ _ _) (fields-of fitted))

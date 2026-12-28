@@ -43,7 +43,7 @@
                   for/flvector
                   in-flvector
                   make-flvector)
-         (only-in racket/list first remove-duplicates)
+         (only-in racket/list remove-duplicates)
          (only-in racket/match match match-define))
 
 (provide gaussian-nb-partial-fit)
@@ -247,13 +247,20 @@
 
 (define (resolved-priors who priors before classes)
   (match-define (earlier known _ _ kept _) before)
+  (define (new-class)
+    (define held
+      (for/hash ([class (in-list known)])
+        (values class #t)))
+    (for/first ([class (in-list classes)]
+                #:unless (hash-ref held class #f))
+      class))
   (cond
     [(not (eq? priors absent)) (and priors (check-priors who priors (length classes)))]
     [(and kept (< (length known) (length classes)))
      (raise-mlpack who
                    "priors: result has them for ~a classes, and ~a is new: give one for each class"
                    (length known)
-                   (shown (first (remove* known classes))))]
+                   (shown (new-class)))]
     [else kept]))
 
 (define (check-spread who all most epsilon)
