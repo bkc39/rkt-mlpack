@@ -284,6 +284,10 @@ Each is a rule for the shim, with a test.
   covariances and 5.8 s with full ones, against hmmlearn's 1.5 and 2.4, or 0.5 and
   1.4 with `implementation="scaling"`. On 200 sequences of 100 rows they took 4.3
   and 4.5 against 2.4 and 6.3. Only full and diagonal covariances; no priors.
+  States of 3 components, 5 of them, took 2.0 s and 2.3 s on one sequence of that
+  size against 1.3 and 1.8, and 1.4 and 1.8 on 200 against 4.5 and 9.4; a fit held
+  11 MB beside its rows. A component whose weight falls to 0 can have a mean far
+  outside the rows, as in a Gaussian mixture.
 
 - **Hidden Markov models, rows far off:** the transitions of a state that is all
   but never left come from the logarithm of how often it is. Against exact
