@@ -90,7 +90,7 @@ class lloyd {
   arma::Mat<size_t> sizes_;
 };
 
-template <template <class, class> class Step>
+template <template <class, class, class> class Step>
 class mlpack_step {
  public:
   explicit mlpack_step(const arma::mat& points) : points_(points) {
@@ -111,7 +111,7 @@ class mlpack_step {
  private:
   const arma::mat& points_;
   mlpack::EuclideanDistance distance_;
-  std::optional<Step<mlpack::EuclideanDistance, arma::mat>> step_;
+  std::optional<Step<mlpack::EuclideanDistance, arma::mat, arma::mat>> step_;
 };
 
 // A Lloyd step that follows scikit-learn in giving the empty clusters, in

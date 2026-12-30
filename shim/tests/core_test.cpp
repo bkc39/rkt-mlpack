@@ -48,7 +48,7 @@ std::string refusal_of(std::vector<double> values, size_t rows, size_t cols) {
 
 TEST(Versions, NameTheHeaderAndMlpack) {
   EXPECT_EQ(mlpackrkt_abi_version(), MLPACKRKT_ABI_VERSION);
-  EXPECT_STREQ(mlpackrkt_mlpack_version(), "4.8.0");
+  EXPECT_STREQ(mlpackrkt_mlpack_version(), "4.9.0");
   EXPECT_GE(mlpackrkt_default_threads(), 1);
 }
 

@@ -1,8 +1,8 @@
 # Layout and design
 
-rkt-mlpack binds the classical algorithms of mlpack 4.8.0 for the CPU. The
-numbers below come from a survey on 2026-12-15 that built 39 algorithms and
-compared them with scikit-learn, SciPy or a known answer.
+rkt-mlpack binds the classical algorithms of mlpack 4.9.0 for the CPU. The
+numbers below come from a survey of mlpack 4.8.0 on 2026-12-15 that built 39
+algorithms and compared them with scikit-learn, SciPy or a known answer.
 
 ## Owner decisions (2026-12-15)
 
@@ -102,9 +102,10 @@ splits belong to the wrapper, in Racket.
 
 ## Upstream problems
 
-Each is a rule for the shim, with a test.
+Each is a rule for the shim, with a test. All were found in mlpack 4.8.0; #160
+says which were read again since.
 
-| mlpack 4.8.0 | Rule |
+| mlpack | Rule |
 |---|---|
 | k-means aborts the process on NaN; kNN and DBSCAN accept it | Refuse non-finite input |
 | `RandomSeed` seeds one thread, by a position fixed at its first draw, and keeps a cached normal draw | Seed every thread's generators directly |
@@ -185,8 +186,9 @@ Each is a rule for the shim, with a test.
 | A step gives a state that no row can be in equal probabilities for all symbols, those that the data lacks too. hmmlearn leaves a row of zeros there | Accept it, and say so in the manual |
 | A step's transitions from a state all but never left do not add up to 1, as they are shares of a number whose logarithm rounds | Divide them by their sum. What is lost stays lost: see the known limits |
 | Each step computes the densities twice, a row at a time | Accept it; report upstream |
-| Linear SVM "probabilities" are raw scores | Expose a decision function only |
+| Linear SVM "probabilities" are raw scores, which its documentation says from 4.9.0 | Expose a decision function only |
 | `det::Trainer` is declared and defined with different parameters | Call the overload that takes the timers; report upstream |
+| From 4.9.0, mlpack compiles its HTTP client into whatever includes it, unless told not to | Define `MLPACK_DISABLE_HTTPLIB`; `check-library.sh` refuses a library that imports a network function |
 
 ## Known limits
 

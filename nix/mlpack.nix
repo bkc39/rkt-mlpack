@@ -1,7 +1,7 @@
 # Header-only, and not in nixpkgs. This installs what upstream's CMake
 # installs (src/mlpack without bindings/ and tests/), with config.hpp as
-# shipped: its CMake edits only turn on optional backtraces, downloads and
-# system copies of bundled headers.
+# shipped. That leaves the bundled HTTP client on, which the shim turns off
+# for itself (shim/CMakeLists.txt).
 {
   lib,
   stdenvNoCC,
@@ -13,12 +13,12 @@
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "mlpack";
-  version = "4.8.0";
+  version = "4.9.0";
   src = fetchFromGitHub {
     owner = "mlpack";
     repo = "mlpack";
     tag = finalAttrs.version;
-    hash = "sha256-Ot54K1OB/nGP0zoy5ylYNA0s8XD+w3gzNdN7sC8waZA=";
+    hash = "sha256-EmEqZLpxMD41M4NnU9IwXC4AxfKaHk2WGAGZWFmN0V0=";
   };
   dontConfigure = true;
   dontBuild = true;

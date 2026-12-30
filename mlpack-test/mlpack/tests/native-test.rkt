@@ -39,7 +39,7 @@
   1)
 
 (test-case "the library reports mlpack's version"
-  (check-equal? mlpack-version "4.8.0"))
+  (check-equal? mlpack-version "4.9.0"))
 
 (test-case "a refused call raises its message under the caller's name"
   (check-exn

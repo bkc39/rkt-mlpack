@@ -50,6 +50,7 @@
               "-O2"
               "-DNDEBUG"
               "-DARMA_DONT_USE_WRAPPER"
+              "-DMLPACK_DISABLE_HTTPLIB"
             ]
             ++ lib.optional (!isDarwin) "-fopenmp"
             ++ lib.optional isx86_64 "-march=x86-64-v2"
