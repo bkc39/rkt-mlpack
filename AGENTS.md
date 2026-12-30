@@ -41,6 +41,9 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
 - Compile with `-DARMA_DONT_USE_WRAPPER` and link BLAS directly. OpenBLAS must
   be the LP64 build (`openblasCompat`): with nixpkgs' plain `openblas`, the SVD
   fails.
+- Compile with `-DMLPACK_DISABLE_HTTPLIB`: from 4.9.0, mlpack otherwise builds
+  its HTTP client into the library. `check-library.sh` refuses a library that
+  imports a network function.
 - Use `double` only. Eleven algorithms do not compile for `float`.
 - Seed with `seed_every_thread`, never `mlpack::RandomSeed`.
 - Size the team with `threads_for`. A wide team on a small step is many times
@@ -54,6 +57,9 @@ gigabyte to compile. Nix reads the git-tracked tree, so stage new files first.
   inside `on_stack`.
 - Never pass mlpack non-finite input: k-means aborts the process on a NaN.
   Check it with `require_finite`.
+- A fault found in mlpack gets a row under "Upstream problems" in
+  `plans/layout.md`, with the rule the shim follows and a test, and a row in
+  #160, which holds what is reported to mlpack.
 
 - Reach OpenMP's functions through `shim/common/threads.hpp`. The macOS library
   has no OpenMP: a second copy of LLVM's runtime in a process, such as another

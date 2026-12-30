@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <memory>
 #include <mlpack/methods/nystroem_method.hpp>
 
 #include "checks.hpp"
@@ -21,9 +20,7 @@ int mlpackrkt_nystroem_fit(mlpackrkt_call* call, const double* x, int64_t rows,
     if (selection == MLPACKRKT_NYSTROEM_KMEANS) {
       // mlpack's k-means adds the threads' sums in the order they finish.
       const mlpackrkt::thread_count alone(1);
-      const std::unique_ptr<const arma::mat> centroids(
-          mlpack::KMeansSelection<>::Select(data.points, n_components));
-      chosen = *centroids;
+      chosen = mlpack::KMeansSelection<>::Select(data.points, n_components);
     } else {
       // mlpack::RandomSelection can draw a row twice.
       chosen = data.points.cols(arma::conv_to<arma::uvec>::from(
@@ -51,8 +48,8 @@ int mlpackrkt_nystroem_transform(mlpackrkt_call* call,
         *kernel, arma::join_rows(chosen.points, data.points),
         [&](auto kernel, const arma::mat& points) {
           mlpack::NystroemMethod<decltype(kernel), mlpack::OrderedSelection>(
-              points, kernel, n_components)
-              .Apply(features);
+              n_components, kernel)
+              .Apply(points, features);
         });
     mlpackrkt::require(features.is_finite(), "the decomposition failed");
     const arma::mat wanted = features.tail_rows(rows).t();

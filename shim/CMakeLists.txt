@@ -27,8 +27,9 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 
 add_library(mlpackrkt_options INTERFACE)
 target_include_directories(mlpackrkt_options INTERFACE include common)
+# mlpack compiles its HTTP client into whatever includes it, unless told not to.
 target_compile_definitions(mlpackrkt_options
-  INTERFACE ARMA_DONT_USE_WRAPPER ARMA_DONT_PRINT_ERRORS)
+  INTERFACE ARMA_DONT_USE_WRAPPER ARMA_DONT_PRINT_ERRORS MLPACK_DISABLE_HTTPLIB)
 target_compile_options(mlpackrkt_options INTERFACE ${openmp} -Wall -Wextra -Werror)
 target_link_options(mlpackrkt_options INTERFACE ${openmp})
 target_link_libraries(mlpackrkt_options INTERFACE ${MLPACKRKT_BLAS})

@@ -1,7 +1,7 @@
 # rkt-mlpack
 
 Racket bindings to the classical machine learning algorithms of
-[mlpack](https://www.mlpack.org) 4.8.0, on the CPU:
+[mlpack](https://www.mlpack.org) 4.9.0, on the CPU:
 
 - **Clustering:** k-means, DBSCAN, mean shift and single linkage.
 - **Decomposition:** PCA, truncated SVD, NMF, kernel PCA, Nystroem features and
